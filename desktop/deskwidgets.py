@@ -101,6 +101,21 @@ def hwnd_of(w):
     return user32.GetParent(w.winfo_id())
 
 
+user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+
+
+def pin_to_desktop(w):
+    """Сделать рабочий стол (Progman) владельцем окна: такое окно всегда лежит над обоями и значками, даже
+    после HWND_BOTTOM (в новых Windows 11 окно без владельца уходило ПОД рабочий стол и пропадало)."""
+    try:
+        prog = user32.FindWindowW("Progman", None)
+        if prog:
+            user32.SetWindowLongPtrW(hwnd_of(w), -8, prog)    # GWLP_HWNDPARENT — владелец
+    except Exception:
+        pass
+
+
 def send_to_bottom(w):
     """Опустить окно под все остальные — виджет «лежит» на рабочем столе."""
     try:
@@ -590,6 +605,7 @@ class WidgetWindow:
 
     def _place(self):
         hide_from_alttab(self.win)
+        pin_to_desktop(self.win)
         send_to_bottom(self.win)
 
     def payload(self):
