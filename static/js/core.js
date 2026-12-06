@@ -571,29 +571,52 @@ function header(W, title, right = '', accent = false) {
 
 const R = {};
 
+/** Подогнать блок с текстом под w×h (px): размер шрифта так, чтобы содержимое влезло целиком.
+    Блок должен иметь собственную ширину (inline-flex / max-content). false — ещё не в документе, повторить позже. */
+function fitBlock(e, w, h, max = 1e4) {
+  e.style.fontSize = '100px';
+  const sw = e.offsetWidth, sh = e.offsetHeight;
+  if (!sw || !sh || w <= 0 || h <= 0) return false;
+  e.style.fontSize = Math.max(4, Math.min(max, 100 * Math.min(w / sw, h / sh))) + 'px';
+  return true;
+}
+/** Текст рядом с циферблатом (день недели, время, дата), подогнанный под место справа от круга.
+    Совсем плоская карточка (N×1) — всё в одну строку: «время | день/дата». null — места нет. */
+function dialSide(W, S, showDate, h12) {
+  const ih = W.ih, gap = Math.round(Math.max(6, ih * 0.14)), aw = W.iw - S - gap;
+  if (aw < ih * 0.6) return null;
+  const flat = aw > ih * 3.2;
+  const side = el('div', 'an-side' + (flat ? ' flat' : ''), !showDate ? '<div class="tm"></div>' : flat ?
+    '<div class="tm"></div><div class="cl"><div class="wd"></div><div class="dt"></div></div>' :
+    '<div class="wd"></div><div class="tm"></div><div class="dt"></div>');
+  const q = c => side.querySelector(c);
+  let key = '', unfit = true;
+  return {el: side, gap, update(n) {
+    const wd = W.dtext(DAYS[(n.getDay() + 6) % 7]), tm = clockText(n, h12), dt = n.getDate() + ' ' + MONTHS_GEN[n.getMonth()];
+    if (wd + tm + dt === key && !unfit) return;
+    key = wd + tm + dt;
+    q('.tm').textContent = tm;
+    if (showDate) { q('.wd').textContent = flat ? wd : wd.toUpperCase(); q('.dt').textContent = W.dtext(dt); }
+    unfit = !fitBlock(side, aw, ih * (flat ? 0.8 : 0.94));
+  }};
+}
+
 R.clock = W => {
   let mode = OLD_MODES[W.opt('digits')] || W.opt('digits') || 'ascii';
   const sec = !!W.opt('seconds'), h12 = !!W.opt('h12'), showDate = W.opt('date') !== false;
   const b = W.body, ih = W.ih, iw = W.iw;
-  if (mode === 'analog') {
-    const wide = !W.compact && iw > ih * 1.6;
+  // стрелочные и круглые циферблаты: круг во всю высоту, справа — текст, если есть место
+  if (mode === 'analog' || (mode.startsWith('face_') && mode !== 'face_wide' && mode !== 'face_double')) {
+    const S = Math.floor(Math.min(iw, ih)), analog = mode === 'analog';
     const row = el('div', 'an-row'), face = el('div', 'an-face');
     row.append(face);
-    let side = null;
-    if (wide) {
-      side = el('div', 'an-side', '<div class="wd"></div><div class="tm"></div><div class="dt"></div>');
-      row.append(side);
-    }
     b.append(row);
-    const S = Math.min(ih, wide ? ih : iw);
+    const side = iw < ih * 1.35 ? null : dialSide(W, S, showDate, h12);
+    if (side) { row.append(side.el); row.style.gap = side.gap + 'px'; }
     return {tick(n) {
-      face.innerHTML = drawAnalog(S, n, W.t, W.skin, sec || W.skin !== 'ascii');
-      if (side) {
-        side.children[0].textContent = W.dtext(DAYS[(n.getDay() + 6) % 7]).toUpperCase();
-        side.children[1].textContent = clockText(n, h12);
-        side.children[2].textContent = n.getDate() + ' ' + MONTHS_GEN[n.getMonth()];
-      }
-    }, smooth: true};
+      face.innerHTML = analog ? drawAnalog(S, n, W.t, W.skin, sec || W.skin !== 'ascii') : drawFace(mode, S, S, n, W.t);
+      if (side) side.update(n);
+    }, smooth: analog};
   }
   if (mode.startsWith('face_')) {
     const box = el('div', 'face-box');
@@ -604,25 +627,55 @@ R.clock = W => {
   const MODERN = {tiles: 1, bubbles: 1, serif: 1, dots: 1, thin: 1, sans: 1};
   const matrix = MATRIX[mode], modern = MODERN[mode];
   const colonOn = W.opt('colon') === 'on' || (W.opt('colon') === 'auto' && !(mode === 'tiles' || mode === 'bubbles'));
+  // плоская карточка (N×1): время и дата в ряд, иначе — столбиком
+  const flat = ih * 3.2 < iw;
   let align = W.opt('align');
-  if (align === 'auto') align = modern || W.compact ? 'center' : 'w';
+  if (align === 'auto') align = modern || W.compact || flat ? 'center' : 'w';
   b.classList.add('clock', 'al-' + align);
+  if (flat) b.classList.add('flat');
   let dt = null;
-  if (showDate && (modern || W.compact)) { dt = el('div', 'cdate top'); b.append(dt); }
+  if (showDate && !flat && (modern || W.compact)) { dt = el('div', 'cdate top'); b.append(dt); }
   const mid = el('div', 'cmid'), tm = el('div', 'tm ' + (matrix ? 'mx' : mode));
   mid.append(tm);
   b.append(mid);
-  if (showDate && !(modern || W.compact)) { dt = el('div', 'cdate'); b.append(dt); }
+  if (showDate && (flat || !(modern || W.compact))) { dt = el('div', 'cdate'); b.append(dt); }
+  // дата растёт вместе с часами: на больших карточках — крупнее
+  if (dt && !flat) dt.style.fontSize = Math.max(W.f * 14 * 0.75, Math.min(ih * 0.085, iw * 0.05)) + 'px';
+  if (dt && flat) dt.style.fontSize = Math.max(7, ih * 0.27) + 'px';
   let bar = null;
-  if (sec && matrix) { bar = el('div', 'sbar', '<i></i>'); b.append(bar); }
-  let last = '', scr = 0, lastMin = -1;
-  let unfit = false;
+  if (sec && matrix && !flat) { bar = el('div', 'sbar', '<i></i>'); b.append(bar); }
+  let last = '', scr = 0, lastMin = -1, lastDay = '', unfit = false;
   const fit = () => {
     unfit = !mid.clientWidth;  // ещё не в документе — подогнать на следующем тике
     if (unfit) return;
     tm.style.fontSize = '100px';
     const k = Math.min(mid.clientWidth * 0.97 / Math.max(1, tm.scrollWidth), mid.clientHeight * 0.95 / Math.max(1, tm.offsetHeight));
     tm.style.fontSize = (100 * k) + 'px';
+  };
+  const pre = () => W.skin === 'nothing' ? '<i class="dot"></i>' : W.skin === 'ascii' && !modern ? '<i class="dim">// </i>' : '';
+  const setDate = n => {               // true — дата поменялась (место под время другое)
+    if (!dt || n.toDateString() === lastDay && !unfit) return false;
+    lastDay = n.toDateString();
+    const wd = DAYS[(n.getDay() + 6) % 7], mo = MONTHS_GEN[n.getMonth()];
+    if (flat) {
+      dt.style.display = '';
+      const full = [wd, n.getDate() + ' ' + mo], short = [wd.slice(0, 2), n.getDate() + ' ' + MONTHS_SHORT[n.getMonth()]];
+      // полная дата → мельче (не меньше 2/3) → коротко → без даты
+      const room = iw * 0.36, fs0 = Math.max(7, ih * 0.27);
+      let ok = false;
+      for (const v of [full, short]) {
+        dt.style.fontSize = fs0 + 'px';
+        dt.innerHTML = v.map(x => esc(W.dtext(x))).join('<br>');
+        const w0 = dt.offsetWidth;
+        if (w0 <= room) { ok = true; break; }
+        if (w0 * 0.6 <= room) { dt.style.fontSize = fs0 * room / w0 + 'px'; ok = true; break; }
+      }
+      if (!ok) dt.style.display = 'none';
+    } else {
+      const s = W.compact ? wd.slice(0, 2) + ', ' + n.getDate() : wd + ', ' + n.getDate() + ' ' + mo;
+      dt.innerHTML = pre() + esc(W.dtext(s));
+    }
+    return true;
   };
   return {tick(n) {
     let h = n.getHours(), ap = '';
@@ -631,25 +684,21 @@ R.clock = W => {
       if (lastMin >= 0) scr = 7;
       lastMin = n.getMinutes();
     }
+    const dayChanged = setDate(n);   // сначала дата — потом время подгоняется под оставшееся место
     const blink = colonOn && (sec || n.getSeconds() % 2 === 0);
     const key = h + ':' + n.getMinutes() + ':' + (sec ? n.getSeconds() : '') + blink + scr;
-    if (key !== last || unfit) {
+    if (key !== last || unfit || dayChanged) {
       last = key;
       if (matrix) {
+        unfit = !mid.clientWidth;
         tm.innerHTML = matrixSvg(p2(h) + (colonOn ? (blink || mode !== 'ascii' ? ':' : ' ') : ' ') + p2(n.getMinutes()),
-                                 mode, W.opt('dots') !== false, mid.clientWidth, mid.clientHeight, scr > 0);
+                                 mode, W.opt('dots') !== false, mid.clientWidth || iw, mid.clientHeight || ih * 0.6, scr > 0);
         if (scr > 0) scr--;
       } else {
         const L = tm.textContent.length;
         tm.innerHTML = p2(h) + (colonOn ? '<b class="' + (blink ? '' : 'off') + '">:</b>' : '') + p2(n.getMinutes()) +
           (sec && !W.compact ? '<small>' + p2(n.getSeconds()) + '</small>' : '') + (ap ? '<small class="ap">' + ap + '</small>' : '');
-        if (unfit || tm.textContent.length !== L) fit();
-      }
-      if (dt) {
-        const wd = DAYS[(n.getDay() + 6) % 7], mo = MONTHS_GEN[n.getMonth()];
-        const s = W.compact ? wd.slice(0, 2) + ', ' + n.getDate() :
-          modern ? wd + ', ' + n.getDate() + ' ' + mo : wd + ', ' + n.getDate() + ' ' + mo;
-        dt.innerHTML = (W.skin === 'nothing' ? '<i class="dot"></i>' : W.skin === 'ascii' && !modern ? '<i class="dim">// </i>' : '') + esc(W.dtext(s));
+        if (unfit || dayChanged || tm.textContent.length !== L) fit();
       }
     }
     if (bar) bar.firstChild.style.width = ((n.getSeconds() * 1000 + n.getMilliseconds()) / 600) + '%';
@@ -737,6 +786,20 @@ R.system = W => {
       rows.append(e);
       items[x.k] = e;
     }
+    if (ios) layRings(list.length);
+  };
+  // кольца — сеткой: число столбцов подбирается так, чтобы кольца вышли как можно крупнее при этой форме карточки
+  const layRings = n => {
+    const bw = smid.clientWidth || W.iw, bh = smid.clientHeight || W.ih * (up ? 0.8 : 1);
+    const lab = 14 * W.f * 0.75 * (W.compact ? 1.4 : 2.6);
+    let best = [1, 0];
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c), sz = Math.min(bw / c * 0.84, bh / r - lab);
+      if (sz > best[1]) best = [c, sz];
+    }
+    rows.classList.add('rg');
+    rows.style.gridTemplateColumns = `repeat(${best[0]}, 1fr)`;
+    rows.querySelectorAll('svg').forEach(v => { v.style.width = v.style.height = Math.max(16, best[1]) + 'px'; });
   };
   const sys = d => {
     if (!d) return;
@@ -1109,9 +1172,9 @@ R.bigdate = W => {
     if (n.toDateString() === last) return;
     last = n.toDateString();
     const D = n.getDate(), wd = DAYS[(n.getDay() + 6) % 7], mo = MONTHS_GEN[n.getMonth()];
-    const numH = wide ? W.ih * 0.92 : W.ih * 0.6, numW = wide ? W.iw * 0.5 : W.iw;
+    const numH = wide ? W.ih * 0.96 : W.ih * 0.66, numW = wide ? W.iw * 0.5 : W.iw;
     const num = font === 'dots' ? dotSvg(String(D), numW, numH, false) :
-      `<b class="${font}" style="font-size:${Math.min(numH / 0.78, numW / (String(D).length * 0.62))}px">${D}</b>`;
+      `<b class="${font}" style="font-size:${Math.min(numH, numW / (String(D).length * 0.62))}px">${D}</b>`;
     const week = W.opt('week') !== false ? `<small>${esc(W.dtext('неделя ' + isoWeek(n)))}</small>` : '';
     W.body.innerHTML = '';
     W.body.append(el('div', 'bdt ' + (wide ? 'wide' : ''), wide ?
@@ -1192,7 +1255,10 @@ function mount(host, w, ctx = {}) {
   const gap = ctx.gap != null ? ctx.gap : Math.max(4, Math.round(Wpx / cols * 0.07));
   const cw = Wpx - 2 * gap, ch = Hpx - 2 * gap, compact = cols <= 2;
   const [rw, rh] = compact ? K.refc : K.ref;
-  const f = clamp(Math.min(cw / rw, ch / rh), 0.55, 1.6), pad = Math.round(16 * f);
+  // масштаб от «эталонной» карточки; сверху не упирается в потолок — большие виджеты растут, а что не влезло,
+  // ужимает autofit ниже. Плоские (N×1) считаются по высоте, но не меньше, чем позволяет ширина.
+  const f = clamp(rows === 1 ? Math.min(ch / (rh * 0.5), cw / rw) : Math.min(cw / rw, ch / rh), 0.5, 2.6);
+  const pad = Math.round(16 * Math.min(f, 1.8) * (rows === 1 ? 0.7 : 1));
   const glass = !!(st.glass || st.preset === 'glass');
   const transparent = !glass && !!st.transparent && !ctx.editing;
   if (transparent) { t.solid = t.card; for (const k of ['sub', 'dim', 'note', 'art']) t[k] = t.fg; }
@@ -1231,6 +1297,27 @@ function mount(host, w, ctx = {}) {
   try { r = (R[w.kind] || R.notes)(W) || {}; }
   catch (e) { body.innerHTML = '<div class="empty">ошибка: ' + esc(e.message) + '</div>'; console.error(e); }
   let raf = 0, it = 0, alive = true;
+  // автоподгонка: если содержимое не влезает в карточку — шрифт уменьшается (до половины), пока не влезет.
+  // Перепроверяется, когда меняется объём текста (погода загрузилась, пришли данные ПК). Часы, заметки и сайт
+  // подгоняют себя сами.
+  const base = 14 * f;
+  let fitKey = '', fitIt = 0;
+  const autofit = () => {
+    if (!alive || !body.isConnected || !body.clientHeight) return;
+    const key = body.textContent.length + '/' + body.getElementsByTagName('*').length;
+    if (key === fitKey) return;
+    fitKey = key;
+    let k = 1;
+    card.style.fontSize = base + 'px';
+    while (k > 0.5 && (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1)) {
+      k *= 0.92;
+      card.style.fontSize = base * k + 'px';
+    }
+  };
+  if (!{clock: 1, notes: 1, web: 1}[w.kind]) {
+    requestAnimationFrame(autofit);
+    fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
+  }
   if (r.tick) {
     const step = () => { if (!alive) return; r.tick(now()); raf = r.smooth ? requestAnimationFrame(step) : 0; };
     step();
@@ -1256,6 +1343,7 @@ function mount(host, w, ctx = {}) {
       cancelAnimationFrame(raf);
       clearInterval(it);
       clearInterval(demoSys);
+      clearInterval(fitIt);
       if (r.destroy) r.destroy();
       card.remove();
     },

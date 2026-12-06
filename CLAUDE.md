@@ -36,7 +36,9 @@
   `ref/refc`), `sizesFor(w, skin)` — допустимые размеры (часы `face_double` только N×1, `face_wide` — вытянутые),
   `resolve()` цвета, погода `fetchWeather(city, lat, lon)` (Open-Meteo из браузера, кэш в localStorage по координатам;
   место — `opt.place/lat/lon`, поиск `searchPlaces`), отрисовка `mount(el, w, ctx)` →
-  `{card, sys(d), destroy()}`; масштаб карточки `f = clamp(min(cw/ref.w, ch/ref.h), .55, 1.6)`, всё в em.
+  `{card, sys(d), destroy()}`; масштаб карточки `f = clamp(min(cw/ref.w, ch/ref.h), .5, 2.6)` (N×1 — по высоте),
+  всё в em; `autofit` уменьшает шрифт карточки, если содержимое не влезло (кроме часов/заметок/сайта — они
+  подгоняют себя сами). Часы: круг во всю высоту + текст справа (`dialSide`/`fitBlock`), N×1 — всё в ряд (`flat`).
   `defaultConfig`, `setSkin`, `migrate` (старые конфиги программы → версия 5).
   `ctx.demo` — предпросмотр анимаций (ускоренное время `demoClock`, смена погоды, волны в системе).
   `ctx.glass {src, style, screen, x, y}` — «жидкое стекло» (`style.glass` или пресет `glass`): кусок обоев под

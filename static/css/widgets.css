@@ -44,7 +44,14 @@
 .dw.nothing .sbar i{background:var(--fg)}
 .dw .an-row{flex:1;display:flex;align-items:center;justify-content:center;gap:1.1em;min-height:0}
 .dw .an-face svg{display:block}
-.dw .an-side{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;white-space:nowrap}
+.dw .an-side{flex:none;width:max-content;display:inline-flex;flex-direction:column;justify-content:center;white-space:nowrap;line-height:1.15}
+.dw .an-side.flat{flex-direction:row;align-items:center;gap:.7em}
+.dw .an-side.flat .cl{display:flex;flex-direction:column;gap:.2em}
+.dw .an-side.flat .tm{font-size:2.1em;margin:0} .dw .an-side.flat .cl{font-size:1.1em} .dw .an-side.flat .wd{font-size:.85em}
+.dw .an-side .tm{line-height:1}
+.dw .clock.flat{flex-direction:row;align-items:center;gap:.6em}
+.dw .clock.flat .cmid{height:100%}
+.dw .clock.flat .cdate{margin:0;line-height:1.25;flex:none;text-align:left}
 .dw .an-side .wd{font:600 .8em var(--sans);color:var(--red);letter-spacing:.02em}
 .dw .an-side .tm{font:600 2.6em var(--sans);letter-spacing:-.02em;margin:.08em 0}
 .dw.ascii .an-side .tm,.dw.ascii .an-side .wd{font-family:var(--mono)} .dw.ascii .an-side .wd{color:var(--accent)}
@@ -208,8 +215,8 @@
 /* крупная дата */
 .dw .bdt{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
 .dw .bdt.wide{flex-direction:row;align-items:center;justify-content:flex-start;gap:1.1em}
-.dw .bdt .n{display:flex;align-items:center;flex:1;min-height:0} .dw .bdt.wide .n{flex:none}
-.dw .bdt .n b{line-height:.78;font-weight:400;letter-spacing:-.04em}
+.dw .bdt .n{display:flex;align-items:center;flex:1;min-height:0;overflow:hidden} .dw .bdt.wide .n{flex:none}
+.dw .bdt .n b{line-height:1;display:block;font-weight:400;letter-spacing:-.04em}
 .dw .bdt .n b.serif{font-family:var(--serif)} .dw .bdt .n b.thin{font-family:var(--thin);font-weight:200}
 .dw .bdt .wd{font-size:.8em;color:var(--sub)} .dw.nothing .bdt .wd{color:var(--red);letter-spacing:.06em} .dw.ios .bdt .wd{color:var(--red);font-weight:600}
 .dw .bdt .sd{display:flex;flex-direction:column;gap:.3em;min-width:0}
@@ -227,3 +234,6 @@
 .dw .bat.ac .cap i{background:var(--accent)} .dw.ios .bat.ac .cap i{background:#30d158}
 .dw .bat.low .cap i{background:var(--red)}
 .dw .bat .l{color:var(--sub)}
+.dw .rings.rg{display:grid;align-content:space-evenly;justify-items:center}
+.dw .rings.rg .ring{height:auto;flex:none;width:100%}
+.dw .rings.rg svg{flex:none}
