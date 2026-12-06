@@ -150,3 +150,10 @@ body.in-shell .hint-web { display: none; }
   main { padding: 18px 14px; } .cols { flex-direction: column; } .list-col { width: 100%; }
   .form { grid-template-columns: 1fr; }
 }
+
+/* подключение ПК */
+.link-hint { color: #c3cad8; border: 1px dashed #5a86e0; border-radius: 10px; padding: 9px 12px; }
+.link-hint b, .link-box > div > b { color: #5a86e0; letter-spacing: .12em; }
+.link-box { display: flex; gap: 12px; align-items: center; background: #11151c; border: 1px solid #5a86e0;
+  border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; }
+.link-box > div { flex: 1; }

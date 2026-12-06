@@ -803,7 +803,7 @@ const DEMO_SYS = {up: 'up 2h 14m', sys: [{k: 'cpu', v: 0.23, w: false}, {k: 'ram
 function defaultConfig() {
   const id = () => Math.random().toString(16).slice(2, 10);
   const st = applySkinStyle('ascii');
-  return {version: 5, cell: null, skin: 'ascii', default_style: st,
+  return {version: 6, skin: 'ascii', default_style: st,
     widgets: [{id: id(), kind: 'clock', gx: 1, gy: 1, size: [4, 2], style: Object.assign({}, st), opt: {}},
               {id: id(), kind: 'weather', gx: 1, gy: 3, size: [4, 2], style: Object.assign({}, st), opt: {}},
               {id: id(), kind: 'system', gx: 1, gy: 5, size: [4, 2], style: Object.assign({}, st), opt: {}}]};
@@ -845,15 +845,59 @@ function migrate(cfg) {
   }
   cfg.skin = SKINS[cfg.skin] ? cfg.skin : 'ascii';
   cfg.default_style = Object.assign({}, DEFAULT_STYLE, cfg.default_style || {});
-  cfg.version = 5;
+  cfg.version = cfg.version || 6;   // < 6 — координаты ещё в старых квадратных ячейках, см. fixCells
   delete cfg.render;
   return cfg;
 }
+/** Конфиг версии < 6: gx/gy были в квадратных ячейках (cfg.cell или среднее ячейки значков) —
+    пересчитать в ячейки значков g = {cw, ch} (логические px). То же делает программа на ПК. */
+function fixCells(cfg, g) {
+  if ((cfg.version || 0) >= 6 || !g) return false;
+  const old = cfg.cell || (g.cw + g.ch) / 2;
+  for (const w of cfg.widgets) { w.gx = Math.round(w.gx * old / g.cw); w.gy = Math.round(w.gy * old / g.ch); }
+  // после округления виджеты могут наехать друг на друга — сдвинуть наехавшие вниз
+  const placed = [];
+  for (const w of cfg.widgets.slice().sort((a, b) => a.gy - b.gy || a.gx - b.gx)) {
+    while (placed.some(p => w.gx < p.gx + p.size[0] && p.gx < w.gx + w.size[0] && w.gy < p.gy + p.size[1] && p.gy < w.gy + w.size[1])) w.gy++;
+    placed.push(w);
+  }
+  cfg.version = 6;
+  delete cfg.cell;
+  return true;
+}
+/** Раскладка на сетке значков g = {cw, ch, ox, oy}: виджет занимает ячейки значков (gx, gy, size), но карточка
+    квадратная — сторона ячейки u = min(cw, ch). Соседние виджеты (касаются сторонами) «магнитятся»: группа
+    раскладывается вплотную по u от своей первой ячейки (как одиночный виджет в ней — по центру ячейки). → {id: {x, y, w, h}} в тех же единицах. */
+function layout(widgets, g) {
+  const u = Math.min(g.cw, g.ch), n = widgets.length, par = widgets.map((_, i) => i);
+  const find = i => par[i] === i ? i : (par[i] = find(par[i]));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = widgets[i], b = widgets[j];
+    const ox = Math.min(a.gx + a.size[0], b.gx + b.size[0]) - Math.max(a.gx, b.gx);
+    const oy = Math.min(a.gy + a.size[1], b.gy + b.size[1]) - Math.max(a.gy, b.gy);
+    if (ox >= 0 && oy >= 0 && (ox > 0 || oy > 0)) par[find(i)] = find(j);
+  }
+  const box = {};
+  widgets.forEach((w, i) => {
+    const r = find(i), b = box[r] || (box[r] = {x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9});
+    b.x0 = Math.min(b.x0, w.gx); b.y0 = Math.min(b.y0, w.gy);
+    b.x1 = Math.max(b.x1, w.gx + w.size[0]); b.y1 = Math.max(b.y1, w.gy + w.size[1]);
+  });
+  const out = {};
+  widgets.forEach((w, i) => {
+    const b = box[find(i)];
+    out[w.id] = {x: Math.round(g.ox + b.x0 * g.cw + (g.cw - u) / 2 + (w.gx - b.x0) * u),
+                 y: Math.round(g.oy + b.y0 * g.ch + (g.ch - u) / 2 + (w.gy - b.y0) * u),
+                 w: Math.round(w.size[0] * u), h: Math.round(w.size[1] * u)};
+  });
+  return out;
+}
+function gapOf(u) { return Math.max(4, Math.floor(u * 0.07)); }
 function nearestSize(sizes, [c, r]) {
   return sizes.slice().sort((a, b) => (Math.abs(a[0] - c) + Math.abs(a[1] - r)) - (Math.abs(b[0] - c) + Math.abs(b[1] - r)) ||
                                        b[0] * b[1] - a[0] * a[1])[0];
 }
 
 return {PRESETS, SKINS, KINDS, FACES, MONO_FONTS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
-        mount, resolve, mix, lum, opt, esc, setSkin, migrate, defaultConfig, nearestSize, applySkinStyle, drawAnalog};
+        mount, resolve, mix, lum, opt, esc, setSkin, migrate, defaultConfig, nearestSize, layout, fixCells, gapOf, applySkinStyle, drawAnalog};
 })();

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DESK WIDGETS</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f131a'/%3E%3Crect x='5' y='5' width='22' height='10' rx='2.5' fill='%235a86e0'/%3E%3Crect x='5' y='17' width='10.5' height='10' rx='2.5' fill='%23e6eaf2'/%3E%3Crect x='16.5' y='17' width='10.5' height='10' rx='2.5' fill='%23283040'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/css/widgets.css?v=1">
-<link rel="stylesheet" href="/css/app.css?v=1">
+<link rel="stylesheet" href="/css/widgets.css?v=2">
+<link rel="stylesheet" href="/css/app.css?v=2">
 </head>
 <body>
 
@@ -16,6 +16,7 @@
     <pre class="logo" id="logo-a"></pre>
     <div class="logo-sub">W I D G E T S</div>
     <p class="muted">Виджеты рабочего стола: настройки хранятся здесь, программа на ПК показывает их на столе.</p>
+    <p class="link-hint hidden" id="a-link">Войдите или зарегистрируйтесь — и этот ПК (код <b></b>) подключится к аккаунту.</p>
     <input id="a-login" placeholder="логин" autocomplete="username">
     <input id="a-pass" type="password" placeholder="пароль" autocomplete="current-password">
     <div class="row">
@@ -42,6 +43,12 @@
   </aside>
 
   <main>
+    <div class="link-box hidden" id="link-box">
+      <div><b></b> — подключить этот ПК к аккаунту?<br><span class="muted">Подтверждайте, только если этот код показан
+        в окне программы DeskWidgets на вашем компьютере.</span></div>
+      <button class="btn blue" id="link-yes">Подключить</button>
+      <button class="btn" id="link-no">Отмена</button>
+    </div>
     <!-- Виджеты -->
     <div class="page" id="p-widgets">
       <h1>&gt; Виджеты<span class="cur">_</span></h1>
@@ -69,27 +76,16 @@
       </div>
       <div class="card">
         <div class="cap">// расположение</div>
-        <p class="muted">Двигать виджеты и менять размер — в режиме редактирования: окна сворачиваются, экран
-          затемняется и появляется сетка. Тяни виджет за середину — переместить, за уголок — размер.</p>
+        <p class="muted">Двигать виджеты и менять размер — в режиме редактирования: там показан снимок вашего
+          рабочего стола (его присылает программа на ПК). Тяни виджет за середину — переместить, за уголок — размер.
+          Виджеты стоят на сетке значков, а соседние прилипают друг к другу.</p>
         <button class="btn blue" id="edit2">:: Режим редактирования</button>
-        <span class="muted hint-web">в браузере — на сетке-примере; на ПК — прямо на рабочем столе</span>
       </div>
       <div class="card">
-        <div class="cap">// сетка рабочего стола</div>
-        <div class="line">
-          <span>Размер ячейки</span>
-          <input type="range" id="cell" min="56" max="160" step="1">
-          <b id="cell-v"></b>
-          <button class="btn small" id="cell-auto">По иконкам</button>
-        </div>
-        <p class="muted">Ячейки квадратные: 2×2 — квадрат, 4×2 — два квадрата рядом. «По иконкам» — сторона ячейки
-          подстраивается под размер значков рабочего стола.</p>
-      </div>
-      <div class="card shell-only">
-        <div class="cap">// программа на этом ПК</div>
-        <label class="sw-row"><span class="sw" id="autostart"></span>
-          <span><b>Запускать вместе с Windows</b><br><span class="muted">Виджеты появятся сразу после входа.</span></span></label>
-        <div class="row"><button class="btn danger" id="quit">Закрыть виджеты</button></div>
+        <div class="cap">// программа на ПК</div>
+        <p class="muted" id="desk-info">ПК ещё не подключён: запустите DeskWidgets.exe — откроется эта страница с кодом.</p>
+        <p class="muted">Программа только показывает виджеты. Автозапуск, «Отключить ПК» и «Выход» — в меню по правой
+          кнопке мыши на любом виджете.</p>
       </div>
       <div class="card">
         <div class="cap">// аккаунт</div>
@@ -104,7 +100,7 @@
 </section>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=1"></script>
-<script src="/js/app.js?v=1"></script>
+<script src="/js/core.js?v=2"></script>
+<script src="/js/app.js?v=2"></script>
 </body>
 </html>

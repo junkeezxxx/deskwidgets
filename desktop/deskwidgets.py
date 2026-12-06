@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-DeskWidgets для ПК — тонкая оболочка сайта.
+DeskWidgets для ПК — «пустышка», которая только показывает виджеты сайта.
 
-Всё, что видно (виджеты, настройщик, режим редактирования), рисует сайт. Эта программа только:
-  • ставит окна без рамки на сетку значков рабочего стола и открывает в них страницу виджета (/w.html)
-    во встроенном движке Edge (WebView2) с прозрачным фоном;
+Всё, что видно, рисует сайт; настройка и режим редактирования — только на сайте, в браузере. Эта программа:
+  • подключается к аккаунту кодом (окно с кодом + страница сайта /?link=КОД, где его подтверждают);
+  • ставит окна без рамки на сетку значков рабочего стола (карточки квадратные, соседние «магнитятся» —
+    layout(), то же что DW.layout на сайте) и открывает в них /w.html во встроенном Edge (WebView2);
   • держит их под остальными окнами («лежат» на столе), прячет из Alt+Tab;
-  • передаёт страницам то, чего сайт сам знать не может: нагрузку процессора, память, диск, батарею;
-  • открывает настройщик (/) и режим редактирования (/edit.html) в своих окнах;
-  • раз в 3 с спрашивает сайт, не поменялись ли настройки, и перестраивает окна.
+  • передаёт страницам нагрузку процессора, память, диск, батарею;
+  • присылает сайту сетку значков и экран, а по просьбе редактора — снимок значков и обои;
+  • раз в 2 с спрашивает сайт, не поменялись ли настройки, и перестраивает окна.
 
 Только стандартная библиотека Python (tkinter + ctypes). Сборка в exe — ../build.py.
 Адрес сайта: %APPDATA%\\DeskWidgets\\shell.json → "site" (или запуск с --site URL), по умолчанию DEFAULT_SITE.
@@ -18,6 +19,9 @@ import json
 import os
 import queue
 import shutil
+import struct
+import webbrowser
+import zlib
 import sys
 import threading
 import time
@@ -35,7 +39,7 @@ CFG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP
 STATE_PATH = os.path.join(CFG_DIR, "shell.json")       # адрес сайта и вход
 CACHE_PATH = os.path.join(CFG_DIR, "cache.json")       # последний конфиг (чтобы стартовать без задержки)
 LOCAL_PATH = os.path.join(CFG_DIR, "config.json")      # конфиг старой программы — переносится при первом входе
-FLAG_PATH = os.path.join(CFG_DIR, "open_settings")     # вторая копия просит открыть настройщик
+FLAG_PATH = os.path.join(CFG_DIR, "open_settings")     # вторая копия просит открыть сайт
 QUIT_PATH = os.path.join(CFG_DIR, "quit")              # build.py просит закрыться перед заменой exe
 WEB_DATA = os.path.join(os.environ.get("LOCALAPPDATA") or CFG_DIR, APP, "WebView2")
 KEY = "#ff00fe"   # цвет-«дырка» окна: прозрачные пиксели страницы показывают его, а Windows делает его прозрачным
@@ -72,6 +76,7 @@ kernel32_le.CreateMutexW.restype = wintypes.HANDLE
 kernel32_le.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+user32.GetSystemMetrics.argtypes = [ctypes.c_int]
 
 
 class FILETIME(ctypes.Structure):
@@ -110,13 +115,6 @@ def hide_from_alttab(w):
         user32.SetWindowLongW(h, -20, (user32.GetWindowLongW(h, -20) | 0x80) & ~0x40000)   # +TOOLWINDOW −APPWINDOW
     except Exception:
         pass
-
-
-def show_desktop(on):
-    """Свернуть все окна (как Win+M) / вернуть их."""
-    tray = user32.FindWindowW("Shell_TrayWnd", None)
-    if tray:
-        user32.PostMessageW(tray, 0x0111, 419 if on else 416, 0)
 
 
 def _desktop_listview():
@@ -180,6 +178,124 @@ def icon_grid(scale):
         return int(cw * scale), int(ch * scale), 0, 0
     except Exception:
         return int(76 * scale), int(100 * scale), 0, 0
+
+
+# ---------------------------------------------------------------- снимок рабочего стола для редактора на сайте
+gdi32 = ctypes.windll.gdi32
+user32.GetDC.restype = wintypes.HDC
+user32.GetDC.argtypes = [wintypes.HWND]
+user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
+gdi32.CreateCompatibleDC.restype = wintypes.HDC
+gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+gdi32.SelectObject.restype = wintypes.HGDIOBJ
+gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+gdi32.DeleteDC.argtypes = [wintypes.HDC]
+gdi32.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+                            ctypes.c_void_p, wintypes.UINT]
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long),
+                ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+
+def work_area(W, H):
+    r = wintypes.RECT()
+    if user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):   # SPI_GETWORKAREA
+        return [r.left, r.top, r.right, r.bottom]
+    return [0, 0, W, H]
+
+
+def png_rgba(w, h, rgba):
+    rows = b"".join(b"\x00" + rgba[y * w * 4:(y + 1) * w * 4] for y in range(h))
+
+    def chunk(t, d):
+        c = t + d
+        return struct.pack(">I", len(d)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
+def desktop_icons_png():
+    """Значки рабочего стола без обоев, окон и виджетов: список значков рисуется (PrintWindow) на чёрном,
+    чёрное становится прозрачным. Обои сайт кладёт под снимок сам (их файл присылается отдельно)."""
+    lv = _desktop_listview()
+    if not lv:
+        return None
+    r = wintypes.RECT()
+    user32.GetWindowRect(lv, ctypes.byref(r))
+    LW, LH = r.right - r.left, r.bottom - r.top
+    W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    if LW <= 0 or LH <= 0:
+        return None
+    sdc = user32.GetDC(None)
+    mdc = gdi32.CreateCompatibleDC(sdc)
+    bmp = gdi32.CreateCompatibleBitmap(sdc, LW, LH)
+    old = gdi32.SelectObject(mdc, bmp)
+    try:
+        user32.PrintWindow(lv, mdc, 0)
+        bi = BITMAPINFOHEADER(40, LW, -LH, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = (ctypes.c_ubyte * (LW * LH * 4))()
+        gdi32.GetDIBits(mdc, bmp, 0, LH, buf, ctypes.byref(bi), 0)
+    finally:
+        gdi32.SelectObject(mdc, old)
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mdc)
+        user32.ReleaseDC(None, sdc)
+    # только основной экран (0,0)-(W,H) в координатах списка значков
+    ox, oy = -r.left, -r.top
+    W, H = min(W, LW - ox), min(H, LH - oy)
+    raw = bytes(buf)
+    data = b"".join(raw[((y + oy) * LW + ox) * 4:((y + oy) * LW + ox + W) * 4] for y in range(H))
+    # BGRA → RGBA, альфа 255 у всех не чёрных пикселей — разом для всего кадра через длинное целое
+    n = W * H
+    X = int.from_bytes(data, "little")
+    m8 = int.from_bytes(b"\xff\0\0\0" * n, "little")
+    b, g, rr = X & m8, (X >> 8) & m8, (X >> 16) & m8
+    t = b | g | rr
+    t |= t >> 4
+    t |= t >> 2
+    t |= t >> 1
+    t &= int.from_bytes(b"\x01\0\0\0" * n, "little")
+    out = rr | (g << 8) | (b << 16) | ((t * 255) << 24)
+    return png_rgba(W, H, out.to_bytes(n * 4, "little"))
+
+
+WALL_STYLES = {"10": "fill", "6": "fit", "2": "stretch", "22": "span", "0": "center"}
+
+
+def wallpaper_info():
+    """(путь к файлу обоев, {has, style, color, sig}) — для фона редактора на сайте."""
+    info = {"has": False, "style": "fill", "color": "#000000", "sig": None}
+    path = None
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as k:
+            style = str(winreg.QueryValueEx(k, "WallpaperStyle")[0])
+            tile = str(winreg.QueryValueEx(k, "TileWallpaper")[0])
+            wp = winreg.QueryValueEx(k, "WallPaper")[0]
+        info["style"] = "tile" if tile == "1" else WALL_STYLES.get(style, "fill")
+        tw = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Themes", "TranscodedWallpaper")
+        path = tw if wp and os.path.isfile(tw) else (wp if wp and os.path.isfile(wp) else None)
+    except OSError:
+        pass
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Colors") as k:
+            rgb = [int(v) for v in winreg.QueryValueEx(k, "Background")[0].split()]
+        info["color"] = "#%02x%02x%02x" % tuple(rgb[:3])
+    except (OSError, ValueError, TypeError):
+        pass
+    if path:
+        st = os.stat(path)
+        info["has"], info["sig"] = True, f"{st.st_size}-{int(st.st_mtime)}"
+    return path, info
 
 
 def cpu_times():
@@ -455,10 +571,9 @@ class WebView:
 class WidgetWindow:
     """Окно одного виджета: без рамки, на сетке рабочего стола, внутри — /w.html."""
 
-    def __init__(self, app, w):
-        self.app, self.w = app, w
-        self.geo = app.geometry(w)
-        x, y, W, H = self.geo
+    def __init__(self, app, w, geo):
+        self.app, self.w, self.geo = app, w, geo
+        x, y, W, H = geo
         self.win = tk.Toplevel(app.root)
         self.win.overrideredirect(True)
         self.win.configure(bg=KEY)
@@ -510,90 +625,98 @@ class WidgetWindow:
         self.win.destroy()
 
 
-class BrowserWindow:
-    """Обычное окно с рамкой Windows и страницей сайта внутри (настройщик)."""
+class LinkWindow:
+    """Маленькое окно подключения ПК: код, который надо подтвердить на сайте (страница открывается сама)."""
+    BG, FG, SUB, ACC = "#0a0c10", "#e6eaf2", "#8590a3", "#5a86e0"
 
-    def __init__(self, app, url, title, on_message, size=(1240, 820)):
+    def __init__(self, app):
         self.app = app
         s = app.scale
         self.win = tk.Toplevel(app.root)
-        self.win.title(title)
-        self.win.configure(bg="#0a0c10")
+        self.win.title("DESK WIDGETS")
+        self.win.configure(bg=self.BG)
+        self.win.resizable(False, False)
         if getattr(sys, "frozen", False):
             try:
                 self.win.iconbitmap(sys.executable)
             except tk.TclError:
                 pass
-        W, H = int(size[0] * s), int(size[1] * s)
-        sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
-        W, H = min(W, sw - 40), min(H, sh - 80)
-        self.win.geometry(f"{W}x{H}+{(sw - W) // 2}+{max(0, (sh - H) // 2 - 20)}")
-        self.hold = tk.Frame(self.win, bg="#0a0c10", bd=0, highlightthickness=0)
-        self.hold.pack(fill="both", expand=True)
+        mono = "Cascadia Mono"
+        pad = int(22 * s)
+        tk.Label(self.win, text="> подключение ПК", bg=self.BG, fg=self.ACC, font=(mono, 11, "bold"),
+                 anchor="w").pack(fill="x", padx=pad, pady=(pad, 4))
+        tk.Label(self.win, text="Войдите на сайте и подтвердите этот код —\nвиджеты появятся на рабочем столе.",
+                 bg=self.BG, fg=self.SUB, font=(mono, 9), justify="left", anchor="w").pack(fill="x", padx=pad)
+        self.code = tk.Label(self.win, text="…", bg=self.BG, fg=self.FG, font=(mono, 26, "bold"))
+        self.code.pack(pady=int(14 * s))
+        row = tk.Frame(self.win, bg=self.BG)
+        row.pack(padx=pad, pady=(0, pad), fill="x")
+        btn = dict(relief="flat", bd=0, font=("Segoe UI Semibold", 10), cursor="hand2", padx=14, pady=6)
+        tk.Button(row, text="Открыть сайт", bg=self.ACC, fg="#fff", activebackground="#6b95ec",
+                  activeforeground="#fff", command=self.open, **btn).pack(side="left")
+        tk.Button(row, text="Выход", bg="#161b24", fg="#c3cad8", activebackground="#1d2430",
+                  activeforeground="#fff", command=app.quit, **btn).pack(side="right")
+        self.status = tk.Label(self.win, text="", bg=self.BG, fg=self.SUB, font=(mono, 8))
+        self.status.pack(pady=(0, int(10 * s)))
+        self.win.protocol("WM_DELETE_WINDOW", app.quit)
         self.win.update_idletasks()
-        self.view = WebView(self.hold.winfo_id(), (self.hold.winfo_width(), self.hold.winfo_height()), url,
-                            on_message=on_message, transparent=False)
-        self.hold.bind("<Configure>", lambda e: self.view.resize(e.width, e.height))
-        self.win.bind("<FocusIn>", lambda e: self.view.focus(), add="+")
-        self.win.protocol("WM_DELETE_WINDOW", self.close)
-        self.closed = False
+        W, H = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        self.win.geometry(f"+{(self.win.winfo_screenwidth() - W) // 2}+{(self.win.winfo_screenheight() - H) // 3}")
+        self.value = None
+
+    def set_code(self, code):
+        self.value = code
+        self.code.configure(text=code[:3] + "-" + code[3:])
+
+    def open(self):
+        if self.value:
+            webbrowser.open(f"{self.app.site}/?link={self.value}")
 
     def lift(self):
         self.win.deiconify()
         self.win.lift()
         self.win.focus_force()
 
-    def close(self):
-        if self.closed:
-            return
-        self.closed = True
-        self.view.close()
+    def destroy(self):
         self.win.destroy()
-        if self.app.settings is self:
-            self.app.settings = None
 
 
-class EditOverlay:
-    """Режим редактирования: окно на весь экран поверх всего, внутри — /edit.html (затемнение, сетка, виджеты)."""
+def layout(widgets, cw, ch, ox, oy):
+    """То же, что DW.layout на сайте: виджет занимает ячейки значков, карточка квадратная (u = min(cw, ch)),
+    соседние виджеты «магнитятся» — группа раскладывается вплотную по u от своей первой ячейки."""
+    u, n = min(cw, ch), len(widgets)
+    par = list(range(n))
 
-    def __init__(self, app):
-        self.app = app
-        self.win = tk.Toplevel(app.root)
-        self.win.overrideredirect(True)
-        self.win.configure(bg=KEY)
-        self.win.attributes("-transparentcolor", KEY)
-        self.win.attributes("-topmost", True)
-        W, H = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
-        self.win.geometry(f"{W}x{H}+0+0")
-        self.hold = tk.Frame(self.win, bg=KEY, bd=0, highlightthickness=0)
-        self.hold.pack(fill="both", expand=True)
-        self.win.update_idletasks()
-        self.view = WebView(self.hold.winfo_id(), (W, H), app.site + "/edit.html", on_message=self.on_msg)
-        self.win.after(300, self._focus)
-
-    def _focus(self):
-        self.win.focus_force()
-        self.view.focus()
-
-    def on_msg(self, m):
-        t = m.get("t")
-        if t == "ready":
-            a, s = self.app, self.app.scale
-            cell, _, ox, oy = a.grid
-            self.view.post({"t": "edit", "cfg": a.cfg,
-                            "grid": {"cell": cell / s, "ox": ox / s, "oy": oy / s, "gap": a.gap() / s}})
-            self._focus()
-        elif t == "done":
-            self.win.after(1, lambda: self.app.edit_off(m.get("cfg")))
-
-    def close(self):
-        self.view.close()
-        self.win.destroy()
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    for i in range(n):
+        for j in range(i + 1, n):
+            a, b = widgets[i], widgets[j]
+            sx = min(a["gx"] + a["size"][0], b["gx"] + b["size"][0]) - max(a["gx"], b["gx"])
+            sy = min(a["gy"] + a["size"][1], b["gy"] + b["size"][1]) - max(a["gy"], b["gy"])
+            if sx >= 0 and sy >= 0 and (sx > 0 or sy > 0):
+                par[find(i)] = find(j)
+    box = {}
+    for i, w in enumerate(widgets):
+        b = box.setdefault(find(i), [10 ** 9, 10 ** 9, -10 ** 9, -10 ** 9])
+        b[0], b[1] = min(b[0], w["gx"]), min(b[1], w["gy"])
+        b[2], b[3] = max(b[2], w["gx"] + w["size"][0]), max(b[3], w["gy"] + w["size"][1])
+    out = {}
+    rnd = lambda v: int(v + 0.5) if v >= 0 else -int(-v + 0.5)
+    for i, w in enumerate(widgets):
+        x0, y0, x1, y1 = box[find(i)]
+        out[w["id"]] = (rnd(ox + x0 * cw + (cw - u) / 2 + (w["gx"] - x0) * u),
+                        rnd(oy + y0 * ch + (ch - u) / 2 + (w["gy"] - y0) * u),
+                        rnd(w["size"][0] * u), rnd(w["size"][1] * u))
+    return out
 
 
 # ================================================================ программа
 class App:
-    def __init__(self, open_settings):
+    def __init__(self):
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
@@ -611,13 +734,12 @@ class App:
         self.cfg = self._read(CACHE_PATH) or {"widgets": [], "skin": "ascii"}
         self.rev = None
         self.wins = {}
-        self.settings = None
-        self.overlay = None
-        self.editing = False
+        self.link = None
+        self.snapping = False
         self.last_sys = None
         self._prev_cpu = cpu_times()
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
-        self.grid = self.make_grid()
+        self.desk = self.read_desk()
         if autostart_get():                # обновить запись автозапуска (путь к exe мог поменяться)
             try:
                 autostart_set(True)
@@ -627,10 +749,12 @@ class App:
             WebEnv.get(lambda env: None)
         if WebEnv.failed:
             messagebox.showerror(APP, WebEnv.failed)
-        if self.cfg.get("widgets") and self.state.get("token"):
-            self.rebuild()
-        if open_settings or not self.state.get("token"):
-            self.open_settings()
+        if self.state.get("token"):
+            if self.cfg.get("widgets"):
+                self.rebuild()
+            self.send_desk()
+        else:
+            self.start_link()
         self.poll()
         self.root.after(200, self.pump)
         self.root.after(1000, self.tick_sys)
@@ -655,40 +779,74 @@ class App:
         os.replace(tmp, path)
 
     # --- сайт (запросы в фоне; ответы — через self.inbox в главный поток)
-    def request(self, method, path, body=None, tag=None):
-        tok = self.state.get("token")
+    def call(self, method, path, body=None, raw=None):
+        """Синхронный запрос (только из фоновых потоков)."""
+        headers = {"User-Agent": APP, "Authorization": "Bearer " + (self.state.get("token") or "")}
+        if raw is not None:
+            data, headers["Content-Type"] = raw, "application/octet-stream"
+        else:
+            data = json.dumps(body).encode("utf-8") if body is not None else None
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(self.site + path, method=method, data=data, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8") or "{}")
 
+    def request(self, method, path, body=None, tag=None):
         def run():
             try:
-                req = urllib.request.Request(self.site + path, method=method,
-                                             data=json.dumps(body).encode("utf-8") if body is not None else None,
-                                             headers={"Content-Type": "application/json", "User-Agent": APP,
-                                                      "Authorization": "Bearer " + (tok or "")})
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    res = json.loads(r.read().decode("utf-8"))
+                res = self.call(method, path, body)
                 if tag:
                     self.inbox.put((tag, res))
             except urllib.error.HTTPError as ex:
-                if ex.code == 401:
+                if ex.code == 401 and not path.startswith("/api/link"):
                     self.inbox.put(("unauthorized", None))
+                elif tag:
+                    self.inbox.put((tag + ":err", ex.code))
             except Exception as ex:
                 print("site:", ex, file=sys.stderr)
+                if tag:
+                    self.inbox.put((tag + ":err", 0))
         threading.Thread(target=run, daemon=True).start()
 
     def poll(self):
-        if self.state.get("token") and not self.editing:
+        if self.state.get("token"):
             self.request("GET", "/api/rev", tag="rev")
-        self.root.after(3000, self.poll)
+        self.root.after(2000, self.poll)
 
     def pump(self):
         try:
             while True:
                 tag, res = self.inbox.get_nowait()
-                if tag == "rev" and res.get("rev") != self.rev:
-                    self.request("GET", "/api/config", tag="config")
-                elif tag == "config" and res.get("cfg"):
+                if tag == "rev":
+                    if res.get("rev") != self.rev:
+                        self.request("GET", "/api/config", tag="config")
+                    snap = res.get("snap") or 0
+                    if snap > self.state.get("answered", 0) and not self.snapping:
+                        self.snapshot(snap)
+                elif tag == "config":
                     self.rev = res.get("rev")
-                    self.apply(res["cfg"])
+                    mig = self.state.pop("migrate", False)
+                    if res.get("cfg"):
+                        self.apply(res["cfg"])
+                    elif mig:
+                        self.migrate_local()
+                elif tag == "link":
+                    self.link.set_code(res["code"])
+                    self.link.status.configure(text="")
+                    self.link.open()
+                elif tag == "link:err":
+                    self.link and self.link.status.configure(text="! сайт недоступен — пробую снова…")
+                    self.root.after(5000, lambda: self.link and self.request("POST", "/api/link/new", {}, tag="link"))
+                elif tag == "linked":
+                    if res.get("token"):
+                        self.linked(res)
+                elif tag == "linked:err" and res == 404 and self.link:
+                    self.request("POST", "/api/link/new", {}, tag="link")     # код устарел — новый
+                elif tag == "snapped":
+                    self.snapping = False
+                    if res:
+                        self.state.update(res)
+                        self._write(STATE_PATH, self.state)
                 elif tag == "unauthorized":
                     self.logout()
         except queue.Empty:
@@ -696,62 +854,163 @@ class App:
         self.root.after(200, self.pump)
 
     def patch_text(self, wid, text):
-        self.request("PATCH", f"/api/widget/{wid}", {"text": text}, tag=None)
+        self.request("PATCH", f"/api/widget/{wid}", {"text": text})
 
-    # --- сетка
-    def make_grid(self):
-        icw, ich, ox, oy = icon_grid(self.scale)
-        c = self.cfg.get("cell")
-        size = max(40, round(c * self.scale) if c else round((icw + ich) / 2))
-        return size, size, ox % size, oy % size
+    # --- подключение к аккаунту
+    def start_link(self):
+        if self.link:
+            return self.link.lift()
+        self.link = LinkWindow(self)
+        self.request("POST", "/api/link/new", {}, tag="link")
+        self.root.after(2000, self.poll_link)
 
+    def poll_link(self):
+        if not self.link:
+            return
+        if self.link.value:
+            self.request("GET", "/api/link/" + self.link.value, tag="linked")
+        self.root.after(2000, self.poll_link)
+
+    def linked(self, res):
+        self.state["token"], self.state["login"] = res["token"], res.get("login")
+        self.state["answered"] = 0
+        self.state["migrate"] = os.path.exists(LOCAL_PATH)
+        first = not self.state.get("autostart_init")
+        self.state["autostart_init"] = True
+        self._write(STATE_PATH, self.state)
+        if first and not autostart_get():   # программа-«пустышка» нужна на столе всегда — включаем автозапуск сразу
+            try:
+                autostart_set(True)
+            except OSError:
+                pass
+        if self.link:
+            self.link.destroy()
+            self.link = None
+        self.rev = None
+        self.send_desk()
+        self.request("GET", "/api/config", tag="config")
+
+    def migrate_local(self):
+        """Новый аккаунт и на ПК есть настройки старой программы — отправить их на сайт."""
+        local = self._read(LOCAL_PATH)
+        if local and isinstance(local.get("widgets"), list):
+            self.request("PUT", "/api/config", {"cfg": local}, tag="saved")
+
+    def logout(self):
+        self.state.pop("token", None)
+        self._write(STATE_PATH, self.state)
+        self.cfg = {"widgets": [], "skin": "ascii"}
+        self._write(CACHE_PATH, self.cfg)
+        self.rebuild()
+        self.start_link()
+
+    # --- рабочий стол: сетка значков, экран, снимок для редактора на сайте
+    def read_desk(self):
+        cw, ch, ox, oy = icon_grid(self.scale)
+        W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        return {"screen": [W, H], "work": work_area(W, H), "scale": round(self.scale, 4),
+                "grid": {"cw": cw, "ch": ch, "ox": ox, "oy": oy}}
+
+    def desk_info(self):
+        return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], shot=self.state.get("shot"),
+                    answered=self.state.get("answered", 0))
+
+    def send_desk(self):
+        self.request("PUT", "/api/desk", {"info": self.desk_info()})
+
+    def snapshot(self, req):
+        """Редактор на сайте просит снимок: значки (без окон и виджетов) + обои, если поменялись."""
+        self.snapping = True
+        state = dict(self.state)
+
+        def run():
+            try:
+                png = desktop_icons_png()
+                if png:
+                    self.call("PUT", "/api/desk/icons", raw=png)
+                path, wall = wallpaper_info()
+                if wall["has"] and wall["sig"] != (state.get("wall") or {}).get("sig"):
+                    with open(path, "rb") as f:
+                        self.call("PUT", "/api/desk/wall", raw=f.read())
+                res = {"wall": wall, "shot": int(time.time()) if png else state.get("shot"), "answered": req}
+                info = dict(self.desk, **res)
+                self.call("PUT", "/api/desk", {"info": info})
+                self.inbox.put(("snapped", res))
+            except Exception as ex:
+                print("snapshot:", ex, file=sys.stderr)
+                self.inbox.put(("snapped", None))
+        threading.Thread(target=run, daemon=True).start()
+
+    # --- сетка и окна виджетов
     def gap(self):
-        return max(4, int(self.grid[0] * 0.07))
+        g = self.desk["grid"]
+        return max(4, int(min(g["cw"], g["ch"]) * 0.07))
 
-    def geometry(self, w):
-        cell, _, ox, oy = self.grid
-        c, r = w.get("size", [2, 2])
-        return ox + w.get("gx", 0) * cell, oy + w.get("gy", 0) * cell, c * cell, r * cell
+    def rects(self):
+        g = self.desk["grid"]
+        ws = [w for w in self.cfg.get("widgets", []) if w.get("size") and "gx" in w]
+        return layout(ws, g["cw"], g["ch"], g["ox"], g["oy"])
+
+    def fix_cells(self, cfg):
+        """Конфиг версии < 6: координаты в старых квадратных ячейках → в ячейки значков (как DW.fixCells)."""
+        if cfg.get("version", 0) >= 6:
+            return False
+        g = self.desk["grid"]
+        old = cfg["cell"] * self.scale if cfg.get("cell") else (g["cw"] + g["ch"]) / 2
+        for w in cfg.get("widgets", []):
+            w["gx"] = int(w.get("gx", 0) * old / g["cw"] + 0.5)
+            w["gy"] = int(w.get("gy", 0) * old / g["ch"] + 0.5)
+        placed = []     # после округления виджеты могут наехать друг на друга — сдвинуть наехавшие вниз
+        for w in sorted(cfg.get("widgets", []), key=lambda w: (w["gy"], w["gx"])):
+            sz = w.get("size", [2, 2])
+            while any(w["gx"] < p["gx"] + p["size"][0] and p["gx"] < w["gx"] + sz[0] and
+                      w["gy"] < p["gy"] + p["size"][1] and p["gy"] < w["gy"] + sz[1] for p in placed):
+                w["gy"] += 1
+            placed.append(w)
+        cfg["version"] = 6
+        cfg.pop("cell", None)
+        return True
 
     def watch_grid(self):
-        g = self.make_grid()
-        if g != self.grid and not self.editing:
-            self.grid = g
+        d = self.read_desk()
+        if d != self.desk:
+            self.desk = d
             self.rebuild()
+            if self.state.get("token"):
+                self.send_desk()
         self.root.after(3000, self.watch_grid)
 
-    # --- окна виджетов
     def apply(self, cfg):
         """Новые настройки с сайта: пересобрать только то, что поменялось."""
-        old_cell = self.cfg.get("cell")
+        if self.fix_cells(cfg):
+            self.request("PUT", "/api/config", {"cfg": cfg})
         self.cfg = cfg
         self._write(CACHE_PATH, cfg)
-        if cfg.get("cell") != old_cell:
-            self.grid = self.make_grid()
-        if self.editing:
-            return
-        ids = set()
+        rects = self.rects()
         for w in cfg.get("widgets", []):
-            ids.add(w["id"])
+            geo = rects.get(w.get("id"))
+            if not geo:
+                continue
             cur = self.wins.get(w["id"])
-            if cur and cur.geo == self.geometry(w):
+            if cur and cur.geo == geo:
                 cur.w = w
                 cur.refresh()
                 continue
-            self.wins[w["id"]] = WidgetWindow(self, w)     # новое окно раньше, чем закроется старое
+            self.wins[w["id"]] = WidgetWindow(self, w, geo)     # новое окно раньше, чем закроется старое
             if cur:
                 cur.destroy()
         for wid in list(self.wins):
-            if wid not in ids:
+            if wid not in rects:
                 self.wins.pop(wid).destroy()
 
     def rebuild(self):
         for ww in self.wins.values():
             ww.destroy()
         self.wins.clear()
-        if not self.editing:
-            for w in self.cfg.get("widgets", []):
-                self.wins[w["id"]] = WidgetWindow(self, w)
+        rects = self.rects()
+        for w in self.cfg.get("widgets", []):
+            if w.get("id") in rects:
+                self.wins[w["id"]] = WidgetWindow(self, w, rects[w["id"]])
 
     def tick_sys(self):
         if any(ww.w.get("kind") == "system" for ww in self.wins.values()):
@@ -774,84 +1033,27 @@ class App:
                     ww.view.post({"t": "sys", "d": self.last_sys})
         self.root.after(1000, self.tick_sys)
 
-    # --- настройщик
-    def open_settings(self):
-        if self.settings:
-            self.settings.lift()
-            return
-        self.settings = BrowserWindow(self, self.site + "/", "DESK WIDGETS", self.on_settings_msg)
+    # --- меню, сайт и выход
+    def open_site(self, page="/"):
+        if not self.state.get("token"):
+            return self.start_link()
+        webbrowser.open(self.site + page)
 
-    def on_settings_msg(self, m):
-        t = m.get("t")
-        if t == "hello":
-            icw, ich, _, _ = icon_grid(self.scale)
-            self.settings.view.post({"t": "shell", "autostart": autostart_get(),
-                                     "cell_auto": round((icw + ich) / 2 / self.scale),
-                                     "local": self._read(LOCAL_PATH) if os.path.exists(LOCAL_PATH) else None})
-        elif t == "session":
-            if self.state.get("token") != m.get("token"):
-                self.state["token"] = m.get("token")
-                self.state["login"] = m.get("login")
-                self._write(STATE_PATH, self.state)
-            self.rev = None
-            self.request("GET", "/api/config", tag="config")
-        elif t == "changed":
-            self.request("GET", "/api/config", tag="config")
-        elif t == "edit":
-            self.root.after(1, self.edit_on)
-        elif t == "autostart":
-            try:
-                autostart_set(bool(m.get("on")))
-            except OSError as ex:
-                messagebox.showerror(APP, f"Не удалось изменить автозапуск:\n{ex}")
-        elif t == "quit":
-            self.root.after(1, self.quit)
-        elif t == "logout":
-            self.root.after(1, self.logout)
-
-    def logout(self):
-        self.state.pop("token", None)
-        self._write(STATE_PATH, self.state)
-        self.cfg = {"widgets": [], "skin": "ascii"}
-        self._write(CACHE_PATH, self.cfg)
-        self.rebuild()
-        self.open_settings()
-
-    # --- режим редактирования
-    def edit_on(self):
-        if self.editing or not self.state.get("token"):
-            return
-        self.editing = True
-        if self.settings:
-            self.settings.win.iconify()
-        for ww in self.wins.values():
-            ww.destroy()
-        self.wins.clear()
-        show_desktop(True)
-        self.overlay = EditOverlay(self)
-
-    def edit_off(self, cfg=None):
-        if not self.editing:
-            return
-        if self.overlay:
-            self.overlay.close()
-            self.overlay = None
-        self.editing = False
-        show_desktop(False)
-        if cfg and isinstance(cfg.get("widgets"), list):
-            self.cfg = cfg
-            self._write(CACHE_PATH, cfg)
-            self.request("PUT", "/api/config", {"cfg": cfg}, tag="saved")
-        self.rebuild()
-        if self.settings:
-            self.settings.win.deiconify()
-            self.settings.view.post({"t": "reload"})
-
-    # --- меню и выход
     def menu(self):
         m = tk.Menu(self.root, tearoff=0)
-        m.add_command(label="Режим редактирования", command=self.edit_on)
-        m.add_command(label="Настройки…", command=self.open_settings)
+        m.add_command(label="Настроить виджеты (сайт)", command=self.open_site)
+        m.add_command(label="Режим редактирования (сайт)", command=lambda: self.open_site("/edit.html"))
+        m.add_separator()
+        auto = tk.BooleanVar(self.root, value=autostart_get())
+
+        def toggle():
+            try:
+                autostart_set(auto.get())
+            except OSError as ex:
+                messagebox.showerror(APP, f"Не удалось изменить автозапуск:\n{ex}")
+        m.add_checkbutton(label="Запускать вместе с Windows", variable=auto, command=toggle)
+        m.add_command(label="Обновить виджеты", command=self.rebuild)
+        m.add_command(label=f"Отключить ПК от @{self.state.get('login') or 'аккаунта'}", command=self.logout)
         m.add_separator()
         m.add_command(label="Выход", command=self.quit)
         x, y = self.root.winfo_pointerxy()
@@ -861,7 +1063,7 @@ class App:
             m.grab_release()
 
     def watch_flag(self):
-        for path, act in ((FLAG_PATH, self.open_settings), (QUIT_PATH, self.quit)):
+        for path, act in ((FLAG_PATH, self.open_site), (QUIT_PATH, self.quit)):
             if os.path.exists(path):
                 try:
                     os.remove(path)
@@ -876,8 +1078,6 @@ class App:
         try:
             for ww in self.wins.values():
                 ww.view.close()
-            if self.settings:
-                self.settings.view.close()
         finally:
             self.root.destroy()
 
@@ -886,10 +1086,9 @@ class App:
 
 
 def main():
-    want_settings = not ({"--autostart", "--no-settings"} & set(sys.argv))
     global _mutex
     _mutex = kernel32_le.CreateMutexW(None, False, "Global\\DeskWidgetsSingleInstance")
-    if ctypes.get_last_error() == 183:   # уже запущена — попросить её открыть настройщик
+    if ctypes.get_last_error() == 183:   # уже запущена — попросить её открыть сайт
         os.makedirs(CFG_DIR, exist_ok=True)
         open(FLAG_PATH, "w").close()
         return
@@ -898,7 +1097,7 @@ def main():
             os.remove(p)
         except OSError:
             pass
-    App(open_settings=want_settings).run()
+    App().run()
 
 
 if __name__ == "__main__":

@@ -1,13 +1,10 @@
-/* DeskWidgets — настройщик (вход, список виджетов, редактор, глобальные стили, сетка).
-   Работает и в обычном браузере, и в окне программы на ПК (WebView2): там страница общается с программой
-   через chrome.webview — передаёт ей вход, просит режим редактирования, автозапуск, выход. */
+/* DeskWidgets — настройщик (вход, список виджетов, редактор, глобальные стили) и подключение ПК.
+   Программа на ПК открывает /?link=КОД — после входа здесь подтверждается, что это ваш ПК. */
 'use strict';
 const $ = s => document.querySelector(s);
-const wv = window.chrome && chrome.webview;
-const post = m => wv && wv.postMessage(m);
 const K = DW.KINDS;
-let cfg = null, sel = null, shell = null, saveJob = null, preview = null, skinPreviews = [];
-if (wv) document.body.classList.add('in-shell');
+let cfg = null, sel = null, desk = null, saveJob = null, preview = null, skinPreviews = [];
+const linkCode = (new URLSearchParams(location.search).get('link') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
 // ------------------------------------------------------------------ ASCII-логотип с «глитчем»
 const LETTERS = {
@@ -53,7 +50,7 @@ function save(now) {
   clearTimeout(saveJob);
   saveJob = setTimeout(async () => {
     saveJob = null;
-    try { await api('/api/config', {method: 'PUT', body: {cfg}}); post({t: 'changed'}); }
+    try { await api('/api/config', {method: 'PUT', body: {cfg}}); }
     catch (e) { toast('не сохранилось: ' + e.message, true); }
   }, now ? 0 : 350);
   return new Promise(res => setTimeout(res, now ? 60 : 400));
@@ -62,13 +59,9 @@ function save(now) {
 // ------------------------------------------------------------------ вход
 async function boot() {
   logo();
-  if (wv) {
-    wv.addEventListener('message', e => {
-      const m = e.data;
-      if (m.t === 'shell') { shell = m; renderGeneral(); }
-      if (m.t === 'reload') load();
-    });
-    post({t: 'hello'});
+  if (linkCode) {
+    $('#a-link').classList.remove('hidden');
+    $('#a-link b').textContent = linkCode;
   }
   try { start(await api('/api/me')); }
   catch (e) { showAuth(); }
@@ -92,26 +85,52 @@ async function start(me) {
   $('#auth').classList.add('hidden');
   $('#main').classList.remove('hidden');
   $('#who').textContent = '@' + me.login;
-  post({t: 'session', token: me.token, login: me.login});
-  await load();
+  await load(!!linkCode);
+  if (linkCode) askLink();
 }
-async function load() {
-  const r = await api('/api/config');
+/** Подключение ПК: код из окна программы. Подтверждать вручную — чужая ссылка не должна получить вход. */
+function askLink() {
+  const b = $('#link-box');
+  b.querySelector('b').textContent = linkCode.slice(0, 3) + '-' + linkCode.slice(3);
+  b.classList.remove('hidden');
+  const close = () => { b.classList.add('hidden'); history.replaceState(null, '', '/'); };
+  $('#link-no').onclick = close;
+  $('#link-yes').onclick = async () => {
+    try {
+      await api('/api/link/confirm', {method: 'POST', body: {code: linkCode}});
+      close();
+      toast('ПК подключён — виджеты появятся на рабочем столе');
+      // программа сама перенесёт старые настройки с ПК (если были); ждём её, потом при нужде — стандартный набор
+      setTimeout(() => load(), 5000);
+    } catch (e) { toast(e.message, true); }
+  };
+}
+async function load(waitPc) {
+  const [r, d] = await Promise.all([api('/api/config'), api('/api/desk').catch(() => ({}))]);
+  desk = d.info || null;
   if (!r.cfg) {
-    // новый аккаунт: берём настройки, которые были в программе на этом ПК (если она их передала)
-    await new Promise(res => setTimeout(res, wv && !shell ? 800 : 0));
-    cfg = DW.migrate(shell && shell.local ? shell.local : null);
-    await save(true);
-    if (shell && shell.local) toast('настройки перенесены из программы');
-  } else cfg = DW.migrate(r.cfg);
+    cfg = DW.migrate(null);
+    if (!waitPc) await save(true);    // при подключении ПК конфиг может прийти с него (перенос со старой программы)
+  } else {
+    cfg = DW.migrate(r.cfg);
+    if (desk && DW.fixCells(cfg, grid())) save();
+  }
   if (!sel || !cfg.widgets.some(w => w.id === sel)) sel = cfg.widgets[0] && cfg.widgets[0].id;
   render();
 }
 $('#logout').onclick = async () => {
   await api('/api/logout', {method: 'POST'}).catch(() => {});
-  post({t: 'logout'});
   location.reload();
 };
+/** Сетка значков ПК в логических px (или пример, если ПК ещё не подключали). */
+function grid() {
+  const D = desk || {scale: 1, grid: {cw: 76, ch: 100, ox: 0, oy: 0}, screen: [1920, 1080], work: [0, 0, 1920, 1032]};
+  const s = D.scale || 1, g = D.grid, wk = D.work || [0, 0, D.screen[0], D.screen[1]];
+  const G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s, u: Math.min(g.cw, g.ch) / s,
+             gap: DW.gapOf(Math.min(g.cw, g.ch)) / s};
+  G.cols = Math.floor((wk[2] / s - G.ox) / G.cw); G.rows = Math.floor((wk[3] / s - G.oy) / G.ch);
+  return G;
+}
 
 // ------------------------------------------------------------------ навигация
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
@@ -120,7 +139,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   if (b.dataset.p === 'general') renderGeneral();
 });
 function render() { renderList(); renderEditor(); renderGeneral(); }
-function editMode() { save(true).then(() => wv ? post({t: 'edit'}) : (location.href = '/edit.html')); }
+function editMode() { save(true).then(() => { location.href = '/edit.html'; }); }
 $('#edit1').onclick = editMode;
 $('#edit2').onclick = editMode;
 
@@ -159,9 +178,9 @@ for (const [k, k_] of Object.entries(K)) {
 $('#add').onclick = e => { e.stopPropagation(); addMenu.classList.toggle('on'); };
 document.addEventListener('click', () => addMenu.classList.remove('on'));
 function freeSpot(c, r) {
-  const cols = 24, rows = 12;
+  const {cols, rows} = grid();
   const fits = (gx, gy) => !cfg.widgets.some(w => gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
-  for (let gx = 1; gx + c <= cols; gx++) for (let gy = 1; gy + r <= rows; gy++) if (fits(gx, gy)) return [gx, gy];
+  for (let gx = cols - c; gx >= 0; gx--) for (let gy = 0; gy + r <= rows; gy++) if (fits(gx, gy)) return [gx, gy];
   return [0, 0];
 }
 function addWidget(kind) {
@@ -174,11 +193,11 @@ function addWidget(kind) {
   sel = w.id;
   save();
   render();
-  toast('добавлено: ' + K[kind].title.toLowerCase() + (wv ? ' — место можно поменять в режиме редактирования' : ''));
+  toast('добавлено: ' + K[kind].title.toLowerCase() + ' — место можно поменять в режиме редактирования');
 }
 
 // ------------------------------------------------------------------ редактор
-function cellPx() { return cfg.cell || (shell && shell.cell_auto) || 88; }
+function cellPx() { return grid().u; }
 function sw(on, cb) {
   const s = document.createElement('span');
   s.className = 'sw' + (on ? ' on' : '');
@@ -208,7 +227,7 @@ function renderEditor() {
     Object.assign(host.style, {width: W + 'px', height: H + 'px', transform: `scale(${k})`,
                                margin: `${-(H - H * k) / 2}px ${-(W - W * k) / 2}px`});
     host.innerHTML = '';
-    preview = DW.mount(host, w, {skin: cfg.skin, gap: Math.max(4, Math.round(c * 0.07)), width: W, height: H,
+    preview = DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H,
       onText: (id, v) => { w.text = v; save(); }});
   }
 
@@ -377,22 +396,13 @@ function renderGeneral() {
     const w = {id: 'pv' + k, kind: 'clock', size: [4, 2], style: st, opt: {seconds: false}};
     skinPreviews.push(DW.mount(d.querySelector('.sp > div'), w, {skin: k, gap: 3, width: 200, height: 100}));
   }
-  const cell = $('#cell'), v = cellPx();
-  cell.value = v;
-  $('#cell-v').textContent = (cfg.cell ? v : 'авто · ' + v) + ' px';
-  cell.oninput = () => { $('#cell-v').textContent = cell.value + ' px'; };
-  cell.onchange = () => { cfg.cell = +cell.value; save(); renderEditor(); renderGeneral(); };
-  $('#cell-auto').onclick = () => { cfg.cell = null; save(); renderEditor(); renderGeneral(); };
-  const a = $('#autostart');
-  a.classList.toggle('on', !!(shell && shell.autostart));
-  a.parentElement.onclick = e => {
-    e.preventDefault();
-    const on = !a.classList.contains('on');
-    a.classList.toggle('on', on);
-    post({t: 'autostart', on});
-  };
+  if (desk) {
+    const ago = Math.round((Date.now() / 1000 - (desk.seen || 0)) / 60);
+    $('#desk-info').textContent = `ПК подключён: экран ${desk.screen[0]}×${desk.screen[1]}, сетка значков ` +
+      `${desk.grid.cw}×${desk.grid.ch} px, масштаб ${Math.round((desk.scale || 1) * 100)} %. ` +
+      `Последняя связь: ${ago < 1 ? 'только что' : ago < 120 ? ago + ' мин назад' : Math.round(ago / 60) + ' ч назад'}.`;
+  }
 }
-$('#quit').onclick = () => post({t: 'quit'});
 $('#pw-btn').onclick = async () => {
   try {
     await api('/api/password', {method: 'POST', body: {old: $('#pw-old').value, new: $('#pw-new').value}});

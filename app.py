@@ -5,9 +5,10 @@ DeskWidgets — сайт: виджеты рабочего стола, их на�
 Запуск:  python app.py          (порт — SERVER_PORT на Wispbyte/Pterodactyl, иначе PORT, иначе 8080)
 Только стандартная библиотека. Данные (аккаунты, настройки) — SQLite в data/ рядом с app.py (не в git).
 
-Программа для ПК (desktop/deskwidgets.py → DeskWidgets.exe) — тонкая оболочка: ставит окна на сетку
-рабочего стола и открывает в них страницы этого сайта (/w.html — один виджет, /edit.html — режим
-редактирования, / — настройщик), передаёт им данные ПК (процессор, память, батарея).
+Программа для ПК (desktop/deskwidgets.py → DeskWidgets.exe) — только показывает виджеты: ставит окна на сетку
+значков рабочего стола, открывает в них /w.html и передаёт данные ПК (процессор, память, батарея).
+Настройка и режим редактирования — только здесь, на сайте. ПК подключается к аккаунту кодом (/api/link/…),
+присылает сетку значков, а по просьбе редактора — снимок значков и обои (/api/desk…).
 """
 import hashlib
 import hmac
@@ -29,6 +30,10 @@ DB_PATH = os.path.join(DATA, "deskwidgets.sqlite")
 COOKIE = "dw_s"
 SESSION_DAYS = 365
 MAX_BODY = 2 * 1024 * 1024
+MAX_FILE = 24 * 1024 * 1024          # снимок значков / обои
+DESK = os.path.join(DATA, "desk")
+LINK_TTL = 15 * 60
+CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 _lock = threading.Lock()
 
@@ -50,6 +55,10 @@ def init_db():
             token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created REAL NOT NULL, seen REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS configs(
             user_id INTEGER PRIMARY KEY, cfg TEXT NOT NULL, rev INTEGER NOT NULL, updated REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS links(
+            code TEXT PRIMARY KEY, token TEXT, login TEXT, created REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS desks(
+            user_id INTEGER PRIMARY KEY, info TEXT, req INTEGER NOT NULL DEFAULT 0);
         """)
 
 
@@ -62,6 +71,19 @@ def new_session(c, uid):
     now = time.time()
     c.execute("INSERT INTO sessions(token,user_id,created,seen) VALUES(?,?,?,?)", (tok, uid, now, now))
     return tok
+
+
+def desk(c, uid):
+    r = c.execute("SELECT info, req FROM desks WHERE user_id=?", (uid,)).fetchone()
+    return (json.loads(r["info"]) if r and r["info"] else None), (r["req"] if r else 0)
+
+
+def sniff(data):
+    for magic, t in ((b"\x89PNG", "image/png"), (b"\xff\xd8", "image/jpeg"), (b"GIF8", "image/gif"),
+                     (b"BM", "image/bmp"), (b"RIFF", "image/webp")):
+        if data.startswith(magic):
+            return t
+    return "application/octet-stream"
 
 
 def get_config(c, uid):
@@ -110,6 +132,12 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("слишком большой запрос")
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw.decode("utf-8") or "{}")
+
+    def raw(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_FILE:
+            raise ValueError("слишком большой файл")
+        return self.rfile.read(n) if n else b""
 
     def token(self):
         a = self.headers.get("Authorization", "")
@@ -202,16 +230,40 @@ class Handler(BaseHTTPRequestHandler):
                 uid = r["id"]
             tok = new_session(c, uid)
             return self.send(200, {"login": login, "token": tok}, headers=self.cookie(tok))
+        if path == "/api/link/new" and method == "POST":
+            # программа на ПК просит код; человек подтверждает его на сайте, программа забирает вход
+            c.execute("DELETE FROM links WHERE created<?", (time.time() - LINK_TTL,))
+            code = "".join(secrets.choice(CODE_CHARS) for _ in range(6))
+            c.execute("INSERT INTO links(code,created) VALUES(?,?)", (code, time.time()))
+            return self.send(200, {"code": code, "ttl": LINK_TTL})
+        if path.startswith("/api/link/") and method == "GET":
+            code = path.rsplit("/", 1)[1].upper()
+            r = c.execute("SELECT token, login, created FROM links WHERE code=?", (code,)).fetchone()
+            if not r or r["created"] < time.time() - LINK_TTL:
+                return self.err(404, "код устарел")
+            if not r["token"]:
+                return self.send(200, {"wait": True})
+            c.execute("DELETE FROM links WHERE code=?", (code,))
+            return self.send(200, {"token": r["token"], "login": r["login"]})
         u = self.user(c)
         if not u:
             return self.err(401, "нужно войти")
+        if path == "/api/link/confirm" and method == "POST":
+            code = str(self.body().get("code", "")).strip().upper().replace("-", "")
+            r = c.execute("SELECT created, token FROM links WHERE code=?", (code,)).fetchone()
+            if not r or r["created"] < time.time() - LINK_TTL or r["token"]:
+                return self.err(404, "код не найден или устарел — запустите программу ещё раз")
+            c.execute("UPDATE links SET token=?, login=? WHERE code=?", (new_session(c, u["id"]), u["login"], code))
+            return self.send(200, {"ok": True})
+        if path.startswith("/api/desk"):
+            return self.desk_api(c, u["id"], method, path)
         if path == "/api/logout" and method == "POST":
             c.execute("DELETE FROM sessions WHERE token=?", (self.token(),))
             return self.send(200, {"ok": True}, headers=self.cookie("", 0))
         if path == "/api/me":
             return self.send(200, {"login": u["login"], "token": self.token()})
         if path == "/api/rev":
-            return self.send(200, {"rev": get_config(c, u["id"])[1]})
+            return self.send(200, {"rev": get_config(c, u["id"])[1], "snap": desk(c, u["id"])[1]})
         if path == "/api/config":
             if method == "GET":
                 cfg, rev = get_config(c, u["id"])
@@ -247,6 +299,39 @@ class Handler(BaseHTTPRequestHandler):
             salt = secrets.token_hex(16)
             c.execute("UPDATE users SET salt=?, hash=? WHERE id=?", (salt, pw_hash(new, salt), u["id"]))
             return self.send(200, {"ok": True})
+        self.err(404, "нет такого метода")
+
+    def desk_api(self, c, uid, method, path):
+        """Рабочий стол ПК: сетка значков и экран (info), снимок значков и обои — для редактора на сайте."""
+        files = {"/api/desk/icons": "icons", "/api/desk/wall": "wall"}
+        if path in files:
+            fp = os.path.join(DESK, f"{uid}.{files[path]}")
+            if method == "PUT":
+                data = self.raw()
+                os.makedirs(DESK, exist_ok=True)
+                with open(fp + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(fp + ".tmp", fp)
+                return self.send(200, {"ok": True})
+            if not os.path.isfile(fp):
+                return self.err(404, "нет снимка")
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self.send(200, data, sniff(data), {"Cache-Control": "no-cache"})
+        if path == "/api/desk/request" and method == "POST":
+            c.execute("INSERT INTO desks(user_id,req) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET req=req+1", (uid,))
+            return self.send(200, {"req": desk(c, uid)[1]})
+        if path == "/api/desk":
+            if method == "PUT":
+                info = self.body().get("info")
+                if not isinstance(info, dict):
+                    return self.err(400, "нет info")
+                info["seen"] = time.time()
+                c.execute("INSERT INTO desks(user_id,info) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET info=excluded.info",
+                          (uid, json.dumps(info, ensure_ascii=False)))
+                return self.send(200, {"ok": True})
+            info, req = desk(c, uid)
+            return self.send(200, {"info": info, "req": req, "now": time.time()})
         self.err(404, "нет такого метода")
 
 
