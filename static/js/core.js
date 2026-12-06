@@ -134,6 +134,11 @@ Object.assign(KINDS, {
   battery: {title: 'Батарея', icon: 'bat', def: [2, 2], ref: [270, 130], refc: [140, 140],
     sizes: [[2, 1], [3, 1], [2, 2], [3, 2], [4, 2]], options: []},
 });
+// Фото: картинка на всю карточку; положение (px, py — 0…1) и масштаб (zoom) настраиваются перетаскиванием в настройщике.
+KINDS.photo = {title: 'Фото', icon: 'img', def: [2, 2], ref: [270, 130], refc: [140, 140], bare: true,
+  sizes: [[2, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3], [4, 4], [5, 3], [6, 3], [6, 4]],
+  options: [['photo', 'pic', 'Фото', ''], ['choice', 'fit', 'Как вписать', 'cover', [['cover', 'заполнить карточку'],
+    ['contain', 'показать целиком']]], ['entry', 'caption', 'Подпись', '']]};
 // «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
 const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
@@ -1228,6 +1233,54 @@ R.battery = W => {
   }};
 };
 
+R.photo = W => {
+  const key = String(W.opt('pic') || '');
+  W.card.classList.add('ph');
+  if (!key) {
+    W.body.append(el('div', 'empty ph-empty', '<b>[ фото ]</b><span>' + esc(W.dtext('выбери фото в настройках')) + '</span>'));
+    return {};
+  }
+  const Wc = W.w0, Hc = W.h0;
+  const img = new Image();
+  img.className = 'ph-img';
+  img.draggable = false;
+  img.alt = '';
+  const pos = {px: +(W.w.opt || {}).px, py: +(W.w.opt || {}).py, zoom: +(W.w.opt || {}).zoom};
+  if (!(pos.px >= 0 && pos.px <= 1)) pos.px = 0.5;
+  if (!(pos.py >= 0 && pos.py <= 1)) pos.py = 0.5;
+  if (!(pos.zoom >= 1)) pos.zoom = 1;
+  const geo = () => {          // размер картинки на карточке и сколько её «лишнего» по краям
+    const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+    const s = (W.opt('fit') === 'contain' ? Math.min(Wc / nw, Hc / nh) : Math.max(Wc / nw, Hc / nh)) * pos.zoom;
+    return {dw: nw * s, dh: nh * s, Wc, Hc};
+  };
+  const place = () => {
+    if (!img.naturalWidth) return;
+    const g = geo();
+    Object.assign(img.style, {width: g.dw + 'px', height: g.dh + 'px',
+      left: (Wc - g.dw) * pos.px + 'px', top: (Hc - g.dh) * pos.py + 'px'});
+  };
+  img.onload = () => { place(); W.card.classList.add('ph-ok'); };
+  img.onerror = () => W.body.append(el('div', 'empty ph-empty', '<b>[ нет фото ]</b>'));
+  img.src = '/api/pic/' + encodeURIComponent(key);
+  W.card.insertBefore(img, W.body);
+  const cap = String(W.opt('caption') || '').trim();
+  if (cap) W.body.append(el('div', 'ph-cap', esc(W.dtext(cap))));
+  // для настройщика: двигать и масштабировать фото прямо на предпросмотре
+  W.card.dwPhoto = {pos, geo, place};
+  if (W.ctx.demo) {            // предпросмотр анимации — медленный «наезд» камеры по фото
+    const base = Object.assign({}, pos), t0 = performance.now();
+    return {tick() {
+      const e = (performance.now() - t0) / 9000 * 2 * Math.PI;
+      pos.zoom = Math.max(1, base.zoom) * (1.12 + 0.1 * Math.sin(e));
+      pos.px = 0.5 + 0.35 * Math.sin(e * 0.5);
+      pos.py = 0.5 + 0.2 * Math.cos(e * 0.5);
+      place();
+    }, smooth: true, destroy: () => Object.assign(pos, base)};
+  }
+  return {};
+};
+
 R.web = W => {
   let src = (W.opt('src') || '').trim();
   if (src && !/^[a-z]+:\/\//i.test(src)) src = 'https://' + src;
@@ -1267,7 +1320,7 @@ function mount(host, w, ctx = {}) {
   const mono = isMono(font) ? `'${font}',${MONO}` : skin === 'ios' ? SANS : MONO;
   const radius = K.round ? Math.min(cw, ch) / 2 : Math.min(st.radius, cw / 2, ch / 2);
 
-  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''} k-${w.kind}`);
+  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''} k-${w.kind}`);
   const css = {'--f': f, '--card': transparent || glass ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
     '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--line': t.line, '--note': t.note,
     '--art': t.art, '--track': mix(t.solid || t.card, t.fg, 0.14), '--font': fontCss, '--mono': mono,
@@ -1277,13 +1330,13 @@ function mount(host, w, ctx = {}) {
   for (const k in css) card.style.setProperty(k, css[k]);
   Object.assign(card.style, {left: gap + 'px', top: gap + 'px', width: cw + 'px', height: ch + 'px', fontSize: (14 * f) + 'px'});
   if (glass) liquidGlass(card, cw, ch, radius, gap, ctx.glass);
-  if (st.frame && !transparent && !glass && !K.round) for (let i = 1; i <= 4; i++) card.append(el('i', 'k k' + i));
+  if (st.frame && !transparent && !glass && !K.round && !K.bare) for (let i = 1; i <= 4; i++) card.append(el('i', 'k k' + i));
   const body = el('div', 'in');
   card.append(body);
   host.append(card);
 
   const now = ctx.demo ? demoClock() : () => new Date();
-  const W = {w, ctx, skin, skinKey, t, st, card, body, cols, rows, compact, f, transparent, glass, now,
+  const W = {w, ctx, skin, skinKey, t, st, card, body, cols, rows, compact, f, transparent, glass, now, w0: cw, h0: ch,
     iw: cw - 2 * pad, ih: ch - 2 * pad, cw: 0,
     opt: key => opt(w, key, skinKey),
     dtext: s => skin === 'nothing' ? String(s).toUpperCase() : skin === 'ios' ? String(s).replace(/(^|\n)(.)/g, (m, a, b) => a + b.toUpperCase()) : String(s)};
@@ -1314,7 +1367,7 @@ function mount(host, w, ctx = {}) {
       card.style.fontSize = base * k + 'px';
     }
   };
-  if (!{clock: 1, notes: 1, web: 1}[w.kind]) {
+  if (!{clock: 1, notes: 1, web: 1, photo: 1}[w.kind]) {
     requestAnimationFrame(autofit);
     fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
   }

@@ -187,3 +187,12 @@ body.in-shell .hint-web { display: none; }
 .place input { flex: 1; max-width: none; }
 .place-list { top: calc(100% + 4px); max-height: 260px; overflow: auto; }
 .place-list small { margin-left: 6px; }
+
+/* виджет «Фото»: выбор файла и перетаскивание по предпросмотру */
+.photo-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px; margin: -6px;
+  border: 1px dashed transparent; border-radius: 10px; }
+.photo-pick.over { border-color: var(--accent); background: var(--accent-soft); }
+.photo-pick .rangev { flex: 1; min-width: 160px; }
+.photo-pick .full-row { flex-basis: 100%; }
+.pv-host.ph-drag { cursor: grab; touch-action: none; }
+.pv-host.ph-drag.on { cursor: grabbing; }

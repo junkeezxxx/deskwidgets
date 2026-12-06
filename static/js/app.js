@@ -229,6 +229,127 @@ function previewTile(w, tw, th, demo) {
   tilePreviews.push(DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w)}));
   return box;
 }
+/** Перетаскивание фото мышкой по предпросмотру и масштаб колёсиком; сохраняется в w.opt.px/py/zoom. */
+function photoDrag(host, w, getPreview, onZoom) {
+  host.classList.add('ph-drag');
+  host.title = 'Тяни фото мышкой, колёсико — масштаб';
+  const ph = () => { const p = getPreview(); return p && p.card.dwPhoto; };
+  const k = () => host.getBoundingClientRect().width / host.offsetWidth || 1;   // предпросмотр уменьшен transform
+  const store = () => { const P = ph(); if (!P) return; w.opt.px = +P.pos.px.toFixed(4); w.opt.py = +P.pos.py.toFixed(4);
+    w.opt.zoom = +P.pos.zoom.toFixed(3); save(); };
+  let drag = null;
+  host.addEventListener('pointerdown', e => {
+    const P = ph();
+    if (!P || e.button !== 0 || e.target.closest('.pv-play')) return;
+    e.preventDefault();
+    host.setPointerCapture(e.pointerId);
+    drag = {x: e.clientX, y: e.clientY, px: P.pos.px, py: P.pos.py};
+    host.classList.add('on');
+  });
+  host.addEventListener('pointermove', e => {
+    const P = ph();
+    if (!drag || !P) return;
+    const g = P.geo(), s = k();
+    const fx = g.Wc - g.dw, fy = g.Hc - g.dh;          // «лишнее» фото по краям (отрицательное — фото больше карточки)
+    if (Math.abs(fx) > 0.5) P.pos.px = Math.min(1, Math.max(0, drag.px + (e.clientX - drag.x) / s / fx));
+    if (Math.abs(fy) > 0.5) P.pos.py = Math.min(1, Math.max(0, drag.py + (e.clientY - drag.y) / s / fy));
+    P.place();
+  });
+  const end = () => { if (drag) { drag = null; host.classList.remove('on'); store(); } };
+  host.addEventListener('pointerup', end);
+  host.addEventListener('pointercancel', end);
+  host.addEventListener('wheel', e => {
+    const P = ph();
+    if (!P) return;
+    e.preventDefault();
+    P.pos.zoom = Math.min(5, Math.max(1, P.pos.zoom * Math.pow(1.1, -e.deltaY / 100)));
+    P.place();
+    onZoom(P.pos.zoom);
+    clearTimeout(host._zj);
+    host._zj = setTimeout(store, 250);
+  }, {passive: false});
+}
+/** Фото меньше по размеру перед загрузкой: длинная сторона до 2048 px, WEBP (прозрачность сохраняется). GIF — как есть. */
+function shrinkImage(file) {
+  return new Promise((res, rej) => {
+    if (file.type === 'image/gif' && file.size <= 8 * 1024 * 1024) return res(file);
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      cv.toBlob(b => b ? res(b) : rej(new Error('не удалось сжать')), 'image/webp', 0.9);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('это не картинка')); };
+    im.src = url;
+  });
+}
+/** Выбор фото (файл или перетаскивание файла), масштаб, «по центру», «убрать». */
+function photoPicker(w, done, getPreview) {
+  const wrap = document.createElement('div');
+  wrap.className = 'photo-pick';
+  const file = document.createElement('input');
+  Object.assign(file, {type: 'file', accept: 'image/*', hidden: true});
+  const pick = document.createElement('button');
+  pick.className = 'btn small blue';
+  pick.textContent = w.opt.pic ? 'Заменить фото…' : 'Выбрать фото…';
+  pick.onclick = () => file.click();
+  const upload = async f => {
+    if (!f || !/^image\//.test(f.type)) return toast('нужна картинка', true);
+    pick.disabled = true;
+    pick.textContent = 'загрузка…';
+    try {
+      const blob = await shrinkImage(f);
+      const r = await fetch('/api/pic', {method: 'POST', body: blob});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || r.statusText);
+      Object.assign(w.opt, {pic: d.key, px: 0.5, py: 0.5, zoom: 1});
+      toast('фото загружено — тяни его мышкой на предпросмотре');
+      done();
+    } catch (e) {
+      toast('не загрузилось: ' + e.message, true);
+      pick.disabled = false;
+      pick.textContent = 'Выбрать фото…';
+    }
+  };
+  file.onchange = () => upload(file.files[0]);
+  wrap.addEventListener('dragover', e => { e.preventDefault(); wrap.classList.add('over'); });
+  wrap.addEventListener('dragleave', () => wrap.classList.remove('over'));
+  wrap.addEventListener('drop', e => { e.preventDefault(); wrap.classList.remove('over'); upload(e.dataTransfer.files[0]); });
+  wrap.append(file, pick);
+  let setZoom = () => {};
+  if (w.opt.pic) {
+    const z = document.createElement('div');
+    z.className = 'rangev';
+    const i = document.createElement('input');
+    Object.assign(i, {type: 'range', min: 100, max: 500, value: Math.round((w.opt.zoom || 1) * 100)});
+    const b = document.createElement('b');
+    const show = () => { b.textContent = '×' + (i.value / 100).toFixed(1); };
+    show();
+    i.oninput = () => {
+      show();
+      const P = getPreview() && getPreview().card.dwPhoto;
+      if (P) { P.pos.zoom = i.value / 100; P.place(); }
+    };
+    i.onchange = () => { w.opt.zoom = i.value / 100; save(); };
+    z.append(i, b);
+    setZoom = v => { i.value = Math.round(v * 100); show(); };
+    const center = document.createElement('button');
+    center.className = 'btn small';
+    center.textContent = 'По центру';
+    center.onclick = () => { Object.assign(w.opt, {px: 0.5, py: 0.5, zoom: 1}); done(); };
+    const del = document.createElement('button');
+    del.className = 'btn small';
+    del.textContent = 'Убрать';
+    del.onclick = () => { delete w.opt.pic; done(); };
+    wrap.append(center, del, z);
+    wrap.insertAdjacentHTML('beforeend', '<small class="muted full-row">тяни фото мышкой на предпросмотре, колёсико — масштаб; можно перетащить файл сюда</small>');
+  } else wrap.insertAdjacentHTML('beforeend', '<small class="muted full-row">или перетащи файл сюда · JPG, PNG, WEBP, GIF</small>');
+  return {el: wrap, setZoom};
+}
 function fixSize(w) {
   const sizes = DW.sizesFor(w, cfg.skin);
   if (!sizes.some(s => s[0] === w.size[0] && s[1] === w.size[1])) w.size = DW.nearestSize(sizes, w.size).slice();
@@ -263,6 +384,8 @@ function renderEditor() {
   };
   pv.append(host, play);
   E.append(pv);
+  let zoomCtl = null;
+  if (w.kind === 'photo') photoDrag(host, w, () => preview, k => { if (zoomCtl) zoomCtl(k); });
   function drawPreview() {
     if (preview) preview.destroy();
     const c = cellPx(), W = w.size[0] * c, H = w.size[1] * c;
@@ -331,6 +454,11 @@ function renderEditor() {
         for (const [v, n] of choices) ctl.add(new Option(n, v, false, String(v) === String(val)));
         ctl.onchange = () => { w.opt[key] = ctl.value; fixSize(w); changed(true); };
       } else if (type === 'place') ctl = placePicker(w, () => changed(true));
+      else if (type === 'photo') {
+        const P = photoPicker(w, () => changed(true), () => preview);
+        ctl = P.el;
+        zoomCtl = P.setZoom;
+      }
       else {
         ctl = document.createElement('input');
         ctl.value = val == null ? '' : val;
@@ -340,6 +468,7 @@ function renderEditor() {
       }
       const box = document.createElement('div');
       box.append(ctl);
+      if (type === 'photo') { l.classList.add('full'); box.classList.add('full'); }
       f.append(l, box);
     }
     c2.append(f);

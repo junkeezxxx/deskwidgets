@@ -32,6 +32,8 @@ SESSION_DAYS = 365
 MAX_BODY = 2 * 1024 * 1024
 MAX_FILE = 24 * 1024 * 1024          # снимок значков / обои
 DESK = os.path.join(DATA, "desk")
+PICS = os.path.join(DATA, "pics")           # фото для виджета «Фото» (файл = случайный ключ)
+MAX_PIC = 8 * 1024 * 1024
 LINK_TTL = 15 * 60
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -59,6 +61,8 @@ def init_db():
             code TEXT PRIMARY KEY, token TEXT, login TEXT, created REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS desks(
             user_id INTEGER PRIMARY KEY, info TEXT, req INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS pics(
+            key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created REAL NOT NULL);
         """)
         try:     # ключ ссылки на обои (для «жидкого стекла» в окнах программы — там нет cookie входа)
             c.execute("ALTER TABLE desks ADD COLUMN wkey TEXT")
@@ -88,6 +92,19 @@ def sniff(data):
         if data.startswith(magic):
             return t
     return "application/octet-stream"
+
+
+def pics_gc(c, uid, cfg):
+    """Удалить фото пользователя, на которые больше не ссылается ни один виджет (кроме совсем свежих —
+    их могли загрузить, а конфиг ещё не сохранить)."""
+    text = json.dumps(cfg, ensure_ascii=False)
+    for r in c.execute("SELECT key FROM pics WHERE user_id=? AND created<?", (uid, time.time() - 600)).fetchall():
+        if r["key"] not in text:
+            c.execute("DELETE FROM pics WHERE key=?", (r["key"],))
+            try:
+                os.remove(os.path.join(PICS, r["key"]))
+            except OSError:
+                pass
 
 
 def get_config(c, uid):
@@ -249,6 +266,15 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 data = f.read()
             return self.send(200, data, sniff(data), {"Cache-Control": "max-age=86400"})
+        if path.startswith("/api/pic/") and method in ("GET", "HEAD"):
+            # фото виджета — без входа (окна программы на ПК без cookie), ключ случайный и длинный
+            key = path.rsplit("/", 1)[1]
+            fp = os.path.join(PICS, key)
+            if len(key) < 20 or not key.replace("-", "").replace("_", "").isalnum() or not os.path.isfile(fp):
+                return self.err(404, "нет фото")
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self.send(200, data, sniff(data), {"Cache-Control": "public, max-age=31536000, immutable"})
         if path.startswith("/api/link/") and method == "GET":
             code = path.rsplit("/", 1)[1].upper()
             r = c.execute("SELECT token, login, created FROM links WHERE code=?", (code,)).fetchone()
@@ -286,7 +312,22 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = b.get("cfg")
                 if not isinstance(cfg, dict) or not isinstance(cfg.get("widgets"), list):
                     return self.err(400, "неверный конфиг")
-                return self.send(200, {"rev": put_config(c, u["id"], cfg)})
+                rev = put_config(c, u["id"], cfg)
+                pics_gc(c, u["id"], cfg)
+                return self.send(200, {"rev": rev})
+        if path == "/api/pic" and method == "POST":
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_PIC:
+                return self.err(413, "фото больше 8 МБ")
+            data = self.rfile.read(n) if n else b""
+            if not data.startswith((b"\x89PNG", b"\xff\xd8", b"GIF8", b"RIFF")):
+                return self.err(400, "это не картинка (нужен JPG, PNG, GIF или WEBP)")
+            key = secrets.token_urlsafe(24)
+            os.makedirs(PICS, exist_ok=True)
+            with open(os.path.join(PICS, key), "wb") as f:
+                f.write(data)
+            c.execute("INSERT INTO pics(key,user_id,created) VALUES(?,?,?)", (key, u["id"], time.time()))
+            return self.send(200, {"key": key})
         if path.startswith("/api/widget/") and method == "PATCH":
             # точечная правка одного виджета (текст заметок, место после редактирования) — без гонок
             wid = path.rsplit("/", 1)[1]

@@ -30,9 +30,11 @@
   `desk` (GET/PUT info: `screen`, `work` [l,t,r,b], `scale`, `grid {cw,ch,ox,oy}` в физ. px, `wall`, `shot`, `answered`),
   `desk/request` (POST — редактор просит снимок), `desk/icons`, `desk/wall` (PUT/GET файлы в `data/desk/`; PUT
   выдаёт `key`), `wall/<key>` — обои без входа (для стекла в окнах программы).
+  `pic` (POST — загрузка фото для виджета «Фото», ≤8 МБ, ответ `key`; таблица `pics`, файлы `data/pics/<key>`),
+  `pic/<key>` — фото без входа. Фото, на которые не ссылается конфиг, удаляются при PUT конфига (`pics_gc`, старше 10 мин).
   Статика с `Cache-Control: no-cache`.
 - `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/nothing/ios/glass, `FACES`, цифры `D3/D7`, `ART`,
-  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage) с размерами, опциями,
+  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage); `photo` — фото на всю карточку, `opt.pic/px/py/zoom/fit/caption`, в настройщике фото двигается мышкой по предпросмотру (`photoDrag`), перед загрузкой ужимается до 2048 px WEBP (`shrinkImage`) с размерами, опциями,
   `ref/refc`), `sizesFor(w, skin)` — допустимые размеры (часы `face_double` только N×1, `face_wide` — вытянутые),
   `resolve()` цвета, погода `fetchWeather(city, lat, lon)` (Open-Meteo из браузера, кэш в localStorage по координатам;
   место — `opt.place/lat/lon`, поиск `searchPlaces`), отрисовка `mount(el, w, ctx)` →
