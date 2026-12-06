@@ -1,0 +1,130 @@
+/* DeskWidgets — оформление карточек виджетов (общие для окон на рабочем столе, редактора и настройщика). */
+.dw{position:absolute;box-sizing:border-box;border-radius:var(--r);background:var(--card);color:var(--fg);
+  opacity:var(--op);overflow:hidden;font-family:var(--font);user-select:none;cursor:default;line-height:1.25}
+.dw *{box-sizing:border-box;margin:0;padding:0}
+.dw.framed{box-shadow:inset 0 0 0 1px var(--line)}
+.dw .k{position:absolute;width:var(--kn);height:var(--kn);border:0 solid var(--dim);pointer-events:none}
+.dw .k1{left:var(--km);top:var(--km);border-left-width:1px;border-top-width:1px}
+.dw .k2{right:var(--km);top:var(--km);border-right-width:1px;border-top-width:1px}
+.dw .k3{left:var(--km);bottom:var(--km);border-left-width:1px;border-bottom-width:1px}
+.dw .k4{right:var(--km);bottom:var(--km);border-right-width:1px;border-bottom-width:1px}
+.dw .in{position:absolute;inset:var(--pad);display:flex;flex-direction:column;min-height:0}
+.dw .probe{position:absolute;visibility:hidden;font:.68em var(--mono);white-space:pre}
+.dw .empty{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--sub);
+  font:.75em var(--mono)}
+.dw .big-ic{font:700 2em var(--mono);color:var(--accent)}
+
+/* заголовок */
+.dw .hd{display:flex;justify-content:space-between;align-items:center;gap:.6em;white-space:nowrap;flex:none;
+  font:.68em var(--mono);color:var(--sub);margin-bottom:.35em}
+.dw .hd .l,.dw .hd .r{overflow:hidden;text-overflow:ellipsis}
+.dw .hd .dim,.dw .dim{color:var(--dim);font-style:normal}
+.dw .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:var(--red);margin-right:.55em;
+  vertical-align:.05em}
+.dw.nothing .hd{letter-spacing:.06em}
+.dw.ios .hd{font:600 .8em var(--sans);color:var(--fg)} .dw.ios .hd .r{color:var(--sub);font-weight:400}
+.dw.ios .hd .note{color:var(--note)}
+
+/* часы */
+.dw .clock .cmid{flex:1;display:flex;align-items:center;min-height:0;overflow:hidden}
+.dw .al-center .cmid{justify-content:center} .dw .al-center .cdate{text-align:center}
+.dw .tm{white-space:nowrap;line-height:1;font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.dw .tm.thin{font-family:var(--thin);font-weight:200} .dw .tm.sans{font-family:var(--sans);font-weight:600}
+.dw .tm.serif{font-family:var(--serif);letter-spacing:0} .dw .tm.plain{font-family:var(--font);font-weight:300}
+.dw .tm small{font-size:.36em;color:var(--sub);margin-left:.12em;vertical-align:1em}
+.dw .tm small.ap{font-size:.26em;vertical-align:1.5em}
+.dw .tm b{font-weight:inherit;color:var(--accent);transition:opacity .25s} .dw .tm b.off{opacity:.15}
+.dw.nothing .tm b,.dw.ios .tm b,.dw .tm.serif b{color:inherit}
+.dw .tm svg{display:block}
+.dw .cdate{font:.72em var(--mono);color:var(--sub);white-space:nowrap;overflow:hidden;flex:none;margin-top:.3em}
+.dw .cdate.top{margin:0 0 .3em}
+.dw.nothing .cdate{letter-spacing:.06em} .dw.ios .cdate{font:600 .8em var(--sans)}
+.dw .sbar{height:max(3px,.28em);border-radius:9px;background:var(--track);overflow:hidden;margin-top:.4em;flex:none}
+.dw .sbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:9px}
+.dw.nothing .sbar i{background:var(--fg)}
+.dw .an-row{flex:1;display:flex;align-items:center;justify-content:center;gap:1.1em;min-height:0}
+.dw .an-face svg{display:block}
+.dw .an-side{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;white-space:nowrap}
+.dw .an-side .wd{font:600 .8em var(--sans);color:var(--red);letter-spacing:.02em}
+.dw .an-side .tm{font:600 2.6em var(--sans);letter-spacing:-.02em;margin:.08em 0}
+.dw.ascii .an-side .tm,.dw.ascii .an-side .wd{font-family:var(--mono)} .dw.ascii .an-side .wd{color:var(--accent)}
+.dw.nothing .an-side .tm{font-family:var(--thin);font-weight:200}
+.dw .an-side .dt{font:500 .85em var(--sans);color:var(--sub)}
+.dw .face-box{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.dw .face-box svg{display:block}
+
+/* погода */
+.dw .wx{flex:1;display:flex;align-items:center;gap:.5em;min-height:0}
+.dw .wx .main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.dw .wx .temp{font:200 3.3em var(--thin);line-height:1;letter-spacing:-.03em}
+.dw.ascii .wx .temp{font:700 2.7em var(--mono)}
+.dw.ios .wx .temp{font:300 3.2em var(--sans)}
+.dw .wx .city{font:600 1.05em var(--sans);margin-bottom:.05em}
+.dw .wx .desc{font:.82em var(--mono);margin-top:.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw.ios .wx .desc{font:600 .85em var(--sans)} .dw.nothing .wx .desc{letter-spacing:.04em;font-size:.72em}
+.dw .wx .extra{font:.68em var(--mono);color:var(--sub);margin-top:.2em;white-space:pre;line-height:1.45}
+.dw.ios .wx .extra{font:500 .78em var(--sans);color:var(--fg)} .dw.nothing .wx .extra{letter-spacing:.04em}
+.dw .wx .ic{flex:none;display:flex;align-items:center;justify-content:center}
+.dw .wx .ic svg{width:4.2em;height:4.2em}
+.dw .wx .ic pre{font:700 .72em var(--mono);color:var(--art);line-height:1.12}
+.dw .hours{display:flex;justify-content:space-between;font:500 .72em var(--sans);text-align:center;flex:none}
+.dw .hours:empty{display:none}
+.dw .hours div{display:flex;flex-direction:column;align-items:center;gap:.15em} .dw .hours svg{width:1.6em;height:1.6em}
+.dw.ios.k-weather:not(.transp){background:linear-gradient(var(--sky1,#4b8fe2),var(--sky2,#2c6bc4));color:#fff}
+.dw.ios.k-weather.wide .wx{align-items:flex-start}
+.dw.compact .wx{flex-direction:column-reverse;align-items:flex-start;gap:.1em;justify-content:center}
+.dw.compact .wx .extra{display:none} .dw.compact .wx .ic svg{width:2.6em;height:2.6em}
+.dw.compact .wx .ic pre{font-size:.5em}
+.dw.compact .wx .temp{font-size:2.6em}
+
+/* система */
+.dw .smid{flex:1;display:flex;align-items:center;min-height:0}
+.dw .rows{width:100%;display:flex;flex-direction:column;gap:.55em}
+.dw .row{display:flex;align-items:center;gap:.6em;font:.8em var(--mono);color:var(--sub)}
+.dw .row .n{width:3.2em;flex:none} .dw .row .v{width:3.3em;text-align:right;color:var(--fg);flex:none}
+.dw.compact .row{flex-wrap:wrap;gap:.15em .5em} .dw.compact .row .track{order:3;flex:0 0 100%;width:100%}
+.dw.compact .row .v{margin-left:auto}
+.dw .track{flex:1;min-width:0;height:.5em;border-radius:9px;background:var(--track);overflow:hidden}
+.dw .track i{display:block;height:100%;border-radius:9px;background:var(--accent);transition:width .8s cubic-bezier(.3,.8,.3,1)}
+.dw .track.pill i{background:var(--fg)} .dw .track.capsule{height:.62em} .dw .warn .track i{background:var(--red)!important}
+.dw .track.txt{background:none;height:auto;border-radius:0;color:var(--accent);white-space:nowrap;overflow:hidden}
+.dw .warn .track.txt{color:var(--red)} .dw .track.txt i{display:none}
+.dw.nothing .row .v{font:200 1.4em var(--thin)}
+.dw.ios .row{font-family:var(--sans)}
+.dw .rings{width:100%;height:100%;display:flex;justify-content:space-around;align-items:center;flex-wrap:wrap}
+.dw .ring{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:.15em;font:600 .75em var(--sans);color:var(--sub)}
+.dw.compact .ring{flex-basis:45%;height:48%} .dw.compact .ring .n{display:none} .dw.compact .ring b{font-size:.85em}
+.dw .ring svg{flex:0 1 auto;min-height:0;width:82%;transform:rotate(-90deg)}
+.dw .ring circle{fill:none;stroke-width:12;stroke-linecap:round}
+.dw .ring .bg{stroke:var(--track)}
+.dw .ring .fgc{stroke:#30d158;transition:stroke-dashoffset .8s cubic-bezier(.3,.8,.3,1)}
+.dw .ring.warn .fgc{stroke:var(--red)} .dw .ring b{color:var(--fg);font-size:1.15em}
+
+/* календарь */
+.dw .cal{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;align-items:center;
+  justify-items:center;font:.78em var(--mono);min-height:0}
+.dw .cal .w{color:var(--sub);font-size:.85em} .dw .cal .we{color:var(--accent)} .dw .cal .past{color:var(--dim)}
+.dw .cal .d{width:1.95em;height:1.95em;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.dw.ascii .cal .today{background:var(--accent);color:var(--solid);border-radius:3px;font-weight:700}
+.dw.nothing .cal .today,.dw.ios .cal .today{background:var(--red);color:#fff;font-weight:600}
+.dw.ios .cal{font:600 .8em var(--sans)} .dw.ios .cal .we{color:var(--sub)}
+.dw.ios .cal-hd .l{color:var(--red);text-transform:uppercase;font:700 .8em var(--sans)}
+.dw .big{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.dw .big .wd{font:600 .82em var(--sans);color:var(--red);text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.dw.ascii .big .wd{font:.78em var(--mono);color:var(--accent)}
+.dw .big .n{font:200 5em var(--thin);line-height:1} .dw.ascii .big .n{font:700 4em var(--mono)}
+.dw.ios .big .n{font:300 4.6em var(--sans)}
+.dw .big .m{font:.78em var(--mono);color:var(--sub)} .dw.ios .big .m{font:500 .85em var(--sans)}
+.dw.nothing .big .wd,.dw.nothing .big .m{letter-spacing:.06em}
+
+/* заметки */
+.dw .tx{flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--fg);caret-color:var(--accent);
+  font-family:var(--mono);line-height:1.45;margin-top:.15em;user-select:text;cursor:text;min-height:0}
+.dw .tx[readonly]{cursor:default}
+.dw.ios .tx{font-family:var(--sans)}
+.dw .tx::selection{background:var(--accent);color:#fff}
+.dw .tx::-webkit-scrollbar{width:4px} .dw .tx::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+
+/* сайт */
+.dw .frame{flex:1;border:0;border-radius:calc(var(--r) * .5);background:#fff;min-height:0;width:100%}

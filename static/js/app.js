@@ -1,0 +1,405 @@
+/* DeskWidgets — настройщик (вход, список виджетов, редактор, глобальные стили, сетка).
+   Работает и в обычном браузере, и в окне программы на ПК (WebView2): там страница общается с программой
+   через chrome.webview — передаёт ей вход, просит режим редактирования, автозапуск, выход. */
+'use strict';
+const $ = s => document.querySelector(s);
+const wv = window.chrome && chrome.webview;
+const post = m => wv && wv.postMessage(m);
+const K = DW.KINDS;
+let cfg = null, sel = null, shell = null, saveJob = null, preview = null, skinPreviews = [];
+if (wv) document.body.classList.add('in-shell');
+
+// ------------------------------------------------------------------ ASCII-логотип с «глитчем»
+const LETTERS = {
+  D: ['####.', '#...#', '#...#', '#...#', '####.'], E: ['#####', '#....', '####.', '#....', '#####'],
+  S: ['.####', '#....', '.###.', '....#', '####.'], K: ['#...#', '#..#.', '###..', '#..#.', '#...#']};
+const RAMP = '#@%&8$', SCR = '@#%&8$*+=x:;-/\\|<>01';
+function logoText(scramble) {
+  const rows = ['', '', '', '', ''];
+  for (const ch of 'DESK') for (let r = 0; r < 5; r++)
+    rows[r] += (rows[r] ? ' ' : '') + [...LETTERS[ch][r]].map((c, i) => c === '#' ?
+      (scramble && Math.random() < 0.35 ? SCR[Math.random() * SCR.length | 0] : RAMP[(r + i) % RAMP.length]) : ' ').join('');
+  return rows.join('\n');
+}
+function logo() {
+  for (const id of ['logo-a', 'logo-s']) $('#' + id).textContent = logoText(false);
+  const glitch = () => {
+    let n = 0;
+    const it = setInterval(() => {
+      for (const id of ['logo-a', 'logo-s']) $('#' + id).textContent = logoText(++n < 6);
+      if (n >= 6) clearInterval(it);
+    }, 60);
+    setTimeout(glitch, 3500 + Math.random() * 4000);
+  };
+  setTimeout(glitch, 1500);
+}
+
+// ------------------------------------------------------------------ сервер
+async function api(path, opts = {}) {
+  const r = await fetch(path, Object.assign({headers: {'Content-Type': 'application/json'}}, opts,
+                        opts.body ? {body: JSON.stringify(opts.body)} : {}));
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || r.statusText); e.status = r.status; throw e; }
+  return d;
+}
+function toast(text, bad) {
+  const t = $('#toast');
+  t.textContent = (bad ? '! ' : '> ') + text;
+  t.className = 'on' + (bad ? ' bad' : '');
+  clearTimeout(t._j);
+  t._j = setTimeout(() => t.className = '', 2200);
+}
+function save(now) {
+  clearTimeout(saveJob);
+  saveJob = setTimeout(async () => {
+    saveJob = null;
+    try { await api('/api/config', {method: 'PUT', body: {cfg}}); post({t: 'changed'}); }
+    catch (e) { toast('не сохранилось: ' + e.message, true); }
+  }, now ? 0 : 350);
+  return new Promise(res => setTimeout(res, now ? 60 : 400));
+}
+
+// ------------------------------------------------------------------ вход
+async function boot() {
+  logo();
+  if (wv) {
+    wv.addEventListener('message', e => {
+      const m = e.data;
+      if (m.t === 'shell') { shell = m; renderGeneral(); }
+      if (m.t === 'reload') load();
+    });
+    post({t: 'hello'});
+  }
+  try { start(await api('/api/me')); }
+  catch (e) { showAuth(); }
+}
+function showAuth() {
+  $('#main').classList.add('hidden');
+  $('#auth').classList.remove('hidden');
+  const go = async reg => {
+    $('#a-err').textContent = '';
+    try {
+      const me = await api(reg ? '/api/register' : '/api/login', {method: 'POST',
+        body: {login: $('#a-login').value, password: $('#a-pass').value}});
+      start(me);
+    } catch (e) { $('#a-err').textContent = e.message; }
+  };
+  $('#a-in').onclick = () => go(false);
+  $('#a-reg').onclick = () => go(true);
+  $('#a-pass').onkeydown = e => { if (e.key === 'Enter') go(false); };
+}
+async function start(me) {
+  $('#auth').classList.add('hidden');
+  $('#main').classList.remove('hidden');
+  $('#who').textContent = '@' + me.login;
+  post({t: 'session', token: me.token, login: me.login});
+  await load();
+}
+async function load() {
+  const r = await api('/api/config');
+  if (!r.cfg) {
+    // новый аккаунт: берём настройки, которые были в программе на этом ПК (если она их передала)
+    await new Promise(res => setTimeout(res, wv && !shell ? 800 : 0));
+    cfg = DW.migrate(shell && shell.local ? shell.local : null);
+    await save(true);
+    if (shell && shell.local) toast('настройки перенесены из программы');
+  } else cfg = DW.migrate(r.cfg);
+  if (!sel || !cfg.widgets.some(w => w.id === sel)) sel = cfg.widgets[0] && cfg.widgets[0].id;
+  render();
+}
+$('#logout').onclick = async () => {
+  await api('/api/logout', {method: 'POST'}).catch(() => {});
+  post({t: 'logout'});
+  location.reload();
+};
+
+// ------------------------------------------------------------------ навигация
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'p-' + b.dataset.p));
+  if (b.dataset.p === 'general') renderGeneral();
+});
+function render() { renderList(); renderEditor(); renderGeneral(); }
+function editMode() { save(true).then(() => wv ? post({t: 'edit'}) : (location.href = '/edit.html')); }
+$('#edit1').onclick = editMode;
+$('#edit2').onclick = editMode;
+
+// ------------------------------------------------------------------ список
+function widgetSub(w) {
+  const p = DW.PRESETS[w.style.preset] || DW.PRESETS.vibe;
+  let s = p.name + (Object.keys(w.style.colors || {}).length ? ' · свои цвета' : '');
+  if (w.kind === 'weather') s = (w.opt.city || 'Киев') + ' · ' + s;
+  if (w.kind === 'clock') {
+    const d = DW.opt(w, 'digits', cfg.skin);
+    const o = K.clock.options[0][4].find(x => x[0] === d);
+    if (o) s = o[1] + ' · ' + s;
+  }
+  return s;
+}
+function renderList() {
+  const L = $('#list');
+  L.innerHTML = '';
+  for (const w of cfg.widgets) {
+    const d = document.createElement('div');
+    d.className = 'li' + (w.id === sel ? ' on' : '');
+    d.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
+      `<span>${DW.esc(widgetSub(w))}</span></div><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
+    d.onclick = () => { sel = w.id; renderList(); renderEditor(); };
+    L.append(d);
+  }
+  $('#count').textContent = cfg.widgets.length;
+}
+const addMenu = $('#add-menu');
+for (const [k, k_] of Object.entries(K)) {
+  const d = document.createElement('div');
+  d.innerHTML = `<span>${DW.esc(k_.icon)}</span>${k_.title}`;
+  d.onclick = e => { e.stopPropagation(); addMenu.classList.remove('on'); addWidget(k); };
+  addMenu.append(d);
+}
+$('#add').onclick = e => { e.stopPropagation(); addMenu.classList.toggle('on'); };
+document.addEventListener('click', () => addMenu.classList.remove('on'));
+function freeSpot(c, r) {
+  const cols = 24, rows = 12;
+  const fits = (gx, gy) => !cfg.widgets.some(w => gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
+  for (let gx = 1; gx + c <= cols; gx++) for (let gy = 1; gy + r <= rows; gy++) if (fits(gx, gy)) return [gx, gy];
+  return [0, 0];
+}
+function addWidget(kind) {
+  const size = K[kind].def.slice(), [gx, gy] = freeSpot(...size);
+  const st = Object.assign({}, cfg.default_style);
+  const sk = DW.SKINS[cfg.skin];
+  if (sk.kind_preset[kind]) st.preset = sk.kind_preset[kind];
+  const w = {id: Math.random().toString(16).slice(2, 10), kind, gx, gy, size, style: st, opt: {}};
+  cfg.widgets.push(w);
+  sel = w.id;
+  save();
+  render();
+  toast('добавлено: ' + K[kind].title.toLowerCase() + (wv ? ' — место можно поменять в режиме редактирования' : ''));
+}
+
+// ------------------------------------------------------------------ редактор
+function cellPx() { return cfg.cell || (shell && shell.cell_auto) || 88; }
+function sw(on, cb) {
+  const s = document.createElement('span');
+  s.className = 'sw' + (on ? ' on' : '');
+  s.onclick = () => { s.classList.toggle('on'); cb(s.classList.contains('on')); };
+  return s;
+}
+function renderEditor() {
+  const E = $('#editor');
+  if (preview) { preview.destroy(); preview = null; }
+  E.innerHTML = '';
+  const w = cfg.widgets.find(x => x.id === sel);
+  if (!w) { E.innerHTML = '<div class="card muted">Нет виджетов — добавь первый.</div>'; return; }
+  const kind = K[w.kind];
+  const changed = (full) => { save(); if (full) { renderList(); renderEditor(); } else { renderList(); drawPreview(); } };
+
+  // предпросмотр в настоящем размере (уменьшается, если не влезает)
+  const pv = document.createElement('div');
+  pv.className = 'pv';
+  const host = document.createElement('div');
+  host.className = 'pv-host';
+  pv.append(host);
+  E.append(pv);
+  function drawPreview() {
+    if (preview) preview.destroy();
+    const c = cellPx(), W = w.size[0] * c, H = w.size[1] * c;
+    const k = Math.min(1, (pv.clientWidth - 44) / W, 360 / H);
+    Object.assign(host.style, {width: W + 'px', height: H + 'px', transform: `scale(${k})`,
+                               margin: `${-(H - H * k) / 2}px ${-(W - W * k) / 2}px`});
+    host.innerHTML = '';
+    preview = DW.mount(host, w, {skin: cfg.skin, gap: Math.max(4, Math.round(c * 0.07)), width: W, height: H,
+      onText: (id, v) => { w.text = v; save(); }});
+  }
+
+  // размер
+  const c1 = card('// ' + kind.title.toLowerCase() + ' · размер');
+  const chips = document.createElement('div');
+  chips.className = 'chips';
+  for (const s of kind.sizes) {
+    const b = document.createElement('span');
+    b.className = 'chip' + (s[0] === w.size[0] && s[1] === w.size[1] ? ' on' : '');
+    b.textContent = s[0] + '×' + s[1];
+    b.onclick = () => { w.size = s.slice(); changed(true); };
+    chips.append(b);
+  }
+  c1.append(chips);
+  E.append(c1);
+
+  // параметры вида
+  if (kind.options.length) {
+    const c2 = card('// параметры');
+    const f = document.createElement('div');
+    f.className = 'form';
+    for (const [type, key, label, def, choices] of kind.options) {
+      const l = document.createElement('label');
+      l.textContent = label;
+      let ctl;
+      const val = DW.opt(w, key, cfg.skin);
+      if (type === 'check') ctl = sw(!!val, v => { w.opt[key] = v; changed(); });
+      else if (type === 'choice') {
+        ctl = document.createElement('select');
+        for (const [v, n] of choices) ctl.add(new Option(n, v, false, String(v) === String(val)));
+        ctl.onchange = () => { w.opt[key] = ctl.value; changed(); };
+      } else {
+        ctl = document.createElement('input');
+        ctl.value = val == null ? '' : val;
+        const apply = () => { if (w.opt[key] !== ctl.value) { w.opt[key] = ctl.value; changed(); } };
+        ctl.onchange = apply;
+        ctl.onkeydown = e => { if (e.key === 'Enter') apply(); };
+      }
+      const box = document.createElement('div');
+      box.append(ctl);
+      f.append(l, box);
+    }
+    c2.append(f);
+    E.append(c2);
+  }
+
+  // оформление
+  const st = w.style;
+  const c3 = card('// оформление');
+  const f3 = document.createElement('div');
+  f3.className = 'form';
+  const themes = document.createElement('div');
+  themes.className = 'chips';
+  for (const [k, p] of Object.entries(DW.PRESETS)) {
+    if (p.hidden) continue;
+    const b = document.createElement('span');
+    b.className = 'chip' + (st.preset === k ? ' on' : '');
+    b.innerHTML = `<i style="background:${p.card};box-shadow:inset -7px 0 0 ${p.accent}"></i>${DW.esc(p.name)}`;
+    b.onclick = () => { st.preset = k; st.colors = {}; changed(true); };
+    themes.append(b);
+  }
+  addRow(f3, 'Тема', themes);
+  const colors = document.createElement('div');
+  colors.className = 'colors';
+  const base = DW.PRESETS[st.preset] || DW.PRESETS.vibe;
+  for (const [k, n] of DW.COLOR_KEYS) {
+    const l = document.createElement('label');
+    const i = document.createElement('input');
+    i.type = 'color';
+    i.value = (st.colors || {})[k] || base[k];
+    i.oninput = () => { st.colors = Object.assign({}, st.colors, {[k]: i.value}); changed(); };
+    l.append(i, n);
+    colors.append(l);
+  }
+  const rst = document.createElement('button');
+  rst.className = 'btn small';
+  rst.textContent = 'Сбросить';
+  rst.onclick = () => { st.colors = {}; changed(true); };
+  colors.append(rst);
+  addRow(f3, 'Свои цвета', colors);
+  const font = document.createElement('select');
+  for (const fnt of DW.FONT_CHOICES) font.add(new Option(fnt, fnt, false, fnt === st.font));
+  font.onchange = () => { st.font = font.value; changed(); };
+  addRow(f3, 'Шрифт', font);
+  addRow(f3, 'Скругление', range(0, 40, st.radius, v => v + ' px', v => { st.radius = v; changed(); }));
+  addRow(f3, 'Непрозрачность', range(30, 100, Math.round(st.opacity * 100), v => v + ' %', v => { st.opacity = v / 100; changed(); }));
+  addRow(f3, 'Рамка и уголки', sw(st.frame !== false, v => { st.frame = v; changed(); }));
+  addRow(f3, 'Прозрачный фон', sw(!!st.transparent, v => { st.transparent = v; changed(); }));
+  c3.append(f3);
+  const r3 = document.createElement('div');
+  r3.className = 'row';
+  r3.style.marginTop = '14px';
+  const all = document.createElement('button');
+  all.className = 'btn';
+  all.textContent = 'Оформление — всем виджетам';
+  all.onclick = () => {
+    for (const x of cfg.widgets) x.style = Object.assign({}, st, {colors: Object.assign({}, st.colors)});
+    cfg.default_style = Object.assign({}, st);
+    changed(true);
+    toast('оформление применено ко всем');
+  };
+  const del = document.createElement('button');
+  del.className = 'btn danger';
+  del.textContent = 'x  Удалить виджет';
+  del.onclick = () => {
+    if (cfg.widgets.length <= 1) return toast('это последний виджет', true);
+    if (!confirm('Удалить «' + kind.title + '»?')) return;
+    cfg.widgets = cfg.widgets.filter(x => x !== w);
+    sel = cfg.widgets[0].id;
+    save();
+    render();
+  };
+  r3.append(all, del);
+  c3.append(r3);
+  E.append(c3);
+  requestAnimationFrame(drawPreview);
+}
+function card(title) {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = `<div class="cap">${DW.esc(title)}</div>`;
+  return c;
+}
+function addRow(form, label, ctl) {
+  const l = document.createElement('label');
+  l.textContent = label;
+  const box = document.createElement('div');
+  box.append(ctl);
+  form.append(l, box);
+}
+function range(min, max, val, fmt, cb) {
+  const d = document.createElement('div');
+  d.className = 'rangev';
+  const i = document.createElement('input');
+  Object.assign(i, {type: 'range', min, max, value: val});
+  const b = document.createElement('b');
+  b.textContent = fmt(val);
+  i.oninput = () => { b.textContent = fmt(+i.value); };
+  i.onchange = () => cb(+i.value);
+  d.append(i, b);
+  return d;
+}
+
+// ------------------------------------------------------------------ общие
+function renderGeneral() {
+  if (!cfg) return;
+  for (const p of skinPreviews) p.destroy();
+  skinPreviews = [];
+  const S = $('#skins');
+  S.innerHTML = '';
+  for (const [k, sk] of Object.entries(DW.SKINS)) {
+    const d = document.createElement('div');
+    d.className = 'skin' + (cfg.skin === k ? ' on' : '');
+    d.innerHTML = `<div class="sp"><div style="width:200px;height:100px"></div></div><div class="st"><b>${DW.esc(sk.name)}</b>` +
+      `<span>${DW.esc(sk.hint)}</span></div>`;
+    d.onclick = () => {
+      if (cfg.skin === k) return;
+      DW.setSkin(cfg, k);
+      save();
+      render();
+      toast('стиль: ' + sk.name);
+    };
+    S.append(d);
+    const st = DW.applySkinStyle(k);
+    const w = {id: 'pv' + k, kind: 'clock', size: [4, 2], style: st, opt: {seconds: false}};
+    skinPreviews.push(DW.mount(d.querySelector('.sp > div'), w, {skin: k, gap: 3, width: 200, height: 100}));
+  }
+  const cell = $('#cell'), v = cellPx();
+  cell.value = v;
+  $('#cell-v').textContent = (cfg.cell ? v : 'авто · ' + v) + ' px';
+  cell.oninput = () => { $('#cell-v').textContent = cell.value + ' px'; };
+  cell.onchange = () => { cfg.cell = +cell.value; save(); renderEditor(); renderGeneral(); };
+  $('#cell-auto').onclick = () => { cfg.cell = null; save(); renderEditor(); renderGeneral(); };
+  const a = $('#autostart');
+  a.classList.toggle('on', !!(shell && shell.autostart));
+  a.parentElement.onclick = e => {
+    e.preventDefault();
+    const on = !a.classList.contains('on');
+    a.classList.toggle('on', on);
+    post({t: 'autostart', on});
+  };
+}
+$('#quit').onclick = () => post({t: 'quit'});
+$('#pw-btn').onclick = async () => {
+  try {
+    await api('/api/password', {method: 'POST', body: {old: $('#pw-old').value, new: $('#pw-new').value}});
+    $('#pw-old').value = $('#pw-new').value = '';
+    toast('пароль изменён');
+  } catch (e) { toast(e.message, true); }
+};
+addEventListener('resize', () => { if (cfg) renderEditor(); });
+
+boot();

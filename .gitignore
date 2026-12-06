@@ -1,0 +1,14 @@
+# данные сайта (аккаунты и настройки) — только на сервере
+data/
+*.sqlite
+*.sqlite-journal
+
+# сборка
+build/
+dist/
+*.exe
+*.spec
+
+__pycache__/
+*.pyc
+.claude/

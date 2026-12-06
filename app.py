@@ -1,0 +1,265 @@
+# -*- coding: utf-8 -*-
+"""
+DeskWidgets — сайт: виджеты рабочего стола, их настройщик и режим редактирования.
+
+Запуск:  python app.py          (порт — SERVER_PORT на Wispbyte/Pterodactyl, иначе PORT, иначе 8080)
+Только стандартная библиотека. Данные (аккаунты, настройки) — SQLite в data/ рядом с app.py (не в git).
+
+Программа для ПК (desktop/deskwidgets.py → DeskWidgets.exe) — тонкая оболочка: ставит окна на сетку
+рабочего стола и открывает в них страницы этого сайта (/w.html — один виджет, /edit.html — режим
+редактирования, / — настройщик), передаёт им данные ПК (процессор, память, батарея).
+"""
+import hashlib
+import hmac
+import json
+import mimetypes
+import os
+import secrets
+import sqlite3
+import sys
+import threading
+import time
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(ROOT, "static")
+DATA = os.path.join(ROOT, "data")
+DB_PATH = os.path.join(DATA, "deskwidgets.sqlite")
+COOKIE = "dw_s"
+SESSION_DAYS = 365
+MAX_BODY = 2 * 1024 * 1024
+
+_lock = threading.Lock()
+
+
+def db():
+    os.makedirs(DATA, exist_ok=True)
+    c = sqlite3.connect(DB_PATH, timeout=10)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def init_db():
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS users(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, login TEXT UNIQUE NOT NULL COLLATE NOCASE,
+            salt TEXT NOT NULL, hash TEXT NOT NULL, created REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS sessions(
+            token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created REAL NOT NULL, seen REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS configs(
+            user_id INTEGER PRIMARY KEY, cfg TEXT NOT NULL, rev INTEGER NOT NULL, updated REAL NOT NULL);
+        """)
+
+
+def pw_hash(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), 200_000).hex()
+
+
+def new_session(c, uid):
+    tok = secrets.token_urlsafe(32)
+    now = time.time()
+    c.execute("INSERT INTO sessions(token,user_id,created,seen) VALUES(?,?,?,?)", (tok, uid, now, now))
+    return tok
+
+
+def get_config(c, uid):
+    r = c.execute("SELECT cfg, rev FROM configs WHERE user_id=?", (uid,)).fetchone()
+    return (json.loads(r["cfg"]), r["rev"]) if r else (None, 0)
+
+
+def put_config(c, uid, cfg):
+    _, rev = get_config(c, uid)
+    rev += 1
+    c.execute("INSERT INTO configs(user_id,cfg,rev,updated) VALUES(?,?,?,?) "
+              "ON CONFLICT(user_id) DO UPDATE SET cfg=excluded.cfg, rev=excluded.rev, updated=excluded.updated",
+              (uid, json.dumps(cfg, ensure_ascii=False), rev, time.time()))
+    return rev
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "DeskWidgets/1.0"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        if "/api/rev" not in (args[0] if args else ""):
+            sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+    # --- ответы
+    def send(self, code, body=b"", ctype="application/json; charset=utf-8", headers=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        elif isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def err(self, code, text):
+        self.send(code, {"error": text})
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            raise ValueError("слишком большой запрос")
+        raw = self.rfile.read(n) if n else b"{}"
+        return json.loads(raw.decode("utf-8") or "{}")
+
+    def token(self):
+        a = self.headers.get("Authorization", "")
+        if a.startswith("Bearer "):
+            return a[7:].strip()
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == COOKIE:
+                return v
+        return None
+
+    def user(self, c):
+        tok = self.token()
+        if not tok:
+            return None
+        r = c.execute("SELECT u.id, u.login FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?",
+                      (tok,)).fetchone()
+        if r:
+            c.execute("UPDATE sessions SET seen=? WHERE token=?", (time.time(), tok))
+        return r
+
+    def cookie(self, tok, max_age=SESSION_DAYS * 86400):
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return {"Set-Cookie": f"{COOKIE}={tok}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"}
+
+    # --- маршруты
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path.startswith("/api/"):
+            return self.api("GET", path)
+        self.static(path)
+
+    def do_POST(self):
+        self.api("POST", urlparse(self.path).path)
+
+    def do_PUT(self):
+        self.api("PUT", urlparse(self.path).path)
+
+    def do_PATCH(self):
+        self.api("PATCH", urlparse(self.path).path)
+
+    def static(self, path):
+        if path in ("", "/"):
+            path = "/index.html"
+        full = os.path.normpath(os.path.join(STATIC, path.lstrip("/")))
+        if not full.startswith(STATIC) or not os.path.isfile(full):
+            return self.send(404, "not found", "text/plain; charset=utf-8")
+        with open(full, "rb") as f:
+            data = f.read()
+        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript",):
+            ctype += "; charset=utf-8"
+        cache = "no-cache"   # файлы маленькие, а после обновления сайта виджеты должны сразу получить новое
+        self.send(200, data, ctype, {"Cache-Control": cache})
+
+    def api(self, method, path):
+        try:
+            with _lock, db() as c:
+                self.route(c, method, path)
+        except (ValueError, json.JSONDecodeError) as ex:
+            self.err(400, str(ex))
+        except Exception as ex:  # сервер не должен падать из-за одного запроса
+            print("api error:", repr(ex), file=sys.stderr)
+            self.err(500, "ошибка сервера")
+
+    def route(self, c, method, path):
+        if path == "/api/health":
+            return self.send(200, {"ok": True})
+        if method == "POST" and path in ("/api/register", "/api/login"):
+            b = self.body()
+            login = str(b.get("login", "")).strip()
+            pw = str(b.get("password", ""))
+            if not (2 <= len(login) <= 40) or len(pw) < 4:
+                return self.err(400, "логин от 2 символов, пароль от 4")
+            if path == "/api/register":
+                if c.execute("SELECT 1 FROM users WHERE login=?", (login,)).fetchone():
+                    return self.err(409, "такой логин уже есть")
+                salt = secrets.token_hex(16)
+                cur = c.execute("INSERT INTO users(login,salt,hash,created) VALUES(?,?,?,?)",
+                                (login, salt, pw_hash(pw, salt), time.time()))
+                uid = cur.lastrowid
+            else:
+                r = c.execute("SELECT id, salt, hash FROM users WHERE login=?", (login,)).fetchone()
+                if not r or not hmac.compare_digest(r["hash"], pw_hash(pw, r["salt"])):
+                    time.sleep(0.4)
+                    return self.err(401, "неверный логин или пароль")
+                uid = r["id"]
+            tok = new_session(c, uid)
+            return self.send(200, {"login": login, "token": tok}, headers=self.cookie(tok))
+        u = self.user(c)
+        if not u:
+            return self.err(401, "нужно войти")
+        if path == "/api/logout" and method == "POST":
+            c.execute("DELETE FROM sessions WHERE token=?", (self.token(),))
+            return self.send(200, {"ok": True}, headers=self.cookie("", 0))
+        if path == "/api/me":
+            return self.send(200, {"login": u["login"], "token": self.token()})
+        if path == "/api/rev":
+            return self.send(200, {"rev": get_config(c, u["id"])[1]})
+        if path == "/api/config":
+            if method == "GET":
+                cfg, rev = get_config(c, u["id"])
+                return self.send(200, {"cfg": cfg, "rev": rev})
+            if method == "PUT":
+                b = self.body()
+                cfg = b.get("cfg")
+                if not isinstance(cfg, dict) or not isinstance(cfg.get("widgets"), list):
+                    return self.err(400, "неверный конфиг")
+                return self.send(200, {"rev": put_config(c, u["id"], cfg)})
+        if path.startswith("/api/widget/") and method == "PATCH":
+            # точечная правка одного виджета (текст заметок, место после редактирования) — без гонок
+            wid = path.rsplit("/", 1)[1]
+            b = self.body()
+            cfg, _ = get_config(c, u["id"])
+            if not cfg:
+                return self.err(404, "нет конфига")
+            for w in cfg["widgets"]:
+                if w.get("id") == wid:
+                    for k in ("text", "gx", "gy", "size"):
+                        if k in b:
+                            w[k] = b[k]
+                    return self.send(200, {"rev": put_config(c, u["id"], cfg)})
+            return self.err(404, "нет такого виджета")
+        if path == "/api/password" and method == "POST":
+            b = self.body()
+            r = c.execute("SELECT salt, hash FROM users WHERE id=?", (u["id"],)).fetchone()
+            if not hmac.compare_digest(r["hash"], pw_hash(str(b.get("old", "")), r["salt"])):
+                return self.err(401, "старый пароль неверный")
+            new = str(b.get("new", ""))
+            if len(new) < 4:
+                return self.err(400, "пароль от 4 символов")
+            salt = secrets.token_hex(16)
+            c.execute("UPDATE users SET salt=?, hash=? WHERE id=?", (salt, pw_hash(new, salt), u["id"]))
+            return self.send(200, {"ok": True})
+        self.err(404, "нет такого метода")
+
+
+def main():
+    mimetypes.add_type("application/javascript", ".js")
+    mimetypes.add_type("text/css", ".css")
+    init_db()
+    port = int(os.environ.get("SERVER_PORT") or os.environ.get("PORT") or 8080)
+    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    srv.daemon_threads = True
+    print(f"DeskWidgets: http://0.0.0.0:{port}", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
