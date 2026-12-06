@@ -355,6 +355,8 @@ class WebEnv:
 
 
 class WebView:
+    after = None    # root.after — задаёт App (повтор загрузки, если сайт недоступен)
+
     """Браузер в дочернем окне hwnd: url — адрес; on_message(obj) — из window.chrome.webview.postMessage;
     post(obj) — в страницу (событие 'message'). transparent — прозрачный фон страницы."""
 
@@ -396,10 +398,24 @@ class WebView:
             _release(st)
         tok = ctypes.c_int64()
         _com(wv, 34, [_VP, ctypes.POINTER(ctypes.c_int64)], _Handler(self._msg, first=_VP).ptr, ctypes.byref(tok))
+        _com(wv, 15, [_VP, ctypes.POINTER(ctypes.c_int64)], _Handler(self._nav, first=_VP).ptr, ctypes.byref(tok))
         _com(wv, 5, [wintypes.LPCWSTR], self.url)                             # Navigate
         for m in self.queue:
             self.post(m)
         self.queue.clear()
+
+    def _nav(self, sender, args):
+        """NavigationCompleted: сайт не открылся (нет сети, сервер перезапускается) — пробуем снова через 5 с."""
+        ok = wintypes.BOOL()
+        err = ctypes.c_int()
+        _com(args, 3, [ctypes.POINTER(wintypes.BOOL)], ctypes.byref(ok))            # get_IsSuccess
+        _com(args, 4, [ctypes.POINTER(ctypes.c_int)], ctypes.byref(err))            # get_WebErrorStatus
+        if not ok.value and err.value != 14 and WebView.after:                       # 14 — отменена другой навигацией
+            WebView.after(5000, self._retry)
+
+    def _retry(self):
+        if self.wv and not self.closed:
+            _com(self.wv, 5, [wintypes.LPCWSTR], self.url)
 
     def _msg(self, sender, args):
         s = wintypes.LPWSTR()
@@ -583,6 +599,7 @@ class App:
         except Exception:
             pass
         self.root = tk.Tk()
+        WebView.after = self.root.after
         self.root.withdraw()
         self.scale = self.root.winfo_fpixels("1i") / 96.0
         self.state = self._read(STATE_PATH) or {}
