@@ -334,6 +334,16 @@ def battery():
     return s.BatteryLifePercent / 100
 
 
+def on_ac():
+    """Подключено ли питание (для виджета батареи: «заряжается»)."""
+    s = SYSTEM_POWER_STATUS()
+    return bool(kernel32.GetSystemPowerStatus(ctypes.byref(s)) and s.ACLineStatus == 1)
+
+
+# виды виджетов, которым оболочка шлёт данные ПК раз в секунду
+SYS_KINDS = ("system", "uptime", "battery")
+
+
 def uptime_text():
     sec = kernel32.GetTickCount64() // 1000
     d, h, m = sec // 86400, sec % 86400 // 3600, sec % 3600 // 60
@@ -619,7 +629,7 @@ class WidgetWindow:
             self.ready = True
             self.sent = None
             self.refresh()
-            if self.w.get("kind") == "system" and self.app.last_sys:
+            if self.w.get("kind") in SYS_KINDS and self.app.last_sys:
                 self.view.post({"t": "sys", "d": self.app.last_sys})
         elif t == "menu":
             self.win.after(1, self.app.menu)
@@ -1067,7 +1077,7 @@ class App:
                 self.wins[w["id"]] = WidgetWindow(self, w, rects[w["id"]])
 
     def tick_sys(self):
-        if any(ww.w.get("kind") == "system" for ww in self.wins.values()):
+        if any(ww.w.get("kind") in SYS_KINDS for ww in self.wins.values()):
             i, k, u = cpu_times()
             pi, pk, pu = self._prev_cpu
             self._prev_cpu = (i, k, u)
@@ -1081,9 +1091,10 @@ class App:
             b = battery()
             if b is not None:
                 items.append({"k": "bat", "v": round(b, 3), "w": b <= 0.2})
-            self.last_sys = {"up": uptime_text(), "sys": items}
+            self.last_sys = {"up": uptime_text(), "sys": items, "secs": kernel32.GetTickCount64() // 1000,
+                             "ac": on_ac()}
             for ww in self.wins.values():
-                if ww.w.get("kind") == "system" and ww.ready:
+                if ww.w.get("kind") in SYS_KINDS and ww.ready:
                     ww.view.post({"t": "sys", "d": self.last_sys})
         self.root.after(1000, self.tick_sys)
 

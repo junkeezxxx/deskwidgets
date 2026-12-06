@@ -117,6 +117,23 @@ Object.assign(KINDS, {
     options: [['check', 'day', 'День', true], ['check', 'week', 'Неделя', true], ['check', 'month', 'Месяц', true],
       ['check', 'year', 'Год', true], BARS]},
 });
+// В духе «точечных» виджетов телефона: таймер-циферблат, круглая погода, крупная дата, время работы ПК, батарея.
+// round — карточка круглая (на вытянутых размерах — капсула).
+Object.assign(KINDS, {
+  timer: {title: 'Таймер', icon: 'tmr', def: [2, 2], ref: [270, 130], refc: [140, 140], round: true,
+    sizes: [[2, 2], [3, 2], [4, 2]],
+    options: [['entry', 'min', 'Минут', '25'], ['check', 'sound', 'Сигнал в конце', true]]},
+  wround: {title: 'Погода · круг', icon: 'wdt', def: [2, 2], ref: [270, 130], refc: [140, 140], round: true,
+    sizes: [[2, 2], [3, 2], [4, 2]], options: [['place', 'city', 'Место для прогноза', 'Киев']]},
+  bigdate: {title: 'Дата', icon: 'day', def: [2, 2], ref: [270, 130], refc: [140, 140],
+    sizes: [[2, 2], [3, 2], [4, 2]],
+    options: [['choice', 'font', 'Цифры', 'serif', [['serif', 'с засечками'], ['dots', 'из точек'], ['thin', 'тонкие']]],
+      ['check', 'week', 'Номер недели', true]]},
+  uptime: {title: 'Время работы ПК', icon: 'upt', def: [2, 2], ref: [270, 130], refc: [140, 140],
+    sizes: [[2, 1], [3, 1], [2, 2], [3, 2], [4, 2]], options: []},
+  battery: {title: 'Батарея', icon: 'bat', def: [2, 2], ref: [270, 130], refc: [140, 140],
+    sizes: [[2, 1], [3, 1], [2, 2], [3, 2], [4, 2]], options: []},
+});
 // «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
 const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
@@ -936,6 +953,218 @@ R.progress = W => {
   }, smooth: false};
 };
 
+// ------------------------------------------------------------------ «точечные» виджеты
+/** Буквы 5×7 для точечного текста: цифры из D7 + H M D % ° - . */
+const DOT = Object.assign({}, D7, {
+  H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+  D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+  '%': ['##...', '##..#', '...#.', '..#..', '.#...', '#..##', '...##'],
+  '°': ['.##..', '#..#.', '.##..', '.....', '.....', '.....', '.....'],
+  '-': ['.....', '.....', '.....', '.###.', '.....', '.....', '.....']});
+/** Текст из круглых точек (SVG), вписанный в Wmax×Hmax; bg — бледные «выключенные» точки. */
+function dotSvg(txt, Wmax, Hmax, bg, color = 'var(--fg)') {
+  const cols = [];
+  [...String(txt)].filter(ch => DOT[ch]).forEach((ch, i) => {
+    if (i) cols.push(null);
+    for (let c = 0; c < DOT[ch][0].length; c++) cols.push([ch, c]);
+  });
+  const W = cols.length * 10, H = 70;
+  let s = '';
+  cols.forEach((col, ci) => {
+    for (let r = 0; r < 7; r++) {
+      const on = col && DOT[col[0]][r][col[1]] === '#';
+      if (on) s += `<circle cx="${ci * 10 + 5}" cy="${r * 10 + 5}" r="4.1" fill="${color}"/>`;
+      else if (bg) s += `<circle cx="${ci * 10 + 5}" cy="${r * 10 + 5}" r="1.3" fill="var(--line)"/>`;
+    }
+  });
+  const k = Math.max(0.05, Math.min(Wmax / W, Hmax / H));
+  return `<svg width="${W * k}" height="${H * k}" viewBox="0 0 ${W} ${H}">${s}</svg>`;
+}
+/** Погода точками 11×9. */
+const WXDOT = {
+  sun: ['.....#.....', '.#...#...#.', '..#.....#..', '....###....', '##.#####.##', '....###....', '..#.....#..', '.#...#...#.', '.....#.....'],
+  moon: ['....####...', '..###......', '.###.......', '.###.......', '.###.......', '.###.......', '..###......', '....####...', '...........'],
+  part: ['.......#...', '....#.###.#', '..####.###.', '.######.#..', '########...', '#########..', '##########.', '.########..', '...........'],
+  cloud: ['...........', '....###....', '..#######..', '.#########.', '###########', '###########', '.#########.', '...........', '...........'],
+  rain: ['....###....', '..#######..', '.#########.', '###########', '.#########.', '...........', '.#..#..#..#', '#..#..#..#.', '...........'],
+  storm: ['....###....', '..#######..', '.#########.', '###########', '.####.####.', '....##.....', '...##......', '....##.....', '...##......'],
+  snow: ['....###....', '..#######..', '.#########.', '###########', '.#########.', '...........', '.#...#...#.', '...#...#...', '.#...#...#.'],
+  fog: ['...........', '###########', '...........', '..#########', '...........', '#########..', '...........', '.##########', '...........'],
+};
+function wxDot(kind, S, color = 'var(--fg)') {
+  const g = WXDOT[kind] || WXDOT[{drizzle: 'rain', showers: 'rain', clear: 'sun', night: 'moon'}[kind]] || WXDOT.cloud;
+  const k = S / 11;
+  let s = '';
+  g.forEach((row, r) => [...row].forEach((c, ci) => {
+    if (c === '#') s += `<circle cx="${ci * 10 + 5}" cy="${r * 10 + 5}" r="4.2" fill="${color}"/>`;
+  }));
+  return `<svg width="${S}" height="${k * 9}" viewBox="0 0 110 90">${s}</svg>`;
+}
+
+R.timer = W => {
+  const full = Math.max(1, Math.min(600, parseFloat(String(W.opt('min')).replace(',', '.')) || 25)) * 60000;
+  const key = 'dw_timer_' + W.w.id + '_' + full;
+  const load = () => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; } };
+  let st = W.ctx.demo ? {} : load();
+  if (st.left == null) st.left = full;
+  const save = () => { if (!W.ctx.demo) try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {} };
+  const wide = W.cols > 2, D = Math.min(W.ih, wide ? W.iw * 0.5 : W.iw);
+  const box = el('div', 'tmr' + (wide ? ' wide' : ''), `<div class="dial"></div><div class="tx"><b></b><span></span></div>`);
+  W.body.append(box);
+  const dial = box.firstChild, big = box.querySelector('b'), lbl = box.querySelector('span');
+  const N = 60, R0 = 50, ticks = [];
+  let svg = `<svg width="${D}" height="${D}" viewBox="0 0 100 100">`;
+  for (let i = 0; i < N; i++) {
+    const a = i / N * 2 * Math.PI, l = i % 5 ? 7 : 11, x1 = 50 + Math.sin(a) * (R0 - 3), y1 = 50 - Math.cos(a) * (R0 - 3);
+    const x2 = 50 + Math.sin(a) * (R0 - 3 - l), y2 = 50 - Math.cos(a) * (R0 - 3 - l);
+    svg += `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke-width="${i % 5 ? 1.6 : 2.4}" stroke-linecap="round"/>`;
+  }
+  svg += `<circle class="pt" r="4" cx="50" cy="3"/>${wide ? '' : '<text class="tt" x="50" y="53" text-anchor="middle" dominant-baseline="middle"></text>'}</svg>`;
+  dial.innerHTML = svg;
+  dial.querySelectorAll('line').forEach(x => ticks.push(x));
+  const pt = dial.querySelector('.pt'), tt = dial.querySelector('.tt');
+  const beep = () => {
+    if (W.opt('sound') === false || W.ctx.demo || W.ctx.editing) return;
+    try {
+      const A = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach(t => {
+        const o = A.createOscillator(), g = A.createGain();
+        o.frequency.value = 880; g.gain.setValueAtTime(0.18, A.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, A.currentTime + t + 0.2);
+        o.connect(g); g.connect(A.destination); o.start(A.currentTime + t); o.stop(A.currentTime + t + 0.22);
+      });
+    } catch (e) {}
+  };
+  const left = n => st.end ? Math.max(0, st.end - n) : st.left;
+  let lastOn = -1;
+  const draw = n => {
+    let ms = left(n);
+    if (W.ctx.demo) { const e = (performance.now() % 7000) / 6000; ms = e >= 1 ? 0 : full * (1 - e); st.end = ms ? 1 : 0; }
+    else if (st.end && !ms) { st = {left: 0}; save(); beep(); }
+    const frac = ms / full, on = Math.ceil(frac * N - 1e-9);
+    if (on !== lastOn) { ticks.forEach((t, i) => t.classList.toggle('on', i < on)); lastOn = on; }
+    const a = frac * 2 * Math.PI;
+    pt.setAttribute('cx', (50 + Math.sin(a) * (R0 - 3)).toFixed(2));
+    pt.setAttribute('cy', (50 - Math.cos(a) * (R0 - 3)).toFixed(2));
+    const sec = Math.ceil(ms / 1000), txt = sec >= 3600 ? Math.floor(sec / 3600) + ':' + p2(Math.floor(sec % 3600 / 60)) + ':' + p2(sec % 60) :
+      p2(Math.floor(sec / 60)) + ':' + p2(sec % 60);
+    if (tt) tt.textContent = txt; else big.textContent = txt;
+    const run = !!st.end;
+    W.card.classList.toggle('run', run);
+    W.card.classList.toggle('done', !ms);
+    lbl.textContent = W.dtext(!ms ? 'готово · нажми' : run ? 'идёт · пауза — клик' : ms < full ? 'пауза · двойной — сброс' : 'клик — старт');
+  };
+  if (!W.ctx.editing && !W.ctx.demo) {
+    W.card.style.cursor = 'pointer';
+    W.card.addEventListener('click', () => {
+      const n = Date.now(), ms = left(n);
+      if (st.end) st = {left: ms};
+      else if (!ms) st = {left: full};
+      else st = {end: n + ms};
+      save(); draw(n);
+    });
+    W.card.addEventListener('dblclick', () => { st = {left: full}; save(); draw(Date.now()); });
+  }
+  return {tick: () => draw(Date.now()), smooth: false};
+};
+
+R.wround = W => {
+  const city = (W.opt('city') || 'Киев').trim();
+  const wide = W.cols > 2, S = Math.min(W.ih * (wide ? 0.62 : 0.36), W.iw * (wide ? 0.32 : 0.46));
+  const box = el('div', 'wrd' + (wide ? ' wide' : ''), `<div class="ic"></div><div class="tx"><b>--°</b>` +
+    `<span class="mm"></span>${wide ? '<span class="ct"></span>' : ''}</div>`);
+  W.body.append(box);
+  const $ = q => box.querySelector(q);
+  const color = W.skin === 'ascii' ? 'var(--accent)' : 'var(--fg)';
+  const show = w => {
+    $('.ic').innerHTML = wxDot(w.kind, S, color);
+    $('b').textContent = w.t + '°';
+    $('.mm').innerHTML = `<i>&#8593;</i>${w.max}°&nbsp;&nbsp;<i>&#8595;</i>${w.min}°`;
+    if (wide) $('.ct').textContent = W.dtext(w.city + ' · ' + w.text.toLowerCase());
+  };
+  if (W.ctx.demo) {
+    const ks = ['sun', 'part', 'cloud', 'rain', 'storm', 'snow', 'fog', 'moon'];
+    let i = 0;
+    const step = () => { const t = Math.round(10 * Math.sin(i * 1.1)); show({city, t, max: t + 4, min: t - 3, kind: ks[i++ % ks.length], text: ''}); };
+    step();
+    const it = setInterval(step, 1100);
+    return {destroy: () => clearInterval(it)};
+  }
+  show({city, t: '--', max: '--', min: '--', kind: 'cloud', text: ''});
+  const load = () => fetchWeather(city, W.opt('lat'), W.opt('lon')).then(w => w && show(w)).catch(() => {});
+  load();
+  const it = setInterval(load, 60e3);
+  return {destroy: () => clearInterval(it)};
+};
+
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+}
+R.bigdate = W => {
+  const font = W.opt('font') || 'serif', wide = W.cols > 2;
+  let last = '';
+  return {tick(n) {
+    if (n.toDateString() === last) return;
+    last = n.toDateString();
+    const D = n.getDate(), wd = DAYS[(n.getDay() + 6) % 7], mo = MONTHS_GEN[n.getMonth()];
+    const numH = wide ? W.ih * 0.92 : W.ih * 0.6, numW = wide ? W.iw * 0.5 : W.iw;
+    const num = font === 'dots' ? dotSvg(String(D), numW, numH, false) :
+      `<b class="${font}" style="font-size:${Math.min(numH / 0.78, numW / (String(D).length * 0.62))}px">${D}</b>`;
+    const week = W.opt('week') !== false ? `<small>${esc(W.dtext('неделя ' + isoWeek(n)))}</small>` : '';
+    W.body.innerHTML = '';
+    W.body.append(el('div', 'bdt ' + (wide ? 'wide' : ''), wide ?
+      `<div class="n">${num}</div><div class="sd"><span class="wd">${esc(W.dtext(wd))}</span><span>${esc(W.dtext(mo + ' ' + n.getFullYear()))}</span>${week}</div>` :
+      `<span class="wd">${esc(W.dtext(wd.slice(0, 3) + ', ' + MONTHS_SHORT[n.getMonth()]))}</span><div class="n">${num}</div>${week}`));
+  }, smooth: false};
+};
+
+R.uptime = W => {
+  const one = W.rows < 2;
+  const box = el('div', 'upt' + (one ? ' one' : ''), `<div class="v"></div>${one ? '' : '<span class="l"></span><small></small>'}`);
+  W.body.append(box);
+  let last = '';
+  return {sys(d) {
+    if (!d) return;
+    let sec = d.secs;
+    if (sec == null) { const m = /(\d+)d\s*(\d+)h|(\d+)h\s*(\d+)m/.exec(d.up || ''); sec = m ? (m[1] ? m[1] * 86400 + m[2] * 3600 : m[3] * 3600 + m[4] * 60) : 0; }
+    const dd = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+    const txt = dd ? dd + 'D' + p2(h) + 'H' : h + 'H' + p2(m) + 'M';
+    if (txt !== last) {
+      last = txt;
+      box.firstChild.innerHTML = dotSvg(txt, W.iw, one ? W.ih : W.ih * 0.5, true);
+    }
+    if (!one) {
+      box.querySelector('.l').textContent = W.dtext('компьютер работает');
+      const on = new Date(Date.now() - sec * 1000);
+      box.querySelector('small').textContent = W.dtext('включён ' + (dd ? on.getDate() + ' ' + MONTHS_GEN[on.getMonth()] + ' в ' : 'в ') +
+        p2(on.getHours()) + ':' + p2(on.getMinutes()));
+    }
+  }};
+};
+
+R.battery = W => {
+  const one = W.rows < 2;
+  const box = el('div', 'bat' + (one ? ' one' : ''), `<div class="v"></div><div class="cap"><i></i></div>${one ? '' : '<span class="l"></span>'}`);
+  W.body.append(box);
+  let last = '';
+  return {sys(d) {
+    if (!d) return;
+    const b = (d.sys || []).find(x => x.k === 'bat');
+    if (!b) { box.firstChild.innerHTML = ''; if (!one) box.querySelector('.l').textContent = W.dtext('нет батареи'); return; }
+    const pc = Math.round(b.v * 100), low = pc <= 20 && !d.ac;
+    if (pc + '' + low !== last) {
+      last = pc + '' + low;
+      box.firstChild.innerHTML = dotSvg(pc + '%', one ? W.iw * 0.6 : W.iw, one ? W.ih * 0.7 : W.ih * 0.42, true, low ? 'var(--red)' : 'var(--fg)');
+    }
+    box.querySelector('.cap i').style.width = pc + '%';
+    box.classList.toggle('low', low);
+    box.classList.toggle('ac', !!d.ac);
+    if (!one) box.querySelector('.l').textContent = W.dtext(d.ac ? (pc >= 100 ? 'заряжена · от сети' : 'заряжается') : 'от батареи');
+  }};
+};
+
 R.web = W => {
   let src = (W.opt('src') || '').trim();
   if (src && !/^[a-z]+:\/\//i.test(src)) src = 'https://' + src;
@@ -970,9 +1199,9 @@ function mount(host, w, ctx = {}) {
   let font = st.font;
   const fontCss = !font || font === 'sans' ? (skin === 'ios' ? SANS : MONO) : `'${font}'`;
   const mono = isMono(font) ? `'${font}',${MONO}` : skin === 'ios' ? SANS : MONO;
-  const radius = Math.min(st.radius, cw / 2, ch / 2);
+  const radius = K.round ? Math.min(cw, ch) / 2 : Math.min(st.radius, cw / 2, ch / 2);
 
-  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''} k-${w.kind}`);
+  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''} k-${w.kind}`);
   const css = {'--f': f, '--card': transparent || glass ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
     '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--line': t.line, '--note': t.note,
     '--art': t.art, '--track': mix(t.solid || t.card, t.fg, 0.14), '--font': fontCss, '--mono': mono,
@@ -982,7 +1211,7 @@ function mount(host, w, ctx = {}) {
   for (const k in css) card.style.setProperty(k, css[k]);
   Object.assign(card.style, {left: gap + 'px', top: gap + 'px', width: cw + 'px', height: ch + 'px', fontSize: (14 * f) + 'px'});
   if (glass) liquidGlass(card, cw, ch, radius, gap, ctx.glass);
-  if (st.frame && !transparent && !glass) for (let i = 1; i <= 4; i++) card.append(el('i', 'k k' + i));
+  if (st.frame && !transparent && !glass && !K.round) for (let i = 1; i <= 4; i++) card.append(el('i', 'k k' + i));
   const body = el('div', 'in');
   card.append(body);
   host.append(card);
@@ -1014,7 +1243,7 @@ function mount(host, w, ctx = {}) {
     demoSys = setInterval(() => {
       k++;
       const v = i => clamp(0.5 + 0.48 * Math.sin(k * 0.45 + i * 1.9), 0.02, 0.99);
-      r.sys({up: 'up ' + (k % 24) + 'h ' + p2(k * 7 % 60) + 'm', sys: ['cpu', 'ram', 'disk', 'bat'].map((x, i) =>
+      r.sys({up: 'up ' + (k % 24) + 'h ' + p2(k * 7 % 60) + 'm', secs: k * 997, ac: k % 20 < 10, sys: ['cpu', 'ram', 'disk', 'bat'].map((x, i) =>
         ({k: x, v: v(i), w: v(i) > 0.88}))});
     }, 450);
   }
@@ -1106,8 +1335,8 @@ function liquidGlass(card, cw, ch, radius, gap, g) {
   im.src = g.src;
 }
 
-const DEMO_SYS = {up: 'up 2h 14m', sys: [{k: 'cpu', v: 0.23, w: false}, {k: 'ram', v: 0.61, w: false},
-                                          {k: 'disk', v: 0.78, w: false}]};
+const DEMO_SYS = {up: 'up 8h 19m', secs: 29940, ac: false, sys: [{k: 'cpu', v: 0.23, w: false}, {k: 'ram', v: 0.61, w: false},
+                                          {k: 'disk', v: 0.78, w: false}, {k: 'bat', v: 0.87, w: false}]};
 
 /** Свежий конфиг нового пользователя. */
 function defaultConfig() {

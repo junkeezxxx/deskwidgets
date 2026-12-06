@@ -32,7 +32,7 @@
   выдаёт `key`), `wall/<key>` — обои без входа (для стекла в окнах программы).
   Статика с `Cache-Control: no-cache`.
 - `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/nothing/ios/glass, `FACES`, цифры `D3/D7`, `ART`,
-  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress с размерами, опциями,
+  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage) с размерами, опциями,
   `ref/refc`), `sizesFor(w, skin)` — допустимые размеры (часы `face_double` только N×1, `face_wide` — вытянутые),
   `resolve()` цвета, погода `fetchWeather(city, lat, lon)` (Open-Meteo из браузера, кэш в localStorage по координатам;
   место — `opt.place/lat/lon`, поиск `searchPlaces`), отрисовка `mount(el, w, ctx)` →
@@ -65,7 +65,7 @@
 
 ## Сообщения оболочка ↔ страница (`chrome.webview`, только `w.html`)
 Страница → `{t:'ready'}`, `{t:'menu'}`, `{t:'text',id,v}`; оболочка → `{t:'cfg',w,skin,gap}`,
-`{t:'sys',d:{up,sys:[{k,v,w}]}}`. На `ready` оболочка повторяет последнее сообщение (иначе первое теряется).
+`{t:'sys',d:{up,secs,ac,sys:[{k,v,w}]}}` (видам из `SYS_KINDS`: system/uptime/battery). На `ready` оболочка повторяет последнее сообщение (иначе первое теряется).
 
 ## Сетка и «магнит»
 `gx/gy/size` — в ячейках значков рабочего стола (`cw×ch`, начало `ox,oy`). Карточка квадратная: сторона ячейки

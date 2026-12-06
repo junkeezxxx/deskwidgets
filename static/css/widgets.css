@@ -176,3 +176,54 @@
 .dw.ios .moon .mt b{font-family:var(--sans)} .dw.nothing .moon .mt{letter-spacing:.04em}
 .dw.compact .moon{flex-direction:column;justify-content:center;gap:.4em} .dw.compact .moon .mt{align-items:center}
 .dw.compact .moon .mt small{display:none}
+
+/* таймер-циферблат */
+.dw .tmr{flex:1;display:flex;align-items:center;justify-content:center;gap:1em;min-height:0}
+.dw .tmr .dial{display:flex;flex:none}
+.dw .tmr line{stroke:var(--line);transition:stroke .3s}
+.dw .tmr line.on{stroke:var(--fg)}
+.dw .tmr .pt{fill:var(--accent)} .dw.nothing .tmr .pt{fill:var(--red)} .dw.ios .tmr .pt{fill:#ffd60a}
+.dw .tmr .tt{fill:var(--fg);font:500 15px var(--mono);letter-spacing:.02em}
+.dw .tmr:not(.wide) .tx b{display:none}
+.dw .tmr:not(.wide) .tx{position:absolute;left:0;right:0;bottom:calc(var(--pad) * 1.6);text-align:center}
+.dw .tmr:not(.wide) .tx span{font-size:.62em}
+.dw .tmr .tx{display:flex;flex-direction:column;gap:.3em;min-width:0}
+.dw .tmr .tx b{font:300 2.6em var(--mono);line-height:1;letter-spacing:-.02em}
+.dw.nothing .tmr .tx b{font-family:var(--thin);font-weight:200} .dw.ios .tmr .tx b{font:500 2.4em var(--sans)}
+.dw .tmr .tx span{font-size:.75em;color:var(--sub);white-space:nowrap}
+.dw.done .tmr .tx b,.dw.done .tmr .tt{animation:dwblink 1s steps(2) infinite}
+@keyframes dwblink{50%{opacity:.25}}
+.dw.k-timer,.dw.k-timer *{user-select:none}
+
+/* круглая погода */
+.dw .wrd{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.45em;min-height:0;text-align:center}
+.dw .wrd.wide{flex-direction:row;gap:1.4em}
+.dw .wrd .ic{display:flex}
+.dw .wrd .tx{display:flex;flex-direction:column;align-items:center;gap:.15em}
+.dw .wrd.wide .tx{align-items:flex-start}
+.dw .wrd b{font:300 2.1em var(--mono);line-height:1} .dw.nothing .wrd b{font:200 2.3em var(--thin)} .dw.ios .wrd b{font:500 2em var(--sans)}
+.dw .wrd .mm{font-size:.82em;color:var(--sub);white-space:nowrap} .dw .wrd .mm i{font-style:normal;color:var(--fg)}
+.dw .wrd .ct{font-size:.72em;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:12em}
+
+/* крупная дата */
+.dw .bdt{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+.dw .bdt.wide{flex-direction:row;align-items:center;justify-content:flex-start;gap:1.1em}
+.dw .bdt .n{display:flex;align-items:center;flex:1;min-height:0} .dw .bdt.wide .n{flex:none}
+.dw .bdt .n b{line-height:.78;font-weight:400;letter-spacing:-.04em}
+.dw .bdt .n b.serif{font-family:var(--serif)} .dw .bdt .n b.thin{font-family:var(--thin);font-weight:200}
+.dw .bdt .wd{font-size:.8em;color:var(--sub)} .dw.nothing .bdt .wd{color:var(--red);letter-spacing:.06em} .dw.ios .bdt .wd{color:var(--red);font-weight:600}
+.dw .bdt .sd{display:flex;flex-direction:column;gap:.3em;min-width:0}
+.dw .bdt .sd span{white-space:nowrap} .dw .bdt .sd .wd{font-size:.9em}
+.dw .bdt small{font-size:.7em;color:var(--sub)}
+
+/* время работы ПК, батарея */
+.dw .upt,.dw .bat{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.45em;min-height:0}
+.dw .upt .v,.dw .bat .v{display:flex}
+.dw .upt .l,.dw .bat .l{font-size:.8em} .dw .upt small{font-size:.72em;color:var(--sub)}
+.dw .upt.one,.dw .bat.one{flex-direction:row;align-items:center;gap:.8em}
+.dw .bat .cap{height:.55em;border-radius:99px;background:var(--track);overflow:hidden;flex:none}
+.dw .bat.one .cap{flex:1}
+.dw .bat .cap i{display:block;height:100%;border-radius:99px;background:var(--fg);transition:width .4s}
+.dw .bat.ac .cap i{background:var(--accent)} .dw.ios .bat.ac .cap i{background:#30d158}
+.dw .bat.low .cap i{background:var(--red)}
+.dw .bat .l{color:var(--sub)}
