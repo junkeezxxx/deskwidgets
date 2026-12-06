@@ -30,7 +30,7 @@ from ctypes import wintypes
 import winreg
 
 APP = "DeskWidgets"
-DEFAULT_SITE = "http://localhost:8080"     # ← адрес сайта на хостинге (меняется при сборке, см. build.py --site)
+DEFAULT_SITE = "http://78.154.103.16:17242"     # ← адрес сайта на хостинге (меняется при сборке, см. build.py --site)
 CFG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP)
 STATE_PATH = os.path.join(CFG_DIR, "shell.json")       # адрес сайта и вход
 CACHE_PATH = os.path.join(CFG_DIR, "cache.json")       # последний конфиг (чтобы стартовать без задержки)

@@ -43,5 +43,5 @@
 
 ```
 python app.py                 # сайт на http://localhost:8080
-python desktop/deskwidgets.py # программа (по умолчанию ходит на localhost:8080)
+python desktop/deskwidgets.py --site http://localhost:8080  # программа с локальным сайтом
 ```
