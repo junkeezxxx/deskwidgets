@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
-<link rel="stylesheet" href="/css/widgets.css?v=2">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/css/widgets.css?v=3">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
-    font: 13px/1.4 "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
+    font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
   #view { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; }
   /* «экран» ПК в его логических пикселях; уменьшается transform'ом под окно браузера */
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; border-radius: 10px;
@@ -44,7 +45,7 @@
   #bar .t b { color: #5a86e0; }
   #st { color: #8590a3; white-space: nowrap; } #st.bad { color: #ee6d75; } #st.ok { color: #6fcf97; }
   .b { background: #161b24; border: 1px solid #1d232e; border-radius: 10px; padding: 7px 14px; color: #c3cad8;
-    cursor: pointer; font: 600 13px "Segoe UI", system-ui, sans-serif; white-space: nowrap; position: relative; }
+    cursor: pointer; font: 600 12.5px "Geist Mono", "Cascadia Mono", monospace; white-space: nowrap; position: relative; }
   .b:hover { background: #1d2430; border-color: #283040; color: #fff; }
   .b.blue { background: #5a86e0; border-color: transparent; color: #fff; } .b.blue:hover { background: #6b95ec; }
   #addm { position: absolute; top: calc(100% + 6px); right: 0; background: #11151c; border: 1px solid #283040;
@@ -71,7 +72,7 @@
     <div id="ghost" class="ghost"></div>
   </div>
 </div>
-<script src="/js/core.js?v=2"></script>
+<script src="/js/core.js?v=3"></script>
 <script>
 /* Режим редактирования — только на сайте. Фон — рабочий стол ПК: при входе страница просит программу на ПК
    (/api/desk/request) снять значки и прислать обои; программа замечает просьбу при опросе /api/rev.
@@ -183,13 +184,14 @@ function place(w) {
   const p = rects[w.id], e = it.e;
   if (!drag || drag.id !== w.id || drag.z) Object.assign(e.style, {left: p.x + 'px', top: p.y + 'px'});
   Object.assign(e.style, {width: p.w + 'px', height: p.h + 'px'});
-  const key = JSON.stringify([w.size, p.w, p.h]);
+  const gl = glassCtx(p);
+  const key = JSON.stringify([w.size, p.w, p.h, gl && [Math.round(p.x), Math.round(p.y), gl.src]]);
   if (key === it.key) return;
   it.key = key;
   if (it.m) it.m.destroy();
   e.innerHTML = '';
   const g = G.gap;
-  it.m = DW.mount(e, w, {skin: cfg.skin, gap: g, editing: true, width: p.w, height: p.h});
+  it.m = DW.mount(e, w, {skin: cfg.skin, gap: g, editing: true, width: p.w, height: p.h, glass: gl});
   const acc = DW.resolve(Object.assign({}, DW.DEFAULT_STYLE, w.style)).accent;
   const hr = Math.min((w.style.radius || 20), (p.h - 2 * g) / 2) + 'px';
   e.style.setProperty('--acc', DW.lum(acc) > 0.75 ? '#5a86e0' : acc); e.style.setProperty('--hr', hr);
@@ -200,6 +202,12 @@ function place(w) {
     `<div class="szp" style="bottom:${g + 2}px">${w.size[0]}×${w.size[1]}</div>` +
     `<div class="del" style="left:${g - 8}px;top:${g - 8}px" title="Удалить">×</div>`);
   e.querySelector('.del').addEventListener('pointerdown', ev => { ev.stopPropagation(); remove(w.id); });
+}
+/** Обои под «жидким стеклом» — те же, что фон редактора. */
+function glassCtx(p) {
+  const wall = D && D.wall;
+  if (!wall || !wall.has || !D.shot) return null;
+  return {src: `/api/desk/wall?t=${wall.sig || D.shot}`, style: wall.style, screen: [G.W, G.H], x: p.x, y: p.y};
 }
 function remove(id) {
   if (cfg.widgets.length <= 1) return status('последний виджет удалить нельзя', 'bad');
@@ -260,7 +268,7 @@ addEventListener('pointermove', ev => {
   // размер: противоположный угол на месте, ближайший разрешённый размер к тому, куда тянут
   const west = d.z.includes('w'), north = d.z.includes('n');
   const c0 = d.size[0] + (west ? -dx : dx) / G.cw, r0 = d.size[1] + (north ? -dy : dy) / G.ch;
-  const [c, r] = DW.nearestSize(DW.KINDS[w.kind].sizes, [Math.round(c0), Math.round(r0)]);
+  const [c, r] = DW.nearestSize(DW.sizesFor(w, cfg.skin), [Math.round(c0), Math.round(r0)]);
   const gx = west ? d.gx + d.size[0] - c : d.gx, gy = north ? d.gy + d.size[1] - r : d.gy;
   const ok = fits(w.id, gx, gy, c, r);
   showGhost(w, gx, gy, c, r, ok);

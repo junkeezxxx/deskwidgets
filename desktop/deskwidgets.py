@@ -609,8 +609,9 @@ class WidgetWindow:
         send_to_bottom(self.win)
 
     def payload(self):
-        return {"t": "cfg", "w": self.w, "skin": self.app.cfg.get("skin", "ascii"),
-                "gap": self.app.gap() / self.app.scale}
+        a, s = self.app, self.app.scale
+        return {"t": "cfg", "w": self.w, "skin": a.cfg.get("skin", "ascii"), "gap": a.gap() / s,
+                "glass": a.glass_ctx(self.geo)}
 
     def on_msg(self, m):
         t = m.get("t")
@@ -858,11 +859,16 @@ class App:
                         self.linked(res)
                 elif tag == "linked:err" and res == 404 and self.link:
                     self.request("POST", "/api/link/new", {}, tag="link")     # код устарел — новый
-                elif tag == "snapped":
-                    self.snapping = False
+                elif tag in ("snapped", "wall"):
+                    if tag == "snapped":
+                        self.snapping = False
                     if res:
+                        glass = (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig"))
                         self.state.update(res)
                         self._write(STATE_PATH, self.state)
+                        if glass != (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig")):
+                            for ww in self.wins.values():
+                                ww.refresh()
                 elif tag == "unauthorized":
                     self.logout()
         except queue.Empty:
@@ -933,6 +939,38 @@ class App:
 
     def send_desk(self):
         self.request("PUT", "/api/desk", {"info": self.desk_info()})
+        self.sync_wall()
+
+    def upload_wall(self, state):
+        """Залить обои, если поменялись (для фона редактора и «жидкого стекла»). → {wall, wkey} или {}."""
+        path, wall = wallpaper_info()
+        old = state.get("wall") or {}
+        if not wall["has"] or (wall["sig"] == old.get("sig") and state.get("wkey")):
+            return {"wall": wall} if wall != old else {}
+        with open(path, "rb") as f:
+            res = self.call("PUT", "/api/desk/wall", raw=f.read())
+        return {"wall": wall, "wkey": res.get("key") or state.get("wkey")}
+
+    def sync_wall(self):
+        state = dict(self.state)
+
+        def run():
+            try:
+                res = self.upload_wall(state)
+                if res:
+                    self.inbox.put(("wall", res))
+            except Exception as ex:
+                print("wall:", ex, file=sys.stderr)
+        threading.Thread(target=run, daemon=True).start()
+
+    def glass_ctx(self, geo):
+        """Для «жидкого стекла»: где окно на экране и откуда взять обои (логические px)."""
+        if not self.state.get("wkey"):
+            return None
+        s, wall = self.scale, self.state.get("wall") or {}
+        W, H = self.desk["screen"]
+        return {"src": f"{self.site}/api/wall/{self.state['wkey']}?s={wall.get('sig')}", "style": wall.get("style", "fill"),
+                "screen": [W / s, H / s], "x": geo[0] / s, "y": geo[1] / s}
 
     def snapshot(self, req):
         """Редактор на сайте просит снимок: значки (без окон и виджетов) + обои, если поменялись."""
@@ -944,12 +982,9 @@ class App:
                 png = desktop_icons_png()
                 if png:
                     self.call("PUT", "/api/desk/icons", raw=png)
-                path, wall = wallpaper_info()
-                if wall["has"] and wall["sig"] != (state.get("wall") or {}).get("sig"):
-                    with open(path, "rb") as f:
-                        self.call("PUT", "/api/desk/wall", raw=f.read())
-                res = {"wall": wall, "shot": int(time.time()) if png else state.get("shot"), "answered": req}
-                info = dict(self.desk, **res)
+                res = dict(self.upload_wall(state), shot=int(time.time()) if png else state.get("shot"), answered=req)
+                res.setdefault("wall", state.get("wall") or wallpaper_info()[1])
+                info = dict(self.desk, **{k: res[k] for k in ("wall", "shot", "answered")})
                 self.call("PUT", "/api/desk", {"info": info})
                 self.inbox.put(("snapped", res))
             except Exception as ex:
@@ -994,6 +1029,9 @@ class App:
             self.rebuild()
             if self.state.get("token"):
                 self.send_desk()
+        self._wt = getattr(self, "_wt", 0) + 1
+        if self._wt % 20 == 0 and self.state.get("token"):     # раз в минуту — не сменились ли обои
+            self.sync_wall()
         self.root.after(3000, self.watch_grid)
 
     def apply(self, cfg):

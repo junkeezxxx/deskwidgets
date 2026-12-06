@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>DeskWidgets · виджет</title>
-<link rel="stylesheet" href="/css/widgets.css?v=2">
+<link rel="stylesheet" href="/css/widgets.css?v=3">
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   #host { position: absolute; inset: 0; }
@@ -11,7 +11,7 @@
 </head>
 <body>
 <div id="host"></div>
-<script src="/js/core.js?v=2"></script>
+<script src="/js/core.js?v=3"></script>
 <script>
 /* Один виджет в окне программы на ПК. Программа шлёт сюда:
    {t:'cfg', w, skin, gap} — что рисовать (при каждом изменении настроек), {t:'sys', d} — данные ПК раз в секунду.
@@ -24,11 +24,11 @@ const post = m => wv && wv.postMessage(m);
 function render(m) {
   const w = DW.migrate({widgets: [Object.assign({}, m.w)], skin: m.skin}).widgets[0];   // старые конфиги программы
   if (!w) return;
-  const key = JSON.stringify([Object.assign({}, w, {text: null}), m.skin, m.gap, innerWidth, innerHeight]);
+  const key = JSON.stringify([Object.assign({}, w, {text: null}), m.skin, m.gap, m.glass, innerWidth, innerHeight]);
   if (key === last) return;
   last = key;
   if (cur) cur.destroy();
-  cur = DW.mount(host, w, {skin: m.skin, gap: m.gap, sys: lastSys || undefined,
+  cur = DW.mount(host, w, {skin: m.skin, gap: m.gap, sys: lastSys || undefined, glass: m.glass,
     onText: wv ? (id, v) => post({t: 'text', id, v}) : null,
     onMenu: () => post({t: 'menu'})});
 }

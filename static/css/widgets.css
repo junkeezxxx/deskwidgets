@@ -128,3 +128,51 @@
 
 /* сайт */
 .dw .frame{flex:1;border:0;border-radius:calc(var(--r) * .5);background:#fff;min-height:0;width:100%}
+
+/* жидкое стекло: обои под карточкой (.lg — размыты и преломлены у краёв), подкраска, блики по контуру */
+.dw.glass{background:transparent;box-shadow:inset 0 1px 1px rgba(255,255,255,.35),inset 0 -1px 1px rgba(255,255,255,.08),
+  inset 0 0 22px rgba(255,255,255,.07);text-shadow:0 1px 2px rgba(0,0,0,.28);isolation:isolate}
+.dw.glass .lg{position:absolute;z-index:-2;pointer-events:none;overflow:hidden}
+.dw.glass::before{content:"";position:absolute;inset:0;background:var(--tint);z-index:-1;pointer-events:none}
+.dw.glass.nowall::before{display:none}
+.dw.glass .lgp{position:absolute}
+.dw.glass .lgr{position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1.2px;
+  background:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,255,255,.12) 28%,rgba(255,255,255,0) 50%,
+    rgba(255,255,255,.1) 72%,rgba(255,255,255,.55));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.dw.glass.nowall{backdrop-filter:blur(16px) saturate(1.7);-webkit-backdrop-filter:blur(16px) saturate(1.7);
+  background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.06) 55%,rgba(120,140,170,.16))}
+.dw.glass .in{z-index:1}
+.dw.glass .ring .bg{stroke:rgba(255,255,255,.22)} .dw.glass .track{background:rgba(255,255,255,.2)}
+.dw.glass .track i{background:#fff}
+
+/* обратный отсчёт */
+.dw .cd{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.dw .cd .num{display:flex;align-items:baseline;gap:.25em;white-space:nowrap;flex-wrap:wrap}
+.dw .cd .num b{font:700 2.5em var(--mono);line-height:1;letter-spacing:-.02em}
+.dw .cd .num b.h{font-weight:400;color:var(--fg)} .dw .cd .num .lbl{font:.8em var(--mono);color:var(--sub);margin-right:.4em}
+.dw .cd .num small{flex-basis:100%;font:.85em var(--mono);color:var(--sub);margin-top:.2em}
+.dw.nothing .cd .num b{font:200 2.8em var(--thin)} .dw.ios .cd .num b{font:600 2.4em var(--sans)}
+.dw.ascii .cd .num b:not(.h){color:var(--accent)}
+.dw .cd.one{flex-direction:row;align-items:center;justify-content:space-between;gap:.6em}
+.dw .cd.one .t{font:.8em var(--mono);color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw.ios .cd.one .t{font:600 .9em var(--sans);color:var(--fg)} .dw .cd.one .num b{font-size:1.9em}
+
+/* мировое время */
+.dw .wl{flex:1;display:flex;flex-direction:column;justify-content:space-around;min-height:0}
+.dw .wr{display:flex;align-items:baseline;gap:.5em;white-space:nowrap}
+.dw .wr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:.82em var(--mono);color:var(--sub)}
+.dw .wr .df{font:.7em var(--mono);color:var(--dim)} .dw .wr b{font:600 1.35em var(--mono);font-variant-numeric:tabular-nums}
+.dw.nothing .wr b{font:200 1.6em var(--thin)} .dw.ios .wr b{font:600 1.35em var(--sans)}
+.dw.ios .wr .nm{font:600 .9em var(--sans);color:var(--fg)}
+.dw .wr.night b{color:var(--sub)}
+
+/* луна */
+.dw .moon{flex:1;display:flex;align-items:center;gap:1em;min-height:0}
+.dw .moon .mi svg{display:block}
+.dw .moon .mt{display:flex;flex-direction:column;gap:.2em;min-width:0;white-space:nowrap}
+.dw .moon .mt b{font:600 .95em var(--font)} .dw .moon .mt span,.dw .moon .mt small{font:.72em var(--mono);color:var(--sub)}
+.dw.ios .moon .mt b{font-family:var(--sans)} .dw.nothing .moon .mt{letter-spacing:.04em}
+.dw.compact .moon{flex-direction:column;justify-content:center;gap:.4em} .dw.compact .moon .mt{align-items:center}
+.dw.compact .moon .mt small{display:none}

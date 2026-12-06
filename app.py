@@ -60,6 +60,10 @@ def init_db():
         CREATE TABLE IF NOT EXISTS desks(
             user_id INTEGER PRIMARY KEY, info TEXT, req INTEGER NOT NULL DEFAULT 0);
         """)
+        try:     # ключ ссылки на обои (для «жидкого стекла» в окнах программы — там нет cookie входа)
+            c.execute("ALTER TABLE desks ADD COLUMN wkey TEXT")
+        except sqlite3.OperationalError:
+            pass
 
 
 def pw_hash(password, salt):
@@ -236,6 +240,15 @@ class Handler(BaseHTTPRequestHandler):
             code = "".join(secrets.choice(CODE_CHARS) for _ in range(6))
             c.execute("INSERT INTO links(code,created) VALUES(?,?)", (code, time.time()))
             return self.send(200, {"code": code, "ttl": LINK_TTL})
+        if path.startswith("/api/wall/") and method in ("GET", "HEAD"):
+            key = path.rsplit("/", 1)[1]
+            r = c.execute("SELECT user_id FROM desks WHERE wkey=?", (key,)).fetchone() if len(key) > 10 else None
+            fp = os.path.join(DESK, f"{r['user_id']}.wall") if r else None
+            if not fp or not os.path.isfile(fp):
+                return self.err(404, "нет обоев")
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self.send(200, data, sniff(data), {"Cache-Control": "max-age=86400"})
         if path.startswith("/api/link/") and method == "GET":
             code = path.rsplit("/", 1)[1].upper()
             r = c.execute("SELECT token, login, created FROM links WHERE code=?", (code,)).fetchone()
@@ -312,6 +325,12 @@ class Handler(BaseHTTPRequestHandler):
                 with open(fp + ".tmp", "wb") as f:
                     f.write(data)
                 os.replace(fp + ".tmp", fp)
+                if files[path] == "wall":
+                    c.execute("INSERT INTO desks(user_id,req) VALUES(?,0) ON CONFLICT(user_id) DO NOTHING", (uid,))
+                    r = c.execute("SELECT wkey FROM desks WHERE user_id=?", (uid,)).fetchone()
+                    key = r["wkey"] or secrets.token_urlsafe(18)
+                    c.execute("UPDATE desks SET wkey=? WHERE user_id=?", (key, uid))
+                    return self.send(200, {"ok": True, "key": key})
                 return self.send(200, {"ok": True})
             if not os.path.isfile(fp):
                 return self.err(404, "нет снимка")

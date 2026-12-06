@@ -21,6 +21,7 @@ const PRESETS = {
   nothing_light: {name: 'Nothing светл.', card: '#f2f2f2', fg: '#111111', sub: '#7a7a7a', accent: '#d71921', note: '#111111', red: '#d71921'},
   ios:      {name: 'iOS',       card: '#1c1c1e', fg: '#ffffff', sub: '#8e8e93', accent: '#0a84ff', note: '#ffd60a', red: '#ff453a'},
   ios_light: {name: 'iOS светлый', card: '#ffffff', fg: '#000000', sub: '#8e8e93', accent: '#007aff', note: '#ff9f0a', red: '#ff3b30'},
+  glass:    {name: 'Стекло',    card: '#ffffff', fg: '#ffffff', sub: '#e4e9f2', accent: '#ffffff', note: '#ffd60a', red: '#ff453a'},
   ios_blue: {name: 'iOS погода', card: '#2f6fd0', fg: '#ffffff', sub: '#cfe0ff', accent: '#ffffff', note: '#ffd60a', red: '#ff453a'},
   purple:   {name: 'Фиолетовый', card: '#2a1747', fg: '#f3e9ff', sub: '#b39ad6', accent: '#bf5af2', note: '#ff9ff3', hidden: true},
   mint:     {name: 'Мята',      card: '#e3f6ef', fg: '#0d3b2e', sub: '#4f7d6e', accent: '#00a37a', note: '#00a37a', hidden: true},
@@ -37,7 +38,12 @@ const SKINS = {
   ios:     {name: 'iOS', hint: 'крупный шрифт, кольца',
             style: {preset: 'ios', font: 'sans', radius: 26, frame: false}, kind_preset: {weather: 'ios_blue'},
             opt: {'clock.digits': 'analog', 'system.bars': 'capsule', 'calendar.past': false}},
+  glass:   {name: 'Liquid Glass', hint: 'жидкое стекло поверх обоев',
+            style: {preset: 'glass', font: 'sans', radius: 30, frame: false, glass: true}, kind_preset: {},
+            opt: {'clock.digits': 'analog', 'system.bars': 'capsule', 'progress.bars': 'capsule', 'calendar.past': false}},
 };
+SKINS.nothing.opt['progress.bars'] = 'pill';
+SKINS.ios.opt['progress.bars'] = 'capsule';
 const MONO_FONTS = ['JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'Consolas', 'Lucida Console', 'Courier New'];
 const FONT_CHOICES = MONO_FONTS.concat(['Segoe UI', 'Segoe UI Variable Display', 'Bahnschrift', 'Calibri', 'Arial',
                                          'Verdana', 'Trebuchet MS', 'Georgia']);
@@ -46,7 +52,7 @@ const THIN = "'Segoe UI Light','Segoe UI Variable Display Light','Segoe UI Semil
 const SERIF = "'Bodoni MT','DM Serif Display','Playfair Display',Georgia,'Times New Roman',serif";
 const MONO = "'Cascadia Mono','JetBrains Mono',Consolas,'SF Mono',Menlo,monospace";
 const DEFAULT_STYLE = {preset: 'vibe', colors: {}, radius: 20, opacity: 0.95, font: 'Cascadia Mono', frame: true,
-                       transparent: false};
+                       transparent: false, glass: false};
 const COLOR_KEYS = [['card', 'Фон'], ['fg', 'Текст'], ['sub', 'Подписи'], ['accent', 'Акцент']];
 
 const FACES = [['face_date', 'циферблат: дата'], ['face_scallop', 'циферблат: волна'], ['face_rays', 'циферблат: лучи'],
@@ -71,7 +77,7 @@ const KINDS = {
       ['choice', 'align', 'Выравнивание', 'auto', [['auto', 'авто'], ['w', 'по левому краю'], ['center', 'по центру']]]]},
   weather: {title: 'Погода', icon: 'wth', def: [4, 2], ref: [290, 178], refc: [140, 150],
     sizes: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [4, 3], [5, 3]],
-    options: [['entry', 'city', 'Город', 'Киев'], ['check', 'art', 'Рисунок погоды', true],
+    options: [['place', 'city', 'Место для прогноза', 'Киев'], ['check', 'art', 'Рисунок погоды', true],
       ['check', 'details', 'Подробности (ощущается, ветер, мин/макс)', true]]},
   system: {title: 'Система', icon: 'sys', def: [4, 2], ref: [290, 170], refc: [130, 170],
     sizes: [[2, 2], [2, 3], [2, 4], [3, 2], [4, 2], [5, 2], [4, 3]],
@@ -79,6 +85,7 @@ const KINDS = {
       ['check', 'bat', 'Батарея (если есть)', true],
       ['choice', 'bars', 'Вид полос', 'ascii', [['ascii', '#####.....'], ['block', '█████░░░░░'], ['pipe', '|||||·····'],
         ['pill', 'пилюля (Nothing)'], ['capsule', 'капсула (iOS)']]]]},
+  // countdown, world, moon, progress — ниже (Object.assign), чтобы порядок в списке «добавить» был после основных
   calendar: {title: 'Календарь', icon: 'cal', def: [4, 3], ref: [270, 250], refc: [150, 150],
     sizes: [[2, 2], [3, 3], [4, 3], [4, 4], [5, 3], [5, 4]],
     options: [['choice', 'first', 'Неделя начинается с', '0', [['0', 'понедельника'], ['6', 'воскресенья']]],
@@ -92,6 +99,37 @@ const KINDS = {
     options: [['entry', 'src', 'Адрес страницы', 'https://'], ['check', 'header', 'Заголовок с адресом', true]]},
 };
 const OLD_MODES = {ndot: 'thin'};
+const BARS = ['choice', 'bars', 'Вид полос', 'ascii', [['ascii', '#####.....'], ['block', '█████░░░░░'], ['pipe', '|||||·····'],
+  ['pill', 'пилюля (Nothing)'], ['capsule', 'капсула (iOS)']]];
+Object.assign(KINDS, {
+  countdown: {title: 'Обратный отсчёт', icon: 'cdn', def: [4, 2], ref: [290, 130], refc: [140, 120],
+    sizes: [[2, 2], [3, 2], [4, 2], [5, 2], [4, 1], [5, 1], [6, 1]],
+    options: [['entry', 'title', 'Событие', 'Новый год'], ['entry', 'date', 'Когда (ГГГГ-ММ-ДД ЧЧ:ММ)', ''],
+      ['check', 'seconds', 'Показывать секунды', true]]},
+  world: {title: 'Мировое время', icon: 'utc', def: [4, 2], ref: [290, 150], refc: [140, 150],
+    sizes: [[2, 2], [2, 3], [3, 2], [4, 2], [4, 3], [5, 2]],
+    options: [['entry', 'zones', 'Города: Название=Зона, …', 'Лондон=Europe/London, Нью-Йорк=America/New_York, Токио=Asia/Tokyo'],
+      ['check', 'h12', '12-часовой формат', false]]},
+  moon: {title: 'Луна', icon: 'moo', def: [2, 2], ref: [240, 140], refc: [140, 140],
+    sizes: [[2, 2], [3, 2], [4, 2]], options: []},
+  progress: {title: 'Прогресс', icon: 'pct', def: [4, 2], ref: [290, 150], refc: [140, 160],
+    sizes: [[2, 2], [2, 3], [3, 2], [4, 2], [4, 3]],
+    options: [['check', 'day', 'День', true], ['check', 'week', 'Неделя', true], ['check', 'month', 'Месяц', true],
+      ['check', 'year', 'Год', true], BARS]},
+});
+// «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
+const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
+const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
+/** Разрешённые размеры виджета — у часов зависят от вида цифр. */
+function sizesFor(w, skin) {
+  const K = KINDS[w.kind] || KINDS.notes;
+  if (w.kind === 'clock') {
+    const m = opt(w, 'digits', skin);
+    if (m === 'face_double') return SIZES_DOUBLE;
+    if (m === 'face_wide') return SIZES_WIDE;
+  }
+  return K.sizes;
+}
 
 const DAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
 const DAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -190,12 +228,13 @@ function el(tag, cls, html) {
 
 // ------------------------------------------------------------------ погода: загрузка (общая для всех виджетов)
 const WX = {};
-function fetchWeather(city) {
-  const key = city.toLowerCase();
+function fetchWeather(city, lat, lon) {
+  const key = lat != null && lon != null && lat !== '' ? (+lat).toFixed(3) + ',' + (+lon).toFixed(3) : city.toLowerCase();
   const c = WX[key];
   if (c && (c.pending || Date.now() - c.at < 15 * 60e3)) return c.pending || Promise.resolve(c.data);
   const go = (async () => {
-    let geo = JSON.parse(localStorage.getItem('dw_geo_' + key) || 'null');
+    let geo = lat != null && lat !== '' ? {name: city, lat: +lat, lon: +lon} :
+      JSON.parse(localStorage.getItem('dw_geo_' + key) || 'null');
     if (!geo) {
       const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=' +
                             encodeURIComponent(city)).then(r => r.json());
@@ -225,6 +264,15 @@ function fetchWeather(city) {
   WX[key] = {at: 0, pending: go};
   go.catch(() => { WX[key] = {at: Date.now() - 14 * 60e3, data: null}; });   // повтор через минуту
   return go;
+}
+
+/** Поиск места для прогноза (Open-Meteo, по-русски): [{name, label, lat, lon}]. */
+async function searchPlaces(q) {
+  if (!q || q.trim().length < 2) return [];
+  const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=ru&name=' +
+                        encodeURIComponent(q.trim())).then(r => r.json());
+  return (r.results || []).map(x => ({name: x.name, lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4),
+    label: [x.name, x.admin1, x.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ')}));
 }
 
 /** Значок погоды линиями (SVG 64×64). P: цвета солнца, облака, капель; fill — залитые (iOS). */
@@ -387,29 +435,51 @@ function drawFace(style, W, H, n, t) {
       g.line(ah, 0, c * 0.42, S * 0.022, fg, cx, cy);
     },
     face_double() {
-      const pw = Math.min(W, S) * 0.98, ph = S * 0.46, x0 = g.cx - pw / 2, y0 = g.cy - ph / 2;
-      g.rect(x0, y0, pw, ph, ph / 2, face);
-      const rad = ph * 0.38;
+      // в одну линию: циферблат часов, циферблат минут и время цифрами; с шириной элементы разъезжаются
+      const ph = Math.min(H, W * 0.6), y0 = g.cy - ph / 2;
+      g.rect(0, y0, W, ph, ph / 2, face);
+      const rad = ph * 0.36, pad = ph * 0.14, ts = ph * 0.42, tw = ts * 2.75;
+      const three = W - 2 * pad >= 4 * rad + tw + ph * 0.35;
+      const gapx = (W - 2 * pad - 4 * rad - (three ? tw : 0)) / (three ? 2 : 1);
       [ah, am].forEach((a, i) => {
-        const cx = x0 + ph * 0.5 + i * rad * 2.25;
+        const cx = pad + rad + i * (2 * rad + gapx);
         g.disc(cx, g.cy, rad, grey);
-        g.line(a, 0, rad * 0.98, S * 0.025, face, cx, g.cy, 'butt');
+        for (let k = 0; k < 12; k++) g.disc(...g.pt(k * 30, rad * 0.8, cx, g.cy), Math.max(0.8, rad * 0.045), mid);
+        g.line(a, 0, rad * 0.92, Math.max(2, ph * 0.06), face, cx, g.cy);
+        g.disc(cx, g.cy, Math.max(1.5, ph * 0.035), face);
       });
-      g.text(x0 + pw - ph * 0.42, g.cy - S * 0.05, p2(h % 12 || 12), S * 0.09, fg, font);
-      g.text(x0 + pw - ph * 0.42, g.cy + S * 0.05, p2(n.getMinutes()), S * 0.09, fg, font);
+      if (three) g.text(W - pad - tw / 2, g.cy, p2(h % 12 || 12) + ':' + p2(n.getMinutes()), ts, fg, font, 500);
     },
     face_wide() {
-      const A = W * 0.47, B = H * 0.45, S2 = H;
-      const rad = a => { const r = a * Math.PI / 180; return 1 / Math.sqrt((Math.sin(r) / A) ** 2 + (Math.cos(r) / B) ** 2); };
+      // «капсула» во всю карточку: квадрат → круг, шире → вытянутая; метки и стрелки тянутся до её края
+      const A = W / 2 * 0.98, B = H / 2 * 0.98, rr = Math.min(A, B);
+      g.rect(g.cx - A, g.cy - B, 2 * A, 2 * B, rr, face);
+      const ray = (ang, a, b) => {      // расстояние от центра до края капсулы (полуоси a, b) по направлению ang
+        const r = ang * Math.PI / 180, dx = Math.sin(r), dy = -Math.cos(r), long = a >= b;
+        const u = long ? dx : dy, v = long ? dy : dx, c = Math.abs(a - b), rad = Math.min(a, b);
+        if (Math.abs(v) > 1e-6) { const t = rad / Math.abs(v); if (Math.abs(t * u) <= c) return t; }
+        const C = Math.sign(u) * c, p = u * C;
+        return p + Math.sqrt(Math.max(0, p * p - C * C + rad * rad));
+      };
+      const m = S * 0.05;
       for (let i = 0; i < 60; i++) {
-        const a = i * 6, r = rad(a);
-        if (i % 5 === 0) g.line(a, r * 0.8, r, S2 * 0.022, fg);
-        else g.line(a, r * 0.86, r, Math.max(1, S2 * 0.01), grey, undefined, undefined, 'butt');
+        const a = i * 6, outer = ray(a, A - m, B - m);
+        if (i % 5 === 0) g.line(a, ray(a, A - m - S * 0.09, B - m - S * 0.09), outer, S * 0.028, fg);
+        else g.line(a, ray(a, A - m - S * 0.04, B - m - S * 0.04), outer, Math.max(1, S * 0.009), grey, undefined, undefined, 'butt');
       }
-      g.line(ah, -S2 * 0.05, S2 * 0.24, S2 * 0.045, fg);
-      g.line(am, -S2 * 0.05, S2 * 0.38, S2 * 0.03, fg);
-      g.line(as, -S2 * 0.08, S2 * 0.4, Math.max(1, S2 * 0.008), grey);
-      g.disc(g.cx, g.cy, S2 * 0.016, grey);
+      if (A > B * 1.35 || B > A * 1.35) {      // вытянутый — крупные 12 3 6 9
+        for (const k of [0, 3, 6, 9]) g.text(...g.pt(k * 30, ray(k * 30, A - m - S * 0.2, B - m - S * 0.2)), String(k || 12), S * 0.13, fg, font, 500);
+      }
+      if (A > B * 1.6) {                        // совсем широкий — дата справа
+        const d = (DAYS_SHORT[(n.getDay() + 6) % 7] + ' ' + n.getDate()).toUpperCase();
+        g.rect(g.cx + (A - B) * 0.45 - S * 0.17, g.cy - S * 0.07, S * 0.34, S * 0.14, S * 0.07, mid);
+        g.text(g.cx + (A - B) * 0.45, g.cy, d, S * 0.075, t.accent && lum(t.accent) > 0.25 ? t.accent : fg, mono, 600);
+      }
+      g.line(ah, -S * 0.04, ray(ah, A, B) * 0.52, S * 0.055, fg);
+      g.line(am, -S * 0.04, ray(am, A, B) * 0.8, S * 0.036, fg);
+      g.line(as, -S * 0.1, ray(as, A, B) * 0.86, Math.max(1, S * 0.012), t.red || '#ee6d75');
+      g.disc(g.cx, g.cy, S * 0.03, fg);
+      g.disc(g.cx, g.cy, S * 0.014, t.red || '#ee6d75');
     },
   };
   (F[style] || F.face_rays)();
@@ -529,7 +599,10 @@ R.clock = W => {
   let bar = null;
   if (sec && matrix) { bar = el('div', 'sbar', '<i></i>'); b.append(bar); }
   let last = '', scr = 0, lastMin = -1;
+  let unfit = false;
   const fit = () => {
+    unfit = !mid.clientWidth;  // ещё не в документе — подогнать на следующем тике
+    if (unfit) return;
     tm.style.fontSize = '100px';
     const k = Math.min(mid.clientWidth * 0.97 / Math.max(1, tm.scrollWidth), mid.clientHeight * 0.95 / Math.max(1, tm.offsetHeight));
     tm.style.fontSize = (100 * k) + 'px';
@@ -543,7 +616,7 @@ R.clock = W => {
     }
     const blink = colonOn && (sec || n.getSeconds() % 2 === 0);
     const key = h + ':' + n.getMinutes() + ':' + (sec ? n.getSeconds() : '') + blink + scr;
-    if (key !== last) {
+    if (key !== last || unfit) {
       last = key;
       if (matrix) {
         tm.innerHTML = matrixSvg(p2(h) + (colonOn ? (blink || mode !== 'ascii' ? ':' : ' ') : ' ') + p2(n.getMinutes()),
@@ -553,7 +626,7 @@ R.clock = W => {
         const L = tm.textContent.length;
         tm.innerHTML = p2(h) + (colonOn ? '<b class="' + (blink ? '' : 'off') + '">:</b>' : '') + p2(n.getMinutes()) +
           (sec && !W.compact ? '<small>' + p2(n.getSeconds()) + '</small>' : '') + (ap ? '<small class="ap">' + ap + '</small>' : '');
-        if (tm.textContent.length !== L) fit();
+        if (unfit || tm.textContent.length !== L) fit();
       }
       if (dt) {
         const wd = DAYS[(n.getDay() + 6) % 7], mo = MONTHS_GEN[n.getMonth()];
@@ -572,7 +645,7 @@ function clockText(n, h12) {
 }
 
 R.weather = W => {
-  const city = (W.opt('city') || 'Киев').trim();
+  const city = (W.opt('city') || 'Киев').trim(), lat = W.opt('lat'), lon = W.opt('lon');
   const b = W.body, ios = W.skin === 'ios', wide = (W.cols >= 4 && W.rows <= 2) || W.rows >= 3;
   W.card.classList.toggle('wide', wide);
   let cityEl = null;
@@ -602,7 +675,21 @@ R.weather = W => {
     hours.innerHTML = ios && wide ? w.hours.slice(0, Math.max(4, W.cols + 2)).map((h, i) =>
       `<div><span>${i ? h.h : 'Сейчас'}</span>${wxIcon(h.kind, pal)}<b>${h.t}°</b></div>`).join('') : '';
   };
-  const load = () => fetchWeather(city).then(w => w && show(w)).catch(e => {
+  if (W.ctx.demo) {          // предпросмотр анимации: погода меняется по кругу
+    const kinds = [['sun', 0, 1], ['part', 2, 1], ['cloud', 3, 1], ['rain', 63, 1], ['storm', 95, 1], ['snow', 73, 1],
+                   ['fog', 45, 1], ['moon', 0, 0]];
+    let i = 0;
+    const step = () => {
+      const [kind, code, day] = kinds[i++ % kinds.length], t = Math.round(12 * Math.sin(i * 1.3));
+      show({city, t, feels: t - 3, wind: 2 + i % 5, max: t + 3, min: t - 4, text: WEATHER[code], kind, day: !!day,
+            sky: sky(kind, !!day), hours: Array.from({length: 8}, (_, k) => ({h: p2((9 + k) % 24), t: t + k % 3 - 1,
+            kind: kinds[(i + k) % kinds.length][0]}))});
+    };
+    step();
+    const it = setInterval(step, 1300);
+    return {destroy: () => clearInterval(it)};
+  }
+  const load = () => fetchWeather(city, lat, lon).then(w => w && show(w)).catch(e => {
     $('.desc').textContent = W.dtext('нет данных');
     $('.extra').textContent = String(e.message || e).slice(0, 60);
   });
@@ -663,7 +750,7 @@ R.calendar = W => {
   const b = W.body;
   let lastDay = '';
   const draw = () => {
-    const d = new Date(), Y = d.getFullYear(), M = d.getMonth(), D = d.getDate();
+    const d = W.now(), Y = d.getFullYear(), M = d.getMonth(), D = d.getDate();
     if (d.toDateString() === lastDay) return;
     lastDay = d.toDateString();
     b.innerHTML = '';
@@ -691,7 +778,7 @@ R.calendar = W => {
     b.append(el('div', 'cal', s));
   };
   draw();
-  const it = setInterval(draw, 30e3);
+  const it = setInterval(draw, W.ctx.demo ? 100 : 30e3);
   return {destroy: () => clearInterval(it)};
 };
 
@@ -715,6 +802,140 @@ R.notes = W => {
   return {destroy: () => { if (job) { clearTimeout(job); W.ctx.onText && W.ctx.onText(W.w.id, tx.value); } }};
 };
 
+/** Строки с полосами (система, прогресс): set([{k, name, v, w, txt}]). */
+function barRows(W, kind) {
+  const rows = el('div', 'rows'), items = {};
+  const CH = {ascii: ['#', '.'], block: ['█', '░'], pipe: ['|', '·']}[kind];
+  let built = '';
+  return {el: rows, set(list) {
+    const key = list.map(x => x.k).join();
+    if (key !== built) {
+      built = key;
+      rows.innerHTML = '';
+      for (const x of list) {
+        const e = el('div', 'row', `<span class="n">${esc(x.name)}</span><span class="track ${CH ? 'txt' : kind}"><i></i></span><span class="v"></span>`);
+        rows.append(e);
+        items[x.k] = e;
+      }
+    }
+    for (const x of list) {
+      const e = items[x.k];
+      e.classList.toggle('warn', !!x.w);
+      e.querySelector('.v').textContent = x.txt != null ? x.txt : Math.round(x.v * 100) + '%';
+      const t = e.querySelector('.track');
+      if (CH) {
+        const n = Math.max(4, Math.floor(t.clientWidth / W.cw) - 2), k = Math.round(x.v * n);
+        t.textContent = '[' + CH[0].repeat(k) + CH[1].repeat(n - k) + ']';
+      } else t.firstChild.style.width = (x.v * 100) + '%';
+    }
+  }};
+}
+
+R.countdown = W => {
+  const title = W.opt('title') || 'событие', secOn = W.opt('seconds') !== false;
+  let target = new Date(String(W.opt('date') || '').trim().replace(' ', 'T'));
+  if (isNaN(target)) { const n = new Date(); target = new Date(n.getFullYear() + 1, 0, 1); }
+  const one = W.rows < 2;
+  const r = one ? null : header(W, title, W.dtext(target.getDate() + ' ' + MONTHS_GEN[target.getMonth()] + ' ' + target.getFullYear()));
+  const box = el('div', 'cd' + (one ? ' one' : ''), `${one ? `<span class="t">${esc(W.dtext(title))}</span>` : ''}<div class="num"></div>`);
+  W.body.append(box);
+  const num = box.querySelector('.num');
+  return {tick(n) {
+    let d = Math.max(0, Math.floor((target - n) / 1000));
+    if (!d) { num.innerHTML = '<span class="lbl">' + esc(W.dtext('наступило')) + '</span>'; return; }
+    const days = Math.floor(d / 86400); d %= 86400;
+    const hms = p2(Math.floor(d / 3600)) + ':' + p2(Math.floor(d % 3600 / 60)) + (secOn && !W.compact ? ':' + p2(d % 60) : '');
+    num.innerHTML = W.compact && days ? `<b>${days}</b><span class="lbl">${esc(W.dtext('дн'))}</span><small>${hms}</small>` :
+      (days ? `<b>${days}</b><span class="lbl">${esc(W.dtext('дн'))}</span>` : '') + `<b class="h">${hms}</b>`;
+  }, smooth: false};
+};
+
+function tzOffsetMin(tz, n) {
+  try {
+    const p = new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit'}).formatToParts(n).reduce((o, x) => (o[x.type] = x.value, o), {});
+    return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - n.getTime()) / 60000);
+  } catch (e) { return null; }
+}
+R.world = W => {
+  const zones = String(W.opt('zones') || '').split(',').map(x => x.split('=').map(y => y.trim())).filter(x => x[0])
+    .map(([name, tz]) => ({name, tz: tz || name}));
+  if (!W.compact || W.rows > 2) header(W, 'мировое время', '');
+  const list = el('div', 'wl');
+  W.body.append(list);
+  const max = Math.max(1, Math.floor(W.ih / (W.f * 28)) - (W.compact && W.rows <= 2 ? 0 : 1));
+  const rows = zones.slice(0, max).map(z => {
+    const e = el('div', 'wr', `<span class="nm"></span><span class="df"></span><b></b>`);
+    e.children[0].textContent = W.dtext(z.name);
+    list.append(e);
+    return [z, e];
+  });
+  if (!rows.length) list.append(el('div', 'empty', 'укажи города в настройках'));
+  return {tick(n) {
+    const here = -n.getTimezoneOffset();
+    for (const [z, e] of rows) {
+      const off = tzOffsetMin(z.tz, n);
+      if (off == null) { e.children[2].textContent = '??'; continue; }
+      const t = new Date(n.getTime() + off * 60000);
+      let h = t.getUTCHours();
+      const ap = W.opt('h12') ? (h < 12 ? ' am' : ' pm') : '';
+      if (ap) h = h % 12 || 12;
+      e.children[2].textContent = p2(h) + ':' + p2(t.getUTCMinutes()) + ap;
+      const dh = (off - here) / 60;
+      e.children[1].textContent = W.compact ? '' : (dh === 0 ? '±0' : (dh > 0 ? '+' : '') + (Math.round(dh * 10) / 10)) + W.dtext('ч');
+      e.classList.toggle('night', t.getUTCHours() < 6 || t.getUTCHours() >= 21);
+    }
+  }, smooth: false};
+};
+
+const SYNODIC = 29.530588853, NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+const PHASES = ['новолуние', 'растущий серп', 'первая четверть', 'растущая луна', 'полнолуние', 'убывающая луна',
+                'последняя четверть', 'убывающий серп'];
+function moonSvg(p, S, lit, dark) {
+  const r = S / 2 - 1, c = S / 2, k = Math.cos(2 * Math.PI * p), wax = p < 0.5, rx = r * Math.abs(k);
+  const sw1 = wax ? 1 : 0, sw2 = k > 0 ? (wax ? 0 : 1) : (wax ? 1 : 0);
+  return `<svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}"><circle cx="${c}" cy="${c}" r="${r}" fill="${dark}"/>` +
+    `<path d="M${c} ${c - r}A${r} ${r} 0 0 ${sw1} ${c} ${c + r}A${rx} ${r} 0 0 ${sw2} ${c} ${c - r}Z" fill="${lit}"/></svg>`;
+}
+R.moon = W => {
+  const box = el('div', 'moon', '<div class="mi"></div><div class="mt"><b></b><span></span><small></small></div>');
+  W.body.append(box);
+  const S = Math.min(W.ih, W.compact ? W.ih * 0.62 : W.iw * 0.45);
+  const lit = W.skin === 'nothing' ? W.t.fg : W.skin === 'ios' ? '#f4f1e8' : W.t.accent;
+  let last = '';
+  return {tick(n) {
+    const age = (((n.getTime() - NEW_MOON) / 864e5) % SYNODIC + SYNODIC) % SYNODIC, p = age / SYNODIC;
+    const key = (p * 400 | 0) + '';
+    if (key === last) return;
+    last = key;
+    box.children[0].innerHTML = moonSvg(p, S, lit, mix(W.t.solid || W.t.card, W.t.fg, 0.1));
+    const ill = Math.round((1 - Math.cos(2 * Math.PI * p)) / 2 * 100), toFull = Math.round(((0.5 - p + 1) % 1) * SYNODIC);
+    box.querySelector('b').textContent = W.dtext(PHASES[Math.round(p * 8) % 8]);
+    box.querySelector('span').textContent = W.dtext('освещено ' + ill + '%');
+    box.querySelector('small').textContent = W.dtext(toFull ? 'до полнолуния ' + toFull + ' дн' : 'полнолуние сегодня');
+  }, smooth: false};
+};
+
+R.progress = W => {
+  if (!W.compact) header(W, 'прогресс', '');
+  const kind = W.opt('bars') || 'ascii';
+  const B = barRows(W, kind === 'capsule' ? 'capsule' : kind);
+  const mid = el('div', 'smid');
+  mid.append(B.el);
+  W.body.append(mid);
+  const names = W.skin === 'ascii' ? {day: 'day', week: 'week', month: 'month', year: 'year'} :
+    {day: 'День', week: 'Неделя', month: 'Месяц', year: 'Год'};
+  return {tick(n) {
+    const Y = n.getFullYear(), M = n.getMonth(), D = n.getDate();
+    const day0 = new Date(Y, M, D), wd = (n.getDay() + 6) % 7;
+    const part = (a, b) => clamp((n - a) / (b - a), 0, 1);
+    const all = {day: part(day0, new Date(Y, M, D + 1)), week: part(new Date(Y, M, D - wd), new Date(Y, M, D - wd + 7)),
+                 month: part(new Date(Y, M, 1), new Date(Y, M + 1, 1)), year: part(new Date(Y, 0, 1), new Date(Y + 1, 0, 1))};
+    B.set(Object.keys(all).filter(k => W.opt(k) !== false).map(k => ({k, name: names[k], v: all[k],
+      txt: (Math.floor(all[k] * 1000) / 10).toFixed(1) + '%'})));
+  }, smooth: false};
+};
+
 R.web = W => {
   let src = (W.opt('src') || '').trim();
   if (src && !/^[a-z]+:\/\//i.test(src)) src = 'https://' + src;
@@ -733,7 +954,7 @@ R.web = W => {
 
 // ------------------------------------------------------------------ монтирование
 function mount(host, w, ctx = {}) {
-  const skin = SKINS[ctx.skin] ? ctx.skin : 'ascii';
+  const skinKey = SKINS[ctx.skin] ? ctx.skin : 'ascii', skin = skinKey === 'glass' ? 'ios' : skinKey;
   const K = KINDS[w.kind] || KINDS.notes;
   const st = Object.assign({}, DEFAULT_STYLE, w.style || {});
   const t = resolve(st);
@@ -743,29 +964,33 @@ function mount(host, w, ctx = {}) {
   const cw = Wpx - 2 * gap, ch = Hpx - 2 * gap, compact = cols <= 2;
   const [rw, rh] = compact ? K.refc : K.ref;
   const f = clamp(Math.min(cw / rw, ch / rh), 0.55, 1.6), pad = Math.round(16 * f);
-  const transparent = !!st.transparent && !ctx.editing;
+  const glass = !!(st.glass || st.preset === 'glass');
+  const transparent = !glass && !!st.transparent && !ctx.editing;
   if (transparent) { t.solid = t.card; for (const k of ['sub', 'dim', 'note', 'art']) t[k] = t.fg; }
   let font = st.font;
   const fontCss = !font || font === 'sans' ? (skin === 'ios' ? SANS : MONO) : `'${font}'`;
   const mono = isMono(font) ? `'${font}',${MONO}` : skin === 'ios' ? SANS : MONO;
   const radius = Math.min(st.radius, cw / 2, ch / 2);
 
-  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent ? ' framed' : ''}${transparent ? ' transp' : ''} k-${w.kind}`);
-  const css = {'--f': f, '--card': transparent ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
+  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''} k-${w.kind}`);
+  const css = {'--f': f, '--card': transparent || glass ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
     '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--line': t.line, '--note': t.note,
     '--art': t.art, '--track': mix(t.solid || t.card, t.fg, 0.14), '--font': fontCss, '--mono': mono,
     '--thin': THIN, '--serif': SERIF, '--sans': SANS, '--r': radius + 'px', '--pad': pad + 'px',
-    '--op': transparent ? 1 : st.opacity, '--km': Math.max(6, radius * 0.32) + 'px', '--kn': Math.max(5, 9 * f) + 'px'};
+    '--op': transparent || glass ? 1 : st.opacity,
+    '--tint': st.preset === 'glass' ? 'rgba(255,255,255,.07)' : `color-mix(in srgb, ${t.card} ${Math.round(st.opacity * 45)}%, transparent)`, '--km': Math.max(6, radius * 0.32) + 'px', '--kn': Math.max(5, 9 * f) + 'px'};
   for (const k in css) card.style.setProperty(k, css[k]);
   Object.assign(card.style, {left: gap + 'px', top: gap + 'px', width: cw + 'px', height: ch + 'px', fontSize: (14 * f) + 'px'});
-  if (st.frame && !transparent) for (let i = 1; i <= 4; i++) card.append(el('i', 'k k' + i));
+  if (glass) liquidGlass(card, cw, ch, radius, gap, ctx.glass);
+  if (st.frame && !transparent && !glass) for (let i = 1; i <= 4; i++) card.append(el('i', 'k k' + i));
   const body = el('div', 'in');
   card.append(body);
   host.append(card);
 
-  const W = {w, ctx, skin, t, st, card, body, cols, rows, compact, f, transparent,
+  const now = ctx.demo ? demoClock() : () => new Date();
+  const W = {w, ctx, skin, skinKey, t, st, card, body, cols, rows, compact, f, transparent, glass, now,
     iw: cw - 2 * pad, ih: ch - 2 * pad, cw: 0,
-    opt: key => opt(w, key, skin),
+    opt: key => opt(w, key, skinKey),
     dtext: s => skin === 'nothing' ? String(s).toUpperCase() : skin === 'ios' ? String(s).replace(/(^|\n)(.)/g, (m, a, b) => a + b.toUpperCase()) : String(s)};
   // ширина символа моноширинного шрифта подписей — для полос из символов
   const probe = el('span', 'probe', '0000000000');
@@ -778,11 +1003,21 @@ function mount(host, w, ctx = {}) {
   catch (e) { body.innerHTML = '<div class="empty">ошибка: ' + esc(e.message) + '</div>'; console.error(e); }
   let raf = 0, it = 0, alive = true;
   if (r.tick) {
-    const step = () => { if (!alive) return; r.tick(new Date()); raf = r.smooth ? requestAnimationFrame(step) : 0; };
+    const step = () => { if (!alive) return; r.tick(now()); raf = r.smooth ? requestAnimationFrame(step) : 0; };
     step();
-    if (!r.smooth) it = setInterval(() => r.tick(new Date()), 1000);
+    if (!r.smooth) it = setInterval(() => r.tick(now()), ctx.demo ? 60 : 1000);
   }
   if (r.sys) r.sys(ctx.sys || DEMO_SYS);
+  let demoSys = 0;
+  if (r.sys && ctx.demo) {          // предпросмотр анимации: нагрузка ходит волнами, иногда — перегрузка
+    let k = 0;
+    demoSys = setInterval(() => {
+      k++;
+      const v = i => clamp(0.5 + 0.48 * Math.sin(k * 0.45 + i * 1.9), 0.02, 0.99);
+      r.sys({up: 'up ' + (k % 24) + 'h ' + p2(k * 7 % 60) + 'm', sys: ['cpu', 'ram', 'disk', 'bat'].map((x, i) =>
+        ({k: x, v: v(i), w: v(i) > 0.88}))});
+    }, 450);
+  }
   card.addEventListener('contextmenu', e => { if (ctx.onMenu) { e.preventDefault(); ctx.onMenu(w, e); } });
   return {
     card,
@@ -791,11 +1026,86 @@ function mount(host, w, ctx = {}) {
       alive = false;
       cancelAnimationFrame(raf);
       clearInterval(it);
+      clearInterval(demoSys);
       if (r.destroy) r.destroy();
       card.remove();
     },
   };
 }
+/** Часы для предпросмотра анимации: сначала обычный ход (секунды), потом ускорение (минуты, «расшифровка»),
+    потом очень быстро (часы, смена дней) — так видно все движения виджета. Цикл ~12 с. */
+function demoClock() {
+  const t0 = performance.now(), base = new Date();
+  base.setHours(9, 58, 50, 0);
+  const plan = [[3000, 1], [4500, 40], [4500, 30000]];
+  return () => {
+    let e = (performance.now() - t0) % 12000, ms = 0;
+    for (const [len, k] of plan) { const d = Math.min(e, len); ms += d * k; e -= d; if (e <= 0) break; }
+    return new Date(base.getTime() + ms);
+  };
+}
+
+/** Жидкое стекло: под карточкой — кусок обоев ровно там, где стоит виджет на экране (g = {src, screen:[W,H], style, x, y}
+    в логических px), размытый, с преломлением у краёв (SVG feDisplacementMap) и бликами по контуру. Без обоев
+    (предпросмотр в браузере) — backdrop-filter по тому, что под страницей. */
+const LG_MAPS = {};
+let LG_N = 0;
+function lgMap(W, H, M, cw, ch, r) {
+  const key = [W, H, M, cw, ch, r].map(Math.round).join('x');
+  if (LG_MAPS[key]) return LG_MAPS[key];
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), img = x.createImageData(W, H), d = img.data;
+  const hw = cw / 2, hh = ch / 2, band = Math.max(8, Math.min(cw, ch) * 0.2);
+  const sd = (px, py) => {           // расстояние до края скруглённого прямоугольника (<0 — внутри)
+    const qx = Math.abs(px - M - hw) - (hw - r), qy = Math.abs(py - M - hh) - (hh - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const i = (py * W + px) * 4, dist = -sd(px, py);
+    let R = 128, G = 128;
+    if (dist > 0 && dist < band) {
+      const gx = sd(px + 1, py) - sd(px - 1, py), gy = sd(px, py + 1) - sd(px, py - 1), L = Math.hypot(gx, gy) || 1;
+      const s = (1 - dist / band) ** 2;
+      R = 128 - gx / L * s * 127; G = 128 - gy / L * s * 127;    // берём картинку из глубины — край «загибается»
+    }
+    d[i] = R; d[i + 1] = G; d[i + 2] = 128; d[i + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  return LG_MAPS[key] = {url: cv.toDataURL(), band};
+}
+function liquidGlass(card, cw, ch, radius, gap, g) {
+  const M = 40, LW = Math.round(cw + 2 * M), LH = Math.round(ch + 2 * M);
+  const lg = el('div', 'lg'), pic = el('div', 'lgp');
+  lg.append(pic);
+  card.prepend(lg);
+  card.append(el('i', 'lgr'));
+  if (!g || !g.src) { card.classList.add('nowall'); return; }
+  const id = 'lgf' + (++LG_N), map = lgMap(LW, LH, M, cw, ch, radius);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', 0); svg.setAttribute('height', 0); svg.style.position = 'absolute';
+  svg.innerHTML = `<filter id="${id}" x="0" y="0" width="${LW}" height="${LH}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">` +
+    `<feImage href="${map.url}" x="0" y="0" width="${LW}" height="${LH}" preserveAspectRatio="none" result="m"/>` +
+    `<feDisplacementMap in="SourceGraphic" in2="m" scale="${Math.round(map.band * 1.6)}" xChannelSelector="R" yChannelSelector="G"/></filter>`;
+  card.append(svg);
+  Object.assign(lg.style, {left: -M + 'px', top: -M + 'px', width: LW + 'px', height: LH + 'px',
+    filter: `url(#${id}) blur(${Math.round(Math.min(cw, ch) * 0.06 + 6)}px) saturate(1.8) brightness(1.06)`});
+  const im = new Image();
+  im.onload = () => {
+    const [SW, SH] = g.screen, iw = im.naturalWidth, ih = im.naturalHeight;
+    let w = iw, h = ih;
+    if (g.style === 'fit') { const k = Math.min(SW / iw, SH / ih); w = iw * k; h = ih * k; }
+    else if (g.style === 'stretch') { w = SW; h = SH; }
+    else if (g.style !== 'center' && g.style !== 'tile') { const k = Math.max(SW / iw, SH / ih); w = iw * k; h = ih * k; }
+    const x0 = g.style === 'tile' ? 0 : (SW - w) / 2, y0 = g.style === 'tile' ? 0 : (SH - h) / 2;
+    const ox = g.x + gap - M, oy = g.y + gap - M;    // где окно «стекла» на экране
+    Object.assign(pic.style, {backgroundImage: `url("${g.src}")`, left: (x0 - ox) + 'px', top: (y0 - oy) + 'px',
+      width: (g.style === 'tile' ? SW : w) + 'px', height: (g.style === 'tile' ? SH : h) + 'px',
+      backgroundSize: g.style === 'tile' ? `${iw}px ${ih}px` : '100% 100%', backgroundRepeat: g.style === 'tile' ? 'repeat' : 'no-repeat'});
+  };
+  im.src = g.src;
+}
+
 const DEMO_SYS = {up: 'up 2h 14m', sys: [{k: 'cpu', v: 0.23, w: false}, {k: 'ram', v: 0.61, w: false},
                                           {k: 'disk', v: 0.78, w: false}]};
 
@@ -839,9 +1149,9 @@ function migrate(cfg) {
     w.opt = w.opt || {};
     w.style = Object.assign({}, DEFAULT_STYLE, w.style || {});
     if (!w.size) w.size = KINDS[w.kind].def.slice();
-    const sizes = KINDS[w.kind].sizes;
-    if (!sizes.some(s => s[0] === w.size[0] && s[1] === w.size[1])) w.size = nearestSize(sizes, w.size).slice();
     if (OLD_MODES[w.opt.digits]) w.opt.digits = OLD_MODES[w.opt.digits];
+    const sizes = sizesFor(w, cfg.skin);
+    if (!sizes.some(s => s[0] === w.size[0] && s[1] === w.size[1])) w.size = nearestSize(sizes, w.size).slice();
   }
   cfg.skin = SKINS[cfg.skin] ? cfg.skin : 'ascii';
   cfg.default_style = Object.assign({}, DEFAULT_STYLE, cfg.default_style || {});
@@ -899,5 +1209,6 @@ function nearestSize(sizes, [c, r]) {
 }
 
 return {PRESETS, SKINS, KINDS, FACES, MONO_FONTS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
-        mount, resolve, mix, lum, opt, esc, setSkin, migrate, defaultConfig, nearestSize, layout, fixCells, gapOf, applySkinStyle, drawAnalog};
+        mount, resolve, mix, lum, opt, esc, setSkin, migrate, defaultConfig, nearestSize, layout, fixCells, gapOf,
+        sizesFor, searchPlaces, moonSvg, applySkinStyle, drawAnalog};
 })();

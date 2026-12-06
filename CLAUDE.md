@@ -28,19 +28,28 @@
   API: `register`, `login`, `logout`, `me`, `rev` (+ `snap` — номер просьбы о снимке), `config` (GET/PUT, PUT увеличивает
   `rev`), `widget/<id>` (PATCH `text/gx/gy/size`), `password`, `health`, `link/new|<код>|confirm`,
   `desk` (GET/PUT info: `screen`, `work` [l,t,r,b], `scale`, `grid {cw,ch,ox,oy}` в физ. px, `wall`, `shot`, `answered`),
-  `desk/request` (POST — редактор просит снимок), `desk/icons`, `desk/wall` (PUT/GET файлы в `data/desk/`).
+  `desk/request` (POST — редактор просит снимок), `desk/icons`, `desk/wall` (PUT/GET файлы в `data/desk/`; PUT
+  выдаёт `key`), `wall/<key>` — обои без входа (для стекла в окнах программы).
   Статика с `Cache-Control: no-cache`.
-- `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/nothing/ios, `FACES`, цифры `D3/D7`, `ART`,
-  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web с размерами, опциями, `ref/refc`), `resolve()` цвета,
-  погода `fetchWeather` (Open-Meteo из браузера, кэш в localStorage), отрисовка `mount(el, w, ctx)` →
+- `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/nothing/ios/glass, `FACES`, цифры `D3/D7`, `ART`,
+  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress с размерами, опциями,
+  `ref/refc`), `sizesFor(w, skin)` — допустимые размеры (часы `face_double` только N×1, `face_wide` — вытянутые),
+  `resolve()` цвета, погода `fetchWeather(city, lat, lon)` (Open-Meteo из браузера, кэш в localStorage по координатам;
+  место — `opt.place/lat/lon`, поиск `searchPlaces`), отрисовка `mount(el, w, ctx)` →
   `{card, sys(d), destroy()}`; масштаб карточки `f = clamp(min(cw/ref.w, ch/ref.h), .55, 1.6)`, всё в em.
   `defaultConfig`, `setSkin`, `migrate` (старые конфиги программы → версия 5).
+  `ctx.demo` — предпросмотр анимаций (ускоренное время `demoClock`, смена погоды, волны в системе).
+  `ctx.glass {src, style, screen, x, y}` — «жидкое стекло» (`style.glass` или пресет `glass`): кусок обоев под
+  виджетом, размытие + SVG feDisplacementMap по краю; без обоев — `backdrop-filter` (`.nowall`).
+  Текст часов подгоняется по размеру (`fit`), пока элемент не в документе — повтор на следующем тике.
 - `static/css/widgets.css` — стили карточек `.dw` (классы скина, compact, framed, transp, `k-<kind>`).
 - `static/w.html` — один виджет (сообщения от оболочки; виджет прогоняется через `DW.migrate`).
   `static/edit.html` — режим редактирования в браузере: фон — рабочий стол ПК (обои файлом + снимок значков),
   экран в логических px ПК, уменьшенный `transform: scale`; при открытии `POST /api/desk/request` и ожидание
   `info.answered` (≈2–8 с); перенос/размер с «призраком» по `DW.layout`, каждое изменение сразу PUT конфига. `static/index.html` + `css/app.css` + `js/app.js` —
-  настройщик в стиле VIBE STORE (вход, «Виджеты», «Общие»: стили, сетка, автозапуск, пароль).
+  настройщик в стиле VIBE STORE (вход, «Виджеты»: плитки с живым предпросмотром тем/цифр/полос, кнопка
+  «▶ Анимации», выбор города погоды; «Общие»: стили, сетка, автозапуск, пароль). Шрифт сайта — Geist Mono
+  (Google Fonts), логотип — SVG «плитки» + `desk/widgets_`.
 - `desktop/deskwidgets.py` — оболочка: WinAPI (send_to_bottom, сетка значков `icon_grid`, CPU/RAM/батарея,
   снимок значков `desktop_icons_png` — PrintWindow списка значков на чёрном, чёрное → прозрачное (длинное целое
   вместо цикла по пикселям, ~0.2 с), `wallpaper_info` — TranscodedWallpaper + стиль из реестра,

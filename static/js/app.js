@@ -19,11 +19,11 @@ function logoText(scramble) {
   return rows.join('\n');
 }
 function logo() {
-  for (const id of ['logo-a', 'logo-s']) $('#' + id).textContent = logoText(false);
+  for (const id of ['logo-a']) $('#' + id).textContent = logoText(false);
   const glitch = () => {
     let n = 0;
     const it = setInterval(() => {
-      for (const id of ['logo-a', 'logo-s']) $('#' + id).textContent = logoText(++n < 6);
+      $('#logo-a').textContent = logoText(++n < 6);
       if (n >= 6) clearInterval(it);
     }, 60);
     setTimeout(glitch, 3500 + Math.random() * 4000);
@@ -204,30 +204,73 @@ function sw(on, cb) {
   s.onclick = () => { s.classList.toggle('on'); cb(s.classList.contains('on')); };
   return s;
 }
+/** Параметры, которые выбираются плитками с живым предпросмотром виджета. */
+const TILE_OPTS = {'clock.digits': 1, 'system.bars': 1, 'progress.bars': 1};
+let tilePreviews = [];
+function killTiles() { for (const p of tilePreviews) p.destroy(); tilePreviews = []; }
+/** Обои под «жидким стеклом» в предпросмотре — там, где виджет стоит на рабочем столе. */
+function glassCtx(w) {
+  if (!desk || !desk.wall || !desk.wall.has || !desk.shot) return null;
+  const G = grid(), p = DW.layout(cfg.widgets, G)[w.id] || {x: 0, y: 0};
+  return {src: `/api/desk/wall?t=${desk.wall.sig || desk.shot}`, style: desk.wall.style,
+          screen: [desk.screen[0] / (desk.scale || 1), desk.screen[1] / (desk.scale || 1)], x: p.x, y: p.y};
+}
+/** Плитка-предпросмотр: виджет w (копия) в настоящем размере, уменьшенный до ширины tw. */
+function previewTile(w, tw, th, demo) {
+  const u = cellPx(), W = w.size[0] * u, H = w.size[1] * u;
+  const k = Math.min(tw / W, th / H);
+  const box = document.createElement('div');
+  box.className = 'tp';
+  box.style.cssText = `width:${tw}px;height:${th}px`;
+  const host = document.createElement('div');
+  host.style.cssText = `position:relative;width:${W}px;height:${H}px;transform:scale(${k});transform-origin:0 0;` +
+    `left:${(tw - W * k) / 2}px;top:${(th - H * k) / 2}px`;
+  box.append(host);
+  tilePreviews.push(DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w)}));
+  return box;
+}
+function fixSize(w) {
+  const sizes = DW.sizesFor(w, cfg.skin);
+  if (!sizes.some(s => s[0] === w.size[0] && s[1] === w.size[1])) w.size = DW.nearestSize(sizes, w.size).slice();
+}
 function renderEditor() {
   const E = $('#editor');
   if (preview) { preview.destroy(); preview = null; }
+  killTiles();
   E.innerHTML = '';
   const w = cfg.widgets.find(x => x.id === sel);
   if (!w) { E.innerHTML = '<div class="card muted">Нет виджетов — добавь первый.</div>'; return; }
   const kind = K[w.kind];
   const changed = (full) => { save(); if (full) { renderList(); renderEditor(); } else { renderList(); drawPreview(); } };
 
-  // предпросмотр в настоящем размере (уменьшается, если не влезает)
+  // предпросмотр в настоящем размере (уменьшается, если не влезает) + проигрывание анимаций
   const pv = document.createElement('div');
   pv.className = 'pv';
   const host = document.createElement('div');
   host.className = 'pv-host';
-  pv.append(host);
+  const play = document.createElement('button');
+  play.className = 'btn small pv-play';
+  play.innerHTML = '&#9654; Анимации';
+  play.title = 'Проиграть все движения виджета: ход времени, смена данных, переходы';
+  let demo = false, demoJob = 0;
+  play.onclick = () => {
+    demo = !demo;
+    clearTimeout(demoJob);
+    play.innerHTML = demo ? '&#9632; Стоп' : '&#9654; Анимации';
+    play.classList.toggle('blue', demo);
+    drawPreview();
+    if (demo) demoJob = setTimeout(() => demo && play.click(), 24000);
+  };
+  pv.append(host, play);
   E.append(pv);
   function drawPreview() {
     if (preview) preview.destroy();
     const c = cellPx(), W = w.size[0] * c, H = w.size[1] * c;
-    const k = Math.min(1, (pv.clientWidth - 44) / W, 360 / H);
+    const k = Math.min(1.6, (pv.clientWidth - 44) / W, 320 / H);
     Object.assign(host.style, {width: W + 'px', height: H + 'px', transform: `scale(${k})`,
                                margin: `${-(H - H * k) / 2}px ${-(W - W * k) / 2}px`});
     host.innerHTML = '';
-    preview = DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H,
+    preview = DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w),
       onText: (id, v) => { w.text = v; save(); }});
   }
 
@@ -235,32 +278,60 @@ function renderEditor() {
   const c1 = card('// ' + kind.title.toLowerCase() + ' · размер');
   const chips = document.createElement('div');
   chips.className = 'chips';
-  for (const s of kind.sizes) {
+  for (const sz of DW.sizesFor(w, cfg.skin)) {
     const b = document.createElement('span');
-    b.className = 'chip' + (s[0] === w.size[0] && s[1] === w.size[1] ? ' on' : '');
-    b.textContent = s[0] + '×' + s[1];
-    b.onclick = () => { w.size = s.slice(); changed(true); };
+    b.className = 'chip' + (sz[0] === w.size[0] && sz[1] === w.size[1] ? ' on' : '');
+    b.textContent = sz[0] + '×' + sz[1];
+    b.onclick = () => { w.size = sz.slice(); changed(true); };
     chips.append(b);
   }
   c1.append(chips);
   E.append(c1);
 
-  // параметры вида
+  // параметры вида; «визуальные» — плитками с предпросмотром
   if (kind.options.length) {
     const c2 = card('// параметры');
     const f = document.createElement('div');
     f.className = 'form';
     for (const [type, key, label, def, choices] of kind.options) {
+      const val = DW.opt(w, key, cfg.skin);
+      if (type === 'choice' && TILE_OPTS[w.kind + '.' + key]) {
+        const l = document.createElement('label');
+        l.className = 'full';
+        l.textContent = label;
+        const tiles = document.createElement('div');
+        tiles.className = 'tiles';
+        for (const [v, n] of choices) {
+          const t = document.createElement('div');
+          t.className = 'tile' + (String(v) === String(val) ? ' on' : '');
+          const tw = Object.assign({}, w, {id: w.id + '_t' + v, opt: Object.assign({}, w.opt, {[key]: v}), text: w.text});
+          fixSize(tw);
+          t.append(previewTile(tw, 150, 84));
+          t.insertAdjacentHTML('beforeend', `<span>${DW.esc(n)}</span>`);
+          t.onclick = () => {
+            w.opt[key] = v;
+            const before = w.size.join();
+            fixSize(w);
+            if (w.size.join() !== before) toast('размер подогнан: ' + w.size.join('×'));
+            changed(true);
+          };
+          tiles.append(t);
+        }
+        f.append(l);
+        tiles.classList.add('full');
+        f.append(tiles);
+        continue;
+      }
       const l = document.createElement('label');
       l.textContent = label;
       let ctl;
-      const val = DW.opt(w, key, cfg.skin);
       if (type === 'check') ctl = sw(!!val, v => { w.opt[key] = v; changed(); });
       else if (type === 'choice') {
         ctl = document.createElement('select');
         for (const [v, n] of choices) ctl.add(new Option(n, v, false, String(v) === String(val)));
-        ctl.onchange = () => { w.opt[key] = ctl.value; changed(); };
-      } else {
+        ctl.onchange = () => { w.opt[key] = ctl.value; fixSize(w); changed(true); };
+      } else if (type === 'place') ctl = placePicker(w, () => changed(true));
+      else {
         ctl = document.createElement('input');
         ctl.value = val == null ? '' : val;
         const apply = () => { if (w.opt[key] !== ctl.value) { w.opt[key] = ctl.value; changed(); } };
@@ -275,22 +346,25 @@ function renderEditor() {
     E.append(c2);
   }
 
-  // оформление
+  // оформление: темы — плитками с этим же виджетом
   const st = w.style;
   const c3 = card('// оформление');
-  const f3 = document.createElement('div');
-  f3.className = 'form';
   const themes = document.createElement('div');
-  themes.className = 'chips';
+  themes.className = 'tiles';
   for (const [k, p] of Object.entries(DW.PRESETS)) {
     if (p.hidden) continue;
-    const b = document.createElement('span');
-    b.className = 'chip' + (st.preset === k ? ' on' : '');
-    b.innerHTML = `<i style="background:${p.card};box-shadow:inset -7px 0 0 ${p.accent}"></i>${DW.esc(p.name)}`;
-    b.onclick = () => { st.preset = k; st.colors = {}; changed(true); };
-    themes.append(b);
+    const t = document.createElement('div');
+    t.className = 'tile' + (st.preset === k ? ' on' : '');
+    const tw = Object.assign({}, w, {id: w.id + '_p' + k, style: Object.assign({}, st, {preset: k, colors: {}})});
+    t.append(previewTile(tw, 150, 84));
+    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(p.name)}</span>`);
+    t.onclick = () => { st.preset = k; st.colors = {}; changed(true); };
+    themes.append(t);
   }
-  addRow(f3, 'Тема', themes);
+  c3.append(themes);
+  const f3 = document.createElement('div');
+  f3.className = 'form';
+  f3.style.marginTop = '16px';
   const colors = document.createElement('div');
   colors.className = 'colors';
   const base = DW.PRESETS[st.preset] || DW.PRESETS.vibe;
@@ -315,6 +389,7 @@ function renderEditor() {
   addRow(f3, 'Шрифт', font);
   addRow(f3, 'Скругление', range(0, 40, st.radius, v => v + ' px', v => { st.radius = v; changed(); }));
   addRow(f3, 'Непрозрачность', range(30, 100, Math.round(st.opacity * 100), v => v + ' %', v => { st.opacity = v / 100; changed(); }));
+  addRow(f3, 'Жидкое стекло', sw(!!st.glass || st.preset === 'glass', v => { st.glass = v; if (!v && st.preset === 'glass') st.preset = 'ios'; changed(true); }));
   addRow(f3, 'Рамка и уголки', sw(st.frame !== false, v => { st.frame = v; changed(); }));
   addRow(f3, 'Прозрачный фон', sw(!!st.transparent, v => { st.transparent = v; changed(); }));
   c3.append(f3);
@@ -345,6 +420,62 @@ function renderEditor() {
   c3.append(r3);
   E.append(c3);
   requestAnimationFrame(drawPreview);
+}
+/** Место для прогноза погоды: поиск городов (Open-Meteo) и «моё местоположение». */
+function placePicker(w, done) {
+  const wrap = document.createElement('div');
+  wrap.className = 'place';
+  const inp = document.createElement('input');
+  inp.placeholder = 'город, посёлок, район…';
+  inp.value = w.opt.place || w.opt.city || 'Киев';
+  const geo = document.createElement('button');
+  geo.className = 'btn small';
+  geo.textContent = '⌖ Моё место';
+  geo.title = 'Определить по геолокации браузера';
+  const list = document.createElement('div');
+  list.className = 'menu place-list';
+  wrap.append(inp, geo, list);
+  const pick = p => {
+    Object.assign(w.opt, {city: p.name, place: p.label, lat: p.lat, lon: p.lon});
+    list.classList.remove('on');
+    toast('прогноз: ' + p.label);
+    done();
+  };
+  let job, seq = 0;
+  inp.oninput = () => {
+    clearTimeout(job);
+    job = setTimeout(async () => {
+      const my = ++seq;
+      const res = await DW.searchPlaces(inp.value).catch(() => []);
+      if (my !== seq) return;
+      list.innerHTML = '';
+      for (const p of res) {
+        const d = document.createElement('div');
+        d.innerHTML = `${DW.esc(p.label)} <small class="muted">${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</small>`;
+        d.onmousedown = e => { e.preventDefault(); pick(p); };
+        list.append(d);
+      }
+      if (!res.length && inp.value.trim().length >= 2) list.innerHTML = '<div class="muted">ничего не найдено</div>';
+      list.classList.toggle('on', !!list.children.length);
+    }, 280);
+  };
+  inp.onblur = () => setTimeout(() => list.classList.remove('on'), 150);
+  inp.onkeydown = e => { if (e.key === 'Enter' && list.firstChild && list.firstChild.onmousedown) list.firstChild.onmousedown(e); };
+  geo.onclick = () => {
+    if (!navigator.geolocation) return toast('браузер не даёт геолокацию', true);
+    geo.textContent = '…';
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
+      let name = 'Моё место';
+      try {
+        const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ru`).then(r => r.json());
+        name = r.city || r.locality || name;
+      } catch (e) {}
+      geo.textContent = '⌖ Моё место';
+      pick({name, label: name + ' (моё место)', lat, lon});
+    }, () => { geo.textContent = '⌖ Моё место'; toast('нет доступа к геолокации', true); }, {timeout: 10000});
+  };
+  return wrap;
 }
 function card(title) {
   const c = document.createElement('div');
@@ -394,7 +525,7 @@ function renderGeneral() {
     S.append(d);
     const st = DW.applySkinStyle(k);
     const w = {id: 'pv' + k, kind: 'clock', size: [4, 2], style: st, opt: {seconds: false}};
-    skinPreviews.push(DW.mount(d.querySelector('.sp > div'), w, {skin: k, gap: 3, width: 200, height: 100}));
+    skinPreviews.push(DW.mount(d.querySelector('.sp > div'), w, {skin: k, gap: 3, width: 200, height: 100, glass: glassCtx(w)}));
   }
   if (desk) {
     const ago = Math.round((Date.now() / 1000 - (desk.seen || 0)) / 60);
