@@ -33,6 +33,7 @@ import urllib.request
 import uuid
 import tkinter as tk
 from tkinter import messagebox
+from tkinter import font as tkfont
 from ctypes import wintypes
 import winreg
 
@@ -559,8 +560,10 @@ class WebView:
     """Браузер в дочернем окне hwnd: url — адрес; on_message(obj) — из window.chrome.webview.postMessage;
     post(obj) — в страницу (событие 'message'). transparent — прозрачный фон страницы."""
 
-    def __init__(self, hwnd, size, url, on_message=None, transparent=True):
+    def __init__(self, hwnd, size, url, on_message=None, transparent=True, app=False):
+        """app — окно настроек: обычное контекстное меню (копировать/вставить) и масштаб Ctrl+колесо."""
         self.hwnd, self.size, self.url, self.on_message, self.transparent = hwnd, size, url, on_message, transparent
+        self.app_mode = app
         self.ctrl = self.wv = None
         self.queue = []
         self.closed = False
@@ -595,8 +598,9 @@ class WebView:
         _com(wv, 3, [ctypes.POINTER(_VP)], ctypes.byref(st))                  # get_Settings
         if st:
             _com(st, 10, [wintypes.BOOL], False)    # строка состояния
-            _com(st, 14, [wintypes.BOOL], False)    # стандартное контекстное меню
-            _com(st, 18, [wintypes.BOOL], False)    # масштаб Ctrl+колесо
+            if not self.app_mode:
+                _com(st, 14, [wintypes.BOOL], False)    # стандартное контекстное меню
+                _com(st, 18, [wintypes.BOOL], False)    # масштаб Ctrl+колесо
             _release(st)
         tok = ctypes.c_int64()
         _com(wv, 34, [_VP, ctypes.POINTER(ctypes.c_int64)], _Handler(self._msg, first=_VP).ptr, ctypes.byref(tok))
@@ -627,6 +631,11 @@ class WebView:
             self.failed = True
             if WebView.on_crash:
                 WebView.later(lambda k=kind.value: WebView.on_crash(self, k), 0.5)
+
+    def navigate(self, url):
+        self.url = url
+        if self.wv and not self.closed:
+            _com(self.wv, 5, [wintypes.LPCWSTR], url)
 
     def _retry(self):
         if self.wv and not self.closed:
@@ -895,60 +904,263 @@ class WidgetWindow:
             pass
 
 
-class LinkWindow:
-    """Маленькое окно подключения ПК: код, который надо подтвердить на сайте (страница открывается сама)."""
-    BG, FG, SUB, ACC = "#0a0c10", "#e6eaf2", "#8590a3", "#5a86e0"
+class TitleBar:
+    """Своя шапка окна, как у прежней программы (по образцу «VIBE STORE · Helper»): окно без системной рамки,
+    полоса 22 px #141415, слева «> DESK WIDGETS» моноширинным, справа кнопки в стиле Windows 11 (свернуть,
+    развернуть, закрыть). Скругление углов и рамка — DWM. Окно двигается за шапку, двойной клик разворачивает,
+    размер меняется за края."""
+    BG, H = "#141415", 22
+    HOVER, CLOSE_HOVER, BORDER, FG, ACCENT = "#363638", "#c42b1c", "#262628", "#e5e5ea", "#5a86e0"
+    GLYPHS = dict(minimize="", maximize="", restore="", close="")
+    GLYPHS_PLAIN = dict(minimize="—", maximize="▢", restore="❐", close="✕")
 
-    def __init__(self, app):
+    def __init__(self, win, scale, title, on_close, edge_bg):
+        self.win, self.s, self.on_close, self.edge_bg = win, scale, on_close, edge_bg
+        self.maximized, self.normal_geometry, self.drag, self.minimizing = False, None, None, False
+        self.resizing = self.resize_job = None
+        win.overrideredirect(True)
+        fams = set(tkfont.families(win))
+        bar = self.bar = tk.Frame(win, bg=self.BG, height=self.px(self.H))
+        bar.pack(side="top", fill="x")
+        bar.pack_propagate(False)
+        lbl = tk.Frame(bar, bg=self.BG)
+        lbl.pack(side="left", padx=(self.px(10), 0))
+        mono = next((f for f in ("Cascadia Mono", "Consolas") if f in fams), "Courier New")
+        f = (mono, -self.px(11.5), "bold")
+        parts = [tk.Label(lbl, text=">", font=f, fg=self.ACCENT, bg=self.BG, bd=0, padx=0, pady=0),
+                 tk.Label(lbl, text=" " + title, font=f, fg=self.FG, bg=self.BG, bd=0, padx=0, pady=0)]
+        for p_ in parts:
+            p_.pack(side="left")
+        self.icon_font = next((f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in fams), None)
+        self.icons = self.GLYPHS if self.icon_font else self.GLYPHS_PLAIN
+        self.button("close", self.on_close, self.CLOSE_HOVER).pack(side="right", fill="y")
+        self.max_button = self.button("maximize", self.toggle_maximize, self.HOVER)
+        self.max_button.pack(side="right", fill="y")
+        self.button("minimize", self.minimize, self.HOVER).pack(side="right", fill="y")
+        for w in [bar, lbl] + parts:
+            w.bind("<ButtonPress-1>", self.drag_start)
+            w.bind("<B1-Motion>", self.drag_move)
+            w.bind("<Double-Button-1>", lambda e: self.toggle_maximize())
+        win.bind("<Map>", self.on_map, add="+")
+        win.after(60, self.apply_style)
+
+    def px(self, v):
+        return int(round(v * self.s))
+
+    def button(self, key, command, hover):
+        frame = tk.Frame(self.bar, width=self.px(self.H + 24), height=self.px(self.H), bg=self.BG)
+        frame.pack_propagate(False)
+        cell = tk.Label(frame, text=self.icons[key], width=1, bg=self.BG, fg=self.FG,
+                        font=(self.icon_font, 7) if self.icon_font else ("Segoe UI", 9),
+                        anchor="center", bd=0, padx=0, pady=0, cursor="hand2")
+        cell.pack(fill="both", expand=True)
+        frame.cell = cell
+
+        def paint(color, fg):
+            frame.configure(bg=color)
+            cell.configure(bg=color, fg=fg)
+        cell.bind("<Enter>", lambda e: paint(hover, "#ffffff"))
+        cell.bind("<Leave>", lambda e: paint(self.BG, self.FG))
+        cell.bind("<ButtonRelease-1>", lambda e: command() if 0 <= e.x < cell.winfo_width()
+                  and 0 <= e.y < cell.winfo_height() else None)
+        return frame
+
+    def hwnd(self):
+        return user32.GetParent(self.win.winfo_id())
+
+    def apply_style(self):
+        """Кнопка в панели задач (у окна без рамки её иначе нет), скругление углов и тонкая рамка (DWM)."""
+        try:
+            h = self.hwnd()
+            style = user32.GetWindowLongW(h, -20)
+            wanted = (style & ~0x00000080) | 0x00040000               # без TOOLWINDOW, с APPWINDOW
+            if wanted != style:
+                user32.SetWindowLongW(h, -20, wanted)
+                if self.win.winfo_viewable():
+                    self.win.withdraw()
+                    self.win.after(10, self.win.deiconify)
+            dwm = ctypes.WinDLL("dwmapi")
+            corner = ctypes.c_int(1 if self.maximized else 2)            # DWMWCP_DONOTROUND / ROUND
+            dwm.DwmSetWindowAttribute(wintypes.HWND(h), 33, ctypes.byref(corner), 4)
+            b = self.BORDER
+            border = ctypes.c_int(int(b[5:7] + b[3:5] + b[1:3], 16))      # COLORREF = 0x00BBGGRR
+            dwm.DwmSetWindowAttribute(wintypes.HWND(h), 34, ctypes.byref(border), 4)
+        except Exception:
+            pass
+
+    def on_map(self, e=None):
+        # после сворачивания в панель задач возвращаем окно без системной рамки
+        if e is not None and e.widget is not self.win:
+            return
+        if self.minimizing and self.win.state() == "normal":
+            self.minimizing = False
+            self.win.overrideredirect(True)
+            self.win.after(30, self.apply_style)
+
+    def minimize(self):
+        # окно без рамки свернуть нельзя — на время сворачивания возвращаем обычную рамку
+        self.minimizing = True
+        self.win.overrideredirect(False)
+        self.win.iconify()
+
+    def restore(self):
+        self.win.deiconify()
+        if self.minimizing:
+            self.win.after(10, self.on_map)
+        self.win.lift()
+        self.win.focus_force()
+
+    def toggle_maximize(self):
+        if self.maximized:
+            self.maximized = False
+            self.win.wm_geometry(self.normal_geometry or f"{self.px(1200)}x{self.px(760)}+60+40")
+        else:
+            self.normal_geometry = self.win.wm_geometry()
+            self.maximized = True
+            W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+            l, t, r, b = work_area(W, H)
+            self.win.wm_geometry(f"{r - l}x{b - t}+{l}+{t}")
+        self.max_button.cell.configure(text=self.icons["restore" if self.maximized else "maximize"])
+        self.win.after(30, self.apply_style)
+
+    def drag_start(self, e):
+        self.drag = (e.x_root - self.win.winfo_x(), e.y_root - self.win.winfo_y())
+
+    def drag_move(self, e):
+        if not self.drag:
+            return
+        if self.maximized:          # потянули развёрнутое окно — обычный размер под курсором
+            self.toggle_maximize()
+            self.drag = (self.win.winfo_width() // 2, self.drag[1])
+        self.win.wm_geometry(f"+{e.x_root - self.drag[0]}+{e.y_root - self.drag[1]}")
+
+    def build_edges(self):
+        """Края для изменения размера (у окна без рамки своих нет) — полоски поверх окна; создавать после содержимого."""
+        edge, corner = self.px(5), self.px(12)
+        bar_h = self.px(self.H)
+        btns = 3 * self.px(self.H + 24)
+        specs = (
+            ("n", "size_ns", dict(x=corner, y=0, relwidth=1, width=-(corner + btns), height=3)),
+            ("s", "size_ns", dict(x=corner, rely=1, y=-edge, relwidth=1, width=-2 * corner, height=edge)),
+            ("w", "size_we", dict(x=0, y=bar_h, relheight=1, height=-(bar_h + corner), width=edge)),
+            ("e", "size_we", dict(relx=1, x=-edge, y=bar_h, relheight=1, height=-(bar_h + corner), width=edge)),
+            ("nw", "size_nw_se", dict(x=0, y=0, width=corner, height=4)),
+            ("sw", "size_ne_sw", dict(x=0, rely=1, y=-corner, width=corner, height=corner)),
+            ("se", "size_nw_se", dict(relx=1, x=-corner, rely=1, y=-corner, width=corner, height=corner)),
+        )
+        for side, cursor, place in specs:
+            f = tk.Frame(self.win, bg=self.BG if side in ("n", "nw") else self.edge_bg, cursor=cursor,
+                         highlightthickness=0, bd=0)
+            f.place(**place)
+            f.bind("<ButtonPress-1>", lambda e, side=side: self.resize_start(e, side))
+            f.bind("<B1-Motion>", self.resize_move)
+            f.bind("<ButtonRelease-1>", self.resize_end)
+            f.lift()
+
+    def resize_start(self, e, side="se"):
+        if self.maximized:
+            self.resizing = None
+            return
+        w = self.win
+        self.resizing = (side, e.x_root, e.y_root, w.winfo_x(), w.winfo_y(), w.winfo_width(), w.winfo_height())
+
+    def resize_move(self, e):
+        if not self.resizing:
+            return
+        side, x0, y0, left, top, width, height = self.resizing
+        dx, dy = e.x_root - x0, e.y_root - y0
+        min_w, min_h = self.win.wm_minsize()
+        if "e" in side:
+            width = max(min_w, width + dx)
+        if "s" in side:
+            height = max(min_h, height + dy)
+        if "w" in side:
+            nw = max(min_w, width - dx)
+            left, width = left + width - nw, nw
+        if "n" in side:
+            nh = max(min_h, height - dy)
+            top, height = top + height - nh, nh
+        self.resize_target = f"{width}x{height}+{left}+{top}"
+        if not self.resize_job:                 # не чаще раза за кадр
+            self.resize_job = self.win.after(16, self.resize_apply)
+
+    def resize_apply(self):
+        self.resize_job = None
+        t = getattr(self, "resize_target", None)
+        if t:
+            self.win.wm_geometry(t)
+
+    def resize_end(self, e=None):
+        if self.resize_job:
+            self.win.after_cancel(self.resize_job)
+        self.resize_apply()
+        self.resizing = None
+
+
+class SettingsWindow:
+    """Окно программы: шапка как раньше, под ней — настройщик с сайта во встроенном браузере (тот же интерфейс).
+    Вход общий с программой: страница получает {t:'state', token, login} и входит им (см. app.js)."""
+    BG = "#0a0c10"            # фон настройщика (--bg в app.css)
+
+    def __init__(self, app, page="/"):
         self.app = app
         s = app.scale
         self.win = tk.Toplevel(app.root)
         self.win.title("DESK WIDGETS")
         self.win.configure(bg=self.BG)
-        self.win.resizable(False, False)
         if getattr(sys, "frozen", False):
             try:
                 self.win.iconbitmap(sys.executable)
             except tk.TclError:
                 pass
-        mono = "Cascadia Mono"
-        pad = int(22 * s)
-        tk.Label(self.win, text="> подключение ПК", bg=self.BG, fg=self.ACC, font=(mono, 11, "bold"),
-                 anchor="w").pack(fill="x", padx=pad, pady=(pad, 4))
-        tk.Label(self.win, text="Войдите на сайте и подтвердите этот код —\nвиджеты появятся на рабочем столе.",
-                 bg=self.BG, fg=self.SUB, font=(mono, 9), justify="left", anchor="w").pack(fill="x", padx=pad)
-        self.code = tk.Label(self.win, text="…", bg=self.BG, fg=self.FG, font=(mono, 26, "bold"))
-        self.code.pack(pady=int(14 * s))
-        row = tk.Frame(self.win, bg=self.BG)
-        row.pack(padx=pad, pady=(0, pad), fill="x")
-        btn = dict(relief="flat", bd=0, font=("Segoe UI Semibold", 10), cursor="hand2", padx=14, pady=6)
-        tk.Button(row, text="Открыть сайт", bg=self.ACC, fg="#fff", activebackground="#6b95ec",
-                  activeforeground="#fff", command=self.open, **btn).pack(side="left")
-        tk.Button(row, text="Выход", bg="#161b24", fg="#c3cad8", activebackground="#1d2430",
-                  activeforeground="#fff", command=app.quit, **btn).pack(side="right")
-        self.status = tk.Label(self.win, text="", bg=self.BG, fg=self.SUB, font=(mono, 8))
-        self.status.pack(pady=(0, int(10 * s)))
-        self.win.protocol("WM_DELETE_WINDOW", app.quit)
+        self.win.minsize(int(760 * s), int(480 * s))
+        self.bar = TitleBar(self.win, s, "DESK WIDGETS", self.close, self.BG)
+        self.hold = tk.Frame(self.win, bg=self.BG, bd=0, highlightthickness=0)
+        self.hold.pack(fill="both", expand=True)
+        geo = app.state.get("win")
+        W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        if not (isinstance(geo, str) and geo.count("+") == 2):
+            w, h = min(int(1240 * s), W - 80), min(int(800 * s), H - 120)
+            geo = f"{w}x{h}+{(W - w) // 2}+{max(20, (H - h) // 3)}"
+        self.win.geometry(geo)
+        self.bar.build_edges()
         self.win.update_idletasks()
-        W, H = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
-        self.win.geometry(f"+{(self.win.winfo_screenwidth() - W) // 2}+{(self.win.winfo_screenheight() - H) // 3}")
-        self.value = None
+        self.view = WebView(self.hold.winfo_id(), (self.hold.winfo_width(), self.hold.winfo_height()),
+                            self.url(page), on_message=self.on_msg, transparent=False, app=True)
+        self.hold.bind("<Configure>", lambda e: self.view.resize(e.width, e.height))
+        self.win.bind("<Configure>", self.remember, add="+")
+        self.win.after(80, self.bar.restore)
 
-    def set_code(self, code):
-        self.value = code
-        self.code.configure(text=code[:3] + "-" + code[3:])
+    def url(self, page):
+        return self.app.site + ("/?go=edit" if page == "edit" else "/")
 
-    def open(self):
-        if self.value:
-            webbrowser.open(f"{self.app.site}/?link={self.value}")
+    def remember(self, e):
+        if e.widget is self.win and not self.bar.maximized and self.win.state() == "normal":
+            self.app.state["win"] = self.win.wm_geometry()
 
-    def lift(self):
-        self.win.deiconify()
-        self.win.lift()
-        self.win.focus_force()
+    def on_msg(self, m):
+        t = m.get("t")
+        if t == "hello":
+            self.state()
+        elif t == "token" and m.get("token"):
+            self.app.linked({"token": m["token"], "login": m.get("login")})
+        elif t == "logout":
+            self.app.logout(from_page=True)
 
-    def destroy(self):
+    def state(self):
+        self.view.post({"t": "state", "token": self.app.state.get("token"), "login": self.app.state.get("login")})
+
+    def show(self, page=None):
+        if page == "edit":
+            self.view.post({"t": "go", "page": "edit"})
+        self.bar.restore()
+
+    def close(self):
+        """Окно закрывается совсем (браузер освобождает память), виджеты остаются на столе."""
+        self.app._write(STATE_PATH, self.app.state)
+        self.view.close()
         self.win.destroy()
+        self.app.settings = None
 
 
 def layout(widgets, cw, ch, ox, oy):
@@ -1003,7 +1215,7 @@ class App:
         self.cfg = self._read(CACHE_PATH) or {"widgets": [], "skin": "ascii"}
         self.rev = None
         self.wins = {}
-        self.link = None
+        self.settings = None               # окно программы с настройщиком (SettingsWindow), если открыто
         self.snapping = False
         self.last_sys = None
         self._prev_cpu = cpu_times()
@@ -1047,8 +1259,10 @@ class App:
             if self.cfg.get("widgets"):
                 self.rebuild()
             self.send_desk()
+            if not any(a in sys.argv for a in ("--autostart", "--no-settings")):
+                self.open_settings()           # запустили вручную — открыть окно программы
         else:
-            self.start_link()
+            self.open_settings()               # ПК не подключён — войти в окне программы
         self.root.after(3000, self.watch_grid)
         self.root.after(5000, self.watch_health)
 
@@ -1144,18 +1358,6 @@ class App:
                 self.apply(res["cfg"])
             elif mig:
                 self.migrate_local()
-        elif tag == "link":
-            self.link.set_code(res["code"])
-            self.link.status.configure(text="")
-            self.link.open()
-        elif tag == "link:err":
-            self.link and self.link.status.configure(text="! сайт недоступен — пробую снова…")
-            self.root.after(5000, lambda: self.link and self.request("POST", "/api/link/new", {}, tag="link"))
-        elif tag == "linked":
-            if res.get("token"):
-                self.linked(res)
-        elif tag == "linked:err" and res == 404 and self.link:
-            self.request("POST", "/api/link/new", {}, tag="link")     # код устарел — новый
         elif tag in ("snapped", "wall"):
             if tag == "snapped":
                 self.snapping = False
@@ -1178,20 +1380,6 @@ class App:
         self.request("PATCH", f"/api/widget/{wid}", {"text": text})
 
     # --- подключение к аккаунту
-    def start_link(self):
-        if self.link:
-            return self.link.lift()
-        self.link = LinkWindow(self)
-        self.request("POST", "/api/link/new", {}, tag="link")
-        self.root.after(2000, self.poll_link)
-
-    def poll_link(self):
-        if not self.link:
-            return
-        if self.link.value:
-            self.request("GET", "/api/link/" + self.link.value, tag="linked")
-        self.root.after(2000, self.poll_link)
-
     def linked(self, res):
         self.state["token"], self.state["login"] = res["token"], res.get("login")
         self.state["answered"] = 0
@@ -1204,9 +1392,6 @@ class App:
                 autostart_set(True)
             except OSError:
                 pass
-        if self.link:
-            self.link.destroy()
-            self.link = None
         self.rev = None
         self.send_desk()
         self.request("GET", "/api/config", tag="config")
@@ -1218,15 +1403,19 @@ class App:
         if local and isinstance(local.get("widgets"), list):
             self.request("PUT", "/api/config", {"cfg": local}, tag="saved")
 
-    def logout(self, keep=False):
-        """keep — вход отозван сайтом: последние виджеты остаются на столе, пока ПК не подключат снова."""
+    def logout(self, keep=False, from_page=False):
+        """keep — вход отозван сайтом: последние виджеты остаются на столе, пока ПК не подключат снова.
+        from_page — «Выйти» нажали в окне программы (страница уже вышла сама)."""
         self.state.pop("token", None)
+        self.state.pop("login", None)
         self._write(STATE_PATH, self.state)
         if not keep:
             self.cfg = {"widgets": [], "skin": "ascii"}
             self._write(CACHE_PATH, self.cfg)
             self.rebuild()
-        self.start_link()
+        if self.settings and not from_page:
+            self.settings.view.post({"t": "logout"})
+        self.open_settings()
 
     # --- рабочий стол: сетка значков, экран, снимок для редактора на сайте
     def read_desk(self):
@@ -1483,15 +1672,23 @@ class App:
         self.root.after(1000, self.tick_sys)
 
     # --- меню, сайт и выход
-    def open_site(self, page="/"):
-        if not self.state.get("token"):
-            return self.start_link()
-        webbrowser.open(self.site + page)
+    def open_settings(self, page="/"):
+        """Окно программы с настройщиком (создаётся заново или поднимается)."""
+        if self.settings:
+            try:
+                return self.settings.show(page)
+            except tk.TclError:
+                self.settings = None
+        self.settings = SettingsWindow(self, page)
+
+    def open_site(self):
+        webbrowser.open(self.site + "/")
 
     def menu(self):
         m = tk.Menu(self.root, tearoff=0)
-        m.add_command(label="Настроить виджеты (сайт)", command=self.open_site)
-        m.add_command(label="Режим редактирования (сайт)", command=lambda: self.open_site("/edit.html"))
+        m.add_command(label="Настроить виджеты", command=self.open_settings)
+        m.add_command(label="Режим редактирования", command=lambda: self.open_settings("edit"))
+        m.add_command(label="Открыть сайт в браузере", command=self.open_site)
         m.add_separator()
         auto = tk.BooleanVar(self.root, value=autostart_get())
 
@@ -1514,7 +1711,7 @@ class App:
             m.grab_release()
 
     def watch_flag(self):
-        for path, act in ((FLAG_PATH, self.open_site), (QUIT_PATH, self.quit)):
+        for path, act in ((FLAG_PATH, self.open_settings), (QUIT_PATH, self.quit)):
             if os.path.exists(path):
                 try:
                     os.remove(path)
@@ -1527,6 +1724,9 @@ class App:
 
     def quit(self):
         try:
+            if self.settings:
+                self._write(STATE_PATH, self.state)
+                self.settings.view.close()
             for ww in self.wins.values():
                 ww.view.close()
         finally:

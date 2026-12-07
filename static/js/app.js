@@ -56,12 +56,58 @@ function save(now) {
   return new Promise(res => setTimeout(res, now ? 60 : 400));
 }
 
+// ------------------------------------------------------------------ окно настроек в программе на ПК
+// Страница открыта внутри программы (WebView2): программа сообщает свой вход ({t:'state', token, login}) —
+// страница входит им же (/api/adopt ставит cookie). Если ПК ещё не подключён, вход на странице выдаёт программе
+// отдельный вход (/api/apptoken). Программа может попросить: {t:'logout'} — выйти, {t:'go', page:'edit'} — редактор.
+const shell = window.chrome && window.chrome.webview;
+const goPage = new URLSearchParams(location.search).get('go');
+let shellState = null;
+function shellHello() {
+  return new Promise(res => {
+    const on = e => {
+      if (e.data && e.data.t === 'state') { shell.removeEventListener('message', on); res(e.data); }
+    };
+    shell.addEventListener('message', on);
+    shell.postMessage({t: 'hello'});
+    setTimeout(() => res(null), 2500);
+  });
+}
+if (shell) {
+  document.documentElement.classList.add('in-app');
+  shell.addEventListener('message', async e => {
+    const m = e.data || {};
+    if (m.t === 'logout') {
+      await api('/api/logout', {method: 'POST'}).catch(() => {});
+      location.replace('/');
+    } else if (m.t === 'go' && m.page === 'edit' && cfg) editMode();
+  });
+}
+/** Программа без входа, а здесь вход есть — выдать ей свой (виджеты появятся на рабочем столе). */
+async function linkShell() {
+  if (!shell || (shellState && shellState.token)) return;
+  try {
+    const t = await api('/api/apptoken', {method: 'POST'});
+    shellState = {token: t.token, login: t.login};
+    shell.postMessage({t: 'token', token: t.token, login: t.login});
+    toast('ПК подключён — виджеты появятся на рабочем столе');
+  } catch (e) { toast('не удалось подключить ПК: ' + e.message, true); }
+}
+
 // ------------------------------------------------------------------ вход
 async function boot() {
   logo();
   if (linkCode) {
     $('#a-link').classList.remove('hidden');
     $('#a-link b').textContent = linkCode;
+  }
+  if (shell) {
+    shellState = await shellHello();
+    if (shellState && shellState.token) {
+      const r = await fetch('/api/adopt', {method: 'POST', headers: {Authorization: 'Bearer ' + shellState.token}})
+        .catch(() => null);
+      if (!r || !r.ok) shellState.token = null;     // вход программы отозван — войти заново здесь
+    }
   }
   try { start(await api('/api/me')); }
   catch (e) { showAuth(); }
@@ -85,8 +131,11 @@ async function start(me) {
   $('#auth').classList.add('hidden');
   $('#main').classList.remove('hidden');
   $('#who').textContent = '@' + me.login;
-  await load(!!linkCode);
+  const linking = shell && !(shellState && shellState.token);
+  await load(!!linkCode || linking);
   if (linkCode) askLink();
+  if (linking) { await linkShell(); setTimeout(() => load(), 5000); }
+  if (goPage === 'edit') editMode();
 }
 /** Подключение ПК: код из окна программы. Подтверждать вручную — чужая ссылка не должна получить вход. */
 function askLink() {
@@ -120,7 +169,8 @@ async function load(waitPc) {
 }
 $('#logout').onclick = async () => {
   await api('/api/logout', {method: 'POST'}).catch(() => {});
-  location.reload();
+  if (shell) shell.postMessage({t: 'logout'});      // в программе «Выйти» = отключить ПК от аккаунта
+  location.replace('/');
 };
 /** Сетка значков ПК в логических px (или пример, если ПК ещё не подключали). */
 function grid() {

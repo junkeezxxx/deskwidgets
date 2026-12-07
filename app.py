@@ -312,6 +312,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.err(404, "код не найден или устарел — запустите программу ещё раз")
             c.execute("UPDATE links SET token=?, login=? WHERE code=?", (new_session(c, u["id"]), u["login"], code))
             return self.send(200, {"ok": True})
+        # окно настроек в программе на ПК (WebView2): программа передаёт свой вход странице (adopt → cookie),
+        # а если ПК ещё не подключён — страница после входа выдаёт программе отдельный вход (apptoken)
+        if path == "/api/adopt" and method == "POST":
+            return self.send(200, {"login": u["login"]}, headers=self.cookie(self.token()))
+        if path == "/api/apptoken" and method == "POST":
+            return self.send(200, {"token": new_session(c, u["id"]), "login": u["login"]})
         if path.startswith("/api/desk"):
             return self.desk_api(c, u["id"], method, path)
         if path == "/api/logout" and method == "POST":
