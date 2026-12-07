@@ -116,6 +116,16 @@ def pin_to_desktop(w):
         pass
 
 
+user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.IsWindow.argtypes = [wintypes.HWND]
+
+
+def desktop_ready():
+    """Рабочий стол уже создан Проводником (после входа в Windows или его перезапуска)?"""
+    return bool(user32.FindWindowW("Progman", None) and _desktop_listview())
+
+
 def send_to_bottom(w):
     """Опустить окно под все остальные — виджет «лежит» на рабочем столе."""
     try:
@@ -484,6 +494,11 @@ class WebEnv:
             cls.failed = "WebView2: 0x%08x" % (hr & 0xFFFFFFFF)
 
     @classmethod
+    def reset(cls):
+        """Забыть окружение (процесс браузера умер или не создался) — следующее окно создаст новое."""
+        cls.env, cls.failed, cls.started, cls.waiting = None, None, False, []
+
+    @classmethod
     def _done(cls, hr, env):
         if hr < 0 or not env:
             cls.failed = "WebView2: 0x%08x" % (hr & 0xFFFFFFFF)
@@ -496,7 +511,15 @@ class WebEnv:
 
 
 class WebView:
-    after = None    # root.after — задаёт App (повтор загрузки, если сайт недоступен)
+    # Из обработчиков событий WebView2 (они приходят посреди цикла Tk) НЕЛЬЗЯ вызывать Tk — tkinter
+    # теряет состояние потока, и Python падает целиком («PyEval_RestoreThread … GIL is released»), а с ним
+    # пропадают все виджеты. Поэтому обработчики только кладут задачу сюда, выполняет её App.pump.
+    jobs = []    # (когда, функция)
+
+    @staticmethod
+    def later(fn, delay=0.0):
+        WebView.jobs.append((time.time() + delay, fn))
+
 
     """Браузер в дочернем окне hwnd: url — адрес; on_message(obj) — из window.chrome.webview.postMessage;
     post(obj) — в страницу (событие 'message'). transparent — прозрачный фон страницы."""
@@ -506,6 +529,7 @@ class WebView:
         self.ctrl = self.wv = None
         self.queue = []
         self.closed = False
+        self.failed = False          # не создался или процесс браузера упал — окно надо пересоздать
         WebEnv.get(self._env_ready)
 
     def _env_ready(self, env):
@@ -514,6 +538,8 @@ class WebView:
 
     def _ctrl_ready(self, hr, ctrl):
         if hr < 0 or not ctrl:
+            self.failed = True
+            print("webview2: controller 0x%08x" % (hr & 0xFFFFFFFF), file=sys.stderr)
             return
         if self.closed:
             _com(ctrl, 24, [])
@@ -540,6 +566,7 @@ class WebView:
         tok = ctypes.c_int64()
         _com(wv, 34, [_VP, ctypes.POINTER(ctypes.c_int64)], _Handler(self._msg, first=_VP).ptr, ctypes.byref(tok))
         _com(wv, 15, [_VP, ctypes.POINTER(ctypes.c_int64)], _Handler(self._nav, first=_VP).ptr, ctypes.byref(tok))
+        _com(wv, 25, [_VP, ctypes.POINTER(ctypes.c_int64)], _Handler(self._crash, first=_VP).ptr, ctypes.byref(tok))
         _com(wv, 5, [wintypes.LPCWSTR], self.url)                             # Navigate
         for m in self.queue:
             self.post(m)
@@ -551,8 +578,20 @@ class WebView:
         err = ctypes.c_int()
         _com(args, 3, [ctypes.POINTER(wintypes.BOOL)], ctypes.byref(ok))            # get_IsSuccess
         _com(args, 4, [ctypes.POINTER(ctypes.c_int)], ctypes.byref(err))            # get_WebErrorStatus
-        if not ok.value and err.value != 14 and WebView.after:                       # 14 — отменена другой навигацией
-            WebView.after(5000, self._retry)
+        if not ok.value and err.value != 14:                                         # 14 — отменена другой навигацией
+            WebView.later(self._retry, 5)
+
+    on_crash = None   # App: (WebView, kind) — процесс браузера/страницы упал
+
+    def _crash(self, sender, args):
+        """ProcessFailed: 0 — упал весь браузер (например, обновился WebView2 Runtime), 1/2 — страница упала/зависла.
+        Остальные (GPU и т. п.) браузер поднимает сам."""
+        kind = ctypes.c_int(-1)
+        _com(args, 3, [ctypes.POINTER(ctypes.c_int)], ctypes.byref(kind))           # get_ProcessFailedKind
+        if kind.value in (0, 1, 2) and not self.closed:
+            self.failed = True
+            if WebView.on_crash:
+                WebView.later(lambda k=kind.value: WebView.on_crash(self, k), 0.5)
 
     def _retry(self):
         if self.wv and not self.closed:
@@ -564,7 +603,7 @@ class WebView:
             txt = s.value
             _ole32.CoTaskMemFree(s)
             if self.on_message:
-                self.on_message(json.loads(txt))
+                WebView.later(lambda m=json.loads(txt): self.on_message(m))
 
     def post(self, obj):
         if self.closed:
@@ -586,9 +625,12 @@ class WebView:
     def close(self):
         self.closed = True
         if self.ctrl:
-            _com(self.ctrl, 24, [])
-            _release(self.wv)
-            _release(self.ctrl)
+            try:
+                _com(self.ctrl, 24, [])
+                _release(self.wv)
+                _release(self.ctrl)
+            except OSError:
+                pass          # браузер уже умер
         self.ctrl = self.wv = None
 
 
@@ -596,8 +638,11 @@ class WebView:
 class WidgetWindow:
     """Окно одного виджета: без рамки, на сетке рабочего стола, внутри — /w.html."""
 
-    def __init__(self, app, w, geo):
+    def __init__(self, app, w, geo, attempt=0):
         self.app, self.w, self.geo = app, w, geo
+        self.attempt = attempt            # сколько раз подряд уже пересоздавали (для паузы между попытками)
+        self.born = self.last_msg = time.time()
+        self.alive_ok = False             # страница умеет присылать «alive» (новая версия сайта)
         x, y, W, H = geo
         self.win = tk.Toplevel(app.root)
         self.win.overrideredirect(True)
@@ -625,14 +670,19 @@ class WidgetWindow:
 
     def on_msg(self, m):
         t = m.get("t")
-        if t == "ready":
+        self.last_msg = time.time()
+        if t == "alive":
+            self.alive_ok = True
+            if m.get("ok"):
+                self.attempt = 0
+        elif t == "ready":
             self.ready = True
             self.sent = None
             self.refresh()
             if self.w.get("kind") in SYS_KINDS and self.app.last_sys:
                 self.view.post({"t": "sys", "d": self.app.last_sys})
         elif t == "menu":
-            self.win.after(1, self.app.menu)
+            self.app.menu()
         elif t == "text":
             self.w["text"] = m.get("v", "")
             self.app.patch_text(m.get("id"), self.w["text"])
@@ -647,9 +697,42 @@ class WidgetWindow:
             self.sent = key
             self.view.post(p)
 
+    def hwnd(self):
+        try:
+            return hwnd_of(self.win) if self.win.winfo_exists() else 0
+        except tk.TclError:
+            return 0
+
+    def problem(self, now):
+        """Что с окном не так (None — всё хорошо). Чем больше неудачных попыток, тем дольше ждём."""
+        h = self.hwnd()
+        if not h or not user32.IsWindow(h):
+            return "окно уничтожено (перезапуск Проводника?)"
+        if self.view.failed:
+            return "браузер не создался или упал"
+        wait = min(600, 40 * (1 + self.attempt))
+        if not self.ready and now - self.born > wait:
+            return "страница не загрузилась"
+        if self.alive_ok and now - self.last_msg > max(45, wait):
+            return "страница не отвечает"
+        return None
+
+    def repin(self, prog):
+        """Владелец сменился (Проводник перезапущен) — снова привязать к рабочему столу."""
+        h = self.hwnd()
+        if h and user32.GetWindowLongPtrW(h, -8) != prog:
+            pin_to_desktop(self.win)
+            send_to_bottom(self.win)
+
     def destroy(self):
-        self.view.close()
-        self.win.destroy()
+        try:
+            self.view.close()
+        except Exception as ex:
+            print("close:", ex, file=sys.stderr)
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
 
 
 class LinkWindow:
@@ -749,7 +832,6 @@ class App:
         except Exception:
             pass
         self.root = tk.Tk()
-        WebView.after = self.root.after
         self.root.withdraw()
         self.scale = self.root.winfo_fpixels("1i") / 96.0
         self.state = self._read(STATE_PATH) or {}
@@ -767,26 +849,46 @@ class App:
         self._prev_cpu = cpu_times()
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.desk = self.read_desk()
-        if autostart_get():                # обновить запись автозапуска (путь к exe мог поменяться)
+        self._unauth = 0                   # 401 подряд (выходим только после нескольких — не из-за сбоя сервера)
+        self._prog = None                  # окно рабочего стола (меняется при перезапуске Проводника)
+        self._crash_job = None
+        WebView.on_crash = self.on_crash
+        # автозапуск: включён, пока его не выключили в меню (и путь к exe обновляется, если exe переложили)
+        if self.state.get("token") and not self.state.get("autostart_off") or autostart_get():
             try:
                 autostart_set(True)
             except OSError:
                 pass
         if WebEnv.failed is None:
             WebEnv.get(lambda env: None)
-        if WebEnv.failed:
+        if WebEnv.failed and not webview2_dll():
             messagebox.showerror(APP, WebEnv.failed)
+        self.started_at = time.time()
+        self.start()
+        self.poll()
+        self.root.after(200, self.pump)
+        self.root.after(1000, self.tick_sys)
+        self.root.after(700, self.watch_flag)
+
+    def start(self):
+        """Показать виджеты, когда рабочий стол готов: при автозапуске программа может стартовать раньше
+        Проводника — тогда окна не к чему привязать и они уходят под рабочий стол."""
+        if not desktop_ready() and time.time() - self.started_at < 120:
+            self.root.after(1500, self.start)
+            return
+        if "--autostart" in sys.argv and time.time() - self.started_at < 4:
+            self.root.after(2500, self.start)   # сразу после входа значки ещё раскладываются
+            return
+        self.desk = self.read_desk()
+        self._prog = user32.FindWindowW("Progman", None)
         if self.state.get("token"):
             if self.cfg.get("widgets"):
                 self.rebuild()
             self.send_desk()
         else:
             self.start_link()
-        self.poll()
-        self.root.after(200, self.pump)
-        self.root.after(1000, self.tick_sys)
         self.root.after(3000, self.watch_grid)
-        self.root.after(700, self.watch_flag)
+        self.root.after(5000, self.watch_health)
 
     # --- файлы
     @staticmethod
@@ -841,49 +943,68 @@ class App:
         self.root.after(2000, self.poll)
 
     def pump(self):
+        now = time.time()
+        due = [j for j in WebView.jobs if j[0] <= now]
+        if due:
+            WebView.jobs[:] = [j for j in WebView.jobs if j[0] > now]
+            for _, fn in due:
+                try:
+                    fn()
+                except Exception as ex:
+                    print("job:", ex, file=sys.stderr)
         try:
             while True:
                 tag, res = self.inbox.get_nowait()
-                if tag == "rev":
-                    if res.get("rev") != self.rev:
-                        self.request("GET", "/api/config", tag="config")
-                    snap = res.get("snap") or 0
-                    if snap > self.state.get("answered", 0) and not self.snapping:
-                        self.snapshot(snap)
-                elif tag == "config":
-                    self.rev = res.get("rev")
-                    mig = self.state.pop("migrate", False)
-                    if res.get("cfg"):
-                        self.apply(res["cfg"])
-                    elif mig:
-                        self.migrate_local()
-                elif tag == "link":
-                    self.link.set_code(res["code"])
-                    self.link.status.configure(text="")
-                    self.link.open()
-                elif tag == "link:err":
-                    self.link and self.link.status.configure(text="! сайт недоступен — пробую снова…")
-                    self.root.after(5000, lambda: self.link and self.request("POST", "/api/link/new", {}, tag="link"))
-                elif tag == "linked":
-                    if res.get("token"):
-                        self.linked(res)
-                elif tag == "linked:err" and res == 404 and self.link:
-                    self.request("POST", "/api/link/new", {}, tag="link")     # код устарел — новый
-                elif tag in ("snapped", "wall"):
-                    if tag == "snapped":
-                        self.snapping = False
-                    if res:
-                        glass = (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig"))
-                        self.state.update(res)
-                        self._write(STATE_PATH, self.state)
-                        if glass != (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig")):
-                            for ww in self.wins.values():
-                                ww.refresh()
-                elif tag == "unauthorized":
-                    self.logout()
+                try:
+                    self.handle(tag, res)
+                except Exception as ex:          # одна ошибка не должна останавливать обновления навсегда
+                    print("pump:", tag, ex, file=sys.stderr)
         except queue.Empty:
             pass
-        self.root.after(200, self.pump)
+        self.root.after(100, self.pump)
+
+    def handle(self, tag, res):
+        if tag == "rev":
+            self._unauth = 0
+            if res.get("rev") != self.rev:
+                self.request("GET", "/api/config", tag="config")
+            snap = res.get("snap") or 0
+            if snap > self.state.get("answered", 0) and not self.snapping:
+                self.snapshot(snap)
+        elif tag == "config":
+            self.rev = res.get("rev")
+            mig = self.state.pop("migrate", False)
+            if res.get("cfg"):
+                self.apply(res["cfg"])
+            elif mig:
+                self.migrate_local()
+        elif tag == "link":
+            self.link.set_code(res["code"])
+            self.link.status.configure(text="")
+            self.link.open()
+        elif tag == "link:err":
+            self.link and self.link.status.configure(text="! сайт недоступен — пробую снова…")
+            self.root.after(5000, lambda: self.link and self.request("POST", "/api/link/new", {}, tag="link"))
+        elif tag == "linked":
+            if res.get("token"):
+                self.linked(res)
+        elif tag == "linked:err" and res == 404 and self.link:
+            self.request("POST", "/api/link/new", {}, tag="link")     # код устарел — новый
+        elif tag in ("snapped", "wall"):
+            if tag == "snapped":
+                self.snapping = False
+            if res:
+                glass = (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig"))
+                self.state.update(res)
+                self._write(STATE_PATH, self.state)
+                if glass != (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig")):
+                    for ww in self.wins.values():
+                        ww.refresh()
+        elif tag == "unauthorized":
+            self._unauth += 1
+            if self._unauth >= 3:          # вход действительно отозван — виджеты остаются, просим подключить
+                self._unauth = 0
+                self.logout(keep=True)
 
     def patch_text(self, wid, text):
         self.request("PATCH", f"/api/widget/{wid}", {"text": text})
@@ -928,12 +1049,14 @@ class App:
         if local and isinstance(local.get("widgets"), list):
             self.request("PUT", "/api/config", {"cfg": local}, tag="saved")
 
-    def logout(self):
+    def logout(self, keep=False):
+        """keep — вход отозван сайтом: последние виджеты остаются на столе, пока ПК не подключат снова."""
         self.state.pop("token", None)
         self._write(STATE_PATH, self.state)
-        self.cfg = {"widgets": [], "skin": "ascii"}
-        self._write(CACHE_PATH, self.cfg)
-        self.rebuild()
+        if not keep:
+            self.cfg = {"widgets": [], "skin": "ascii"}
+            self._write(CACHE_PATH, self.cfg)
+            self.rebuild()
         self.start_link()
 
     # --- рабочий стол: сетка значков, экран, снимок для редактора на сайте
@@ -1033,6 +1156,9 @@ class App:
         return True
 
     def watch_grid(self):
+        if not desktop_ready():                   # Проводник перезапускается — подождать, не двигать виджеты
+            self.root.after(3000, self.watch_grid)
+            return
         d = self.read_desk()
         if d != self.desk:
             self.desk = d
@@ -1066,6 +1192,55 @@ class App:
         for wid in list(self.wins):
             if wid not in rects:
                 self.wins.pop(wid).destroy()
+
+    def watch_health(self):
+        """Раз в 5 с: Проводник перезапущен → заново привязать/пересоздать окна; окно с упавшей, зависшей или
+        незагрузившейся страницей → пересоздать (с растущей паузой между попытками)."""
+        try:
+            prog = user32.FindWindowW("Progman", None)
+            if prog and desktop_ready() and not self._crash_job:     # при падении браузера всё пересоздаст on_crash
+                if self._prog and prog != self._prog:
+                    print("watch: рабочий стол пересоздан", file=sys.stderr)
+                    self.desk = self.read_desk()
+                self._prog = prog
+                now = time.time()
+                for wid, ww in list(self.wins.items()):
+                    why = ww.problem(now)
+                    if why:
+                        print(f"watch: {wid}: {why} — пересоздаю", file=sys.stderr)
+                        if (ww.view.failed or WebEnv.failed) and not WebEnv.env:
+                            WebEnv.reset()
+                        self.recreate(wid)
+                    else:
+                        ww.repin(prog)
+        except Exception as ex:
+            print("watch:", ex, file=sys.stderr)
+        self.root.after(5000, self.watch_health)
+
+    def recreate(self, wid):
+        old = self.wins.get(wid)
+        if not old:
+            return
+        geo = self.rects().get(wid) or old.geo
+        self.wins[wid] = WidgetWindow(self, old.w, geo, attempt=old.attempt + 1)
+        old.destroy()
+
+    def on_crash(self, view, kind):
+        if kind == 0:                              # умер весь браузер — новое окружение и все окна заново
+            if self._crash_job:
+                return
+            def again():
+                self._crash_job = None
+                print("watch: браузер упал — пересоздаю все виджеты", file=sys.stderr)
+                WebEnv.reset()
+                self.rebuild()
+            self._crash_job = self.root.after(1500, again)
+            return
+        for wid, ww in self.wins.items():
+            if ww.view is view:
+                print(f"watch: {wid}: страница упала — пересоздаю", file=sys.stderr)
+                self.recreate(wid)
+                break
 
     def rebuild(self):
         for ww in self.wins.values():
@@ -1114,11 +1289,13 @@ class App:
         def toggle():
             try:
                 autostart_set(auto.get())
+                self.state["autostart_off"] = not auto.get()
+                self._write(STATE_PATH, self.state)
             except OSError as ex:
                 messagebox.showerror(APP, f"Не удалось изменить автозапуск:\n{ex}")
         m.add_checkbutton(label="Запускать вместе с Windows", variable=auto, command=toggle)
         m.add_command(label="Обновить виджеты", command=self.rebuild)
-        m.add_command(label=f"Отключить ПК от @{self.state.get('login') or 'аккаунта'}", command=self.logout)
+        m.add_command(label=f"Отключить ПК от @{self.state.get('login') or 'аккаунта'}", command=lambda: self.logout())
         m.add_separator()
         m.add_command(label="Выход", command=self.quit)
         x, y = self.root.winfo_pointerxy()

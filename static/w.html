@@ -41,6 +41,8 @@ if (wv) {
   });
   addEventListener('contextmenu', e => { e.preventDefault(); post({t: 'menu'}); });
   post({t: 'ready'});
+  // «я жива» — программа пересоздаёт виджет, если страница упала или зависла
+  setInterval(() => post({t: 'alive', ok: !!cur}), 10000);
 } else {
   const id = new URLSearchParams(location.search).get('id');
   fetch('/api/config').then(r => r.json()).then(({cfg}) => {
