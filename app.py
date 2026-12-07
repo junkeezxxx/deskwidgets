@@ -496,6 +496,18 @@ def import_pic(key, data, uid=None):
                   (key, uid or LOCAL["id"], time.time()))
 
 
+class _LocalServer(ThreadingHTTPServer):
+    """Порт только наш: без SO_REUSEADDR (на Windows он позволяет второму процессу занять тот же порт) и с
+    SO_EXCLUSIVEADDRUSE."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        import socket
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def serve_local(data_dir, static_dir=None, ports=(47615, 47616, 47617, 0)):
     """Сайт внутри программы на ПК: только 127.0.0.1, данные в data_dir, один пользователь без входа.
     Возвращает адрес (http://127.0.0.1:порт), сервер работает в фоновом потоке."""
@@ -517,7 +529,7 @@ def serve_local(data_dir, static_dir=None, ports=(47615, 47616, 47617, 0)):
     srv = None
     for port in ports:      # постоянный порт — у страниц один и тот же адрес (localStorage: таймер, кэш погоды)
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            srv = _LocalServer(("127.0.0.1", port), Handler)
             break
         except OSError:
             continue

@@ -853,7 +853,7 @@ class WidgetWindow:
             if self.w.get("kind") in SYS_KINDS and self.app.last_sys:
                 self.view.post({"t": "sys", "d": self.app.last_sys})
         elif t == "menu":
-            self.app.menu()
+            self.app.menu(self.w)
         elif t == "launch":
             self.app.launch(m.get("id"))
             self.win.after(400, lambda: send_to_bottom(self.win))   # нажатие активировало виджет — обратно под окна
@@ -910,6 +910,132 @@ class WidgetWindow:
             pass
 
 
+# ---------------------------------------------------------------- значок в трее
+class _NID(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND), ("uID", wintypes.UINT), ("uFlags", wintypes.UINT),
+                ("uCallbackMessage", wintypes.UINT), ("hIcon", wintypes.HICON), ("szTip", wintypes.WCHAR * 128),
+                ("dwState", wintypes.DWORD), ("dwStateMask", wintypes.DWORD), ("szInfo", wintypes.WCHAR * 256),
+                ("uVersion", wintypes.UINT), ("szInfoTitle", wintypes.WCHAR * 64), ("dwInfoFlags", wintypes.DWORD),
+                ("guidItem", ctypes.c_byte * 16), ("hBalloonIcon", wintypes.HICON)]
+
+
+_WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t)
+
+
+class _WNDCLASS(ctypes.Structure):
+    _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", _WNDPROC), ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH), ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR)]
+
+
+user32.DefWindowProcW.restype = ctypes.c_ssize_t
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
+                                   wintypes.HINSTANCE, ctypes.c_void_p]
+user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASS)]
+user32.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+user32.LoadImageW.restype = wintypes.HANDLE
+user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.DestroyWindow.argtypes = [wintypes.HWND]
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+_shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(_NID)]
+_shell32.ExtractIconW.restype = wintypes.HICON
+_shell32.ExtractIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT]
+
+
+def app_icon():
+    """Значок программы: из exe, а при запуске из исходника — нарисованный build.py (кэш в CFG_DIR)."""
+    if getattr(sys, "frozen", False):
+        h = _shell32.ExtractIconW(None, sys.executable, 0)
+        if h and h != 1:
+            return h
+    path = os.path.join(CFG_DIR, "tray.ico")
+    try:
+        if not os.path.exists(path):
+            import build                       # noqa — build.py лежит рядом с app.py
+            os.makedirs(CFG_DIR, exist_ok=True)
+            build.make_ico(path, sizes=(16, 20, 24, 32, 48))
+        h = user32.LoadImageW(None, path, 1, 0, 0, 0x10 | 0x40)    # IMAGE_ICON, LR_LOADFROMFILE | LR_DEFAULTSIZE
+        if h:
+            return h
+    except Exception as ex:
+        print("icon:", ex, file=sys.stderr)
+    return user32.LoadIconW(None, wintypes.LPCWSTR(32512))         # IDI_APPLICATION
+
+
+user32.LoadIconW.restype = wintypes.HICON
+user32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
+
+
+class Tray:
+    """Значок у часов: левый клик — окно программы, правый — меню. Окно-приёмник сообщений своё (HWND_MESSAGE);
+    его WndProc вызывается посреди цикла Tk — поэтому, как у WebView2, только WebView.later (Tk трогать нельзя)."""
+    MSG = 0x8001          # WM_APP + 1
+
+    def __init__(self, on_open, on_menu):
+        self.on_open, self.on_menu = on_open, on_menu
+        self.recreated = user32.RegisterWindowMessageW("TaskbarCreated")    # Проводник перезапущен — значок заново
+        self._proc = _WNDPROC(self._wndproc)
+        wc = _WNDCLASS(lpfnWndProc=self._proc, hInstance=kernel32.GetModuleHandleW(None),
+                       lpszClassName="DeskWidgetsTray")
+        user32.RegisterClassW(ctypes.byref(wc))
+        self.hwnd = user32.CreateWindowExW(0, "DeskWidgetsTray", "DeskWidgets", 0, 0, 0, 0, 0, None, None,
+                                           wc.hInstance, None)
+        self.icon = app_icon()
+        self.add()
+
+    def nid(self, flags):
+        n = _NID(cbSize=ctypes.sizeof(_NID), hWnd=self.hwnd, uID=1, uFlags=flags, uCallbackMessage=self.MSG,
+                 hIcon=self.icon)
+        n.szTip = "DeskWidgets — виджеты рабочего стола"
+        return n
+
+    def add(self):
+        _shell32.Shell_NotifyIconW(0, ctypes.byref(self.nid(0x1 | 0x2 | 0x4)))      # NIM_ADD: MESSAGE|ICON|TIP
+
+    def balloon(self, title, text):
+        n = self.nid(0x10)                                                          # NIF_INFO
+        n.szInfoTitle, n.szInfo, n.dwInfoFlags = title, text, 0x4 | 0x20           # NIIF_USER | NIIF_LARGE_ICON
+        n.hBalloonIcon = self.icon
+        _shell32.Shell_NotifyIconW(1, ctypes.byref(n))
+
+    def remove(self):
+        _shell32.Shell_NotifyIconW(2, ctypes.byref(self.nid(0)))
+        user32.DestroyWindow(self.hwnd)
+
+    def _wndproc(self, hwnd, msg, wp, lp):
+        if msg == self.MSG:
+            ev = lp & 0xFFFF
+            if ev == 0x0202:                 # WM_LBUTTONUP
+                WebView.later(self.on_open)
+            elif ev == 0x0205:               # WM_RBUTTONUP
+                WebView.later(self.on_menu)
+            return 0
+        if msg == self.recreated:
+            WebView.later(self.add)
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wp, lp)
+
+
+KIND_RU = {"clock": "Часы", "weather": "Погода", "system": "Система", "calendar": "Календарь", "notes": "Заметки",
+           "web": "Сайт", "countdown": "Обратный отсчёт", "world": "Мировое время", "moon": "Луна",
+           "progress": "Прогресс", "timer": "Таймер", "wround": "Погода · круг", "bigdate": "Дата",
+           "uptime": "Время работы ПК", "battery": "Батарея", "photo": "Фото", "folder": "Папка"}
+
+# Цвета шапки окна под тему приложения (как --side, --text, --accent, --border-2, --pill-h в app.css)
+THEME_BAR = {"midnight": ("#0c0f14", "#e6eaf2", "#5a86e0", "#283040", "#1d2430"),
+             "graphite": ("#151517", "#ececef", "#e0a458", "#35353c", "#2b2b31"),
+             "oled": ("#050505", "#f2f2f2", "#ee6d75", "#262626", "#1c1c1c"),
+             "forest": ("#0d1310", "#e4efe8", "#4fc48d", "#283a30", "#1e2c25"),
+             "light": ("#eceef2", "#1a1d24", "#3b6fd8", "#c9ced8", "#e1e4ea"),
+             "sand": ("#eee7dc", "#2b241b", "#c26a3a", "#d2c3ae", "#e5d9c7")}
+
+
 class TitleBar:
     """Своя шапка окна, как у прежней программы (по образцу «VIBE STORE · Helper»): окно без системной рамки,
     полоса 22 px #141415, слева «> DESK WIDGETS» моноширинным, справа кнопки в стиле Windows 11 (свернуть,
@@ -929,12 +1055,14 @@ class TitleBar:
         bar = self.bar = tk.Frame(win, bg=self.BG, height=self.px(self.H))
         bar.pack(side="top", fill="x")
         bar.pack_propagate(False)
-        lbl = tk.Frame(bar, bg=self.BG)
+        lbl = self.lbl = tk.Frame(bar, bg=self.BG)
         lbl.pack(side="left", padx=(self.px(10), 0))
         mono = next((f for f in ("Cascadia Mono", "Consolas") if f in fams), "Courier New")
         f = (mono, -self.px(11.5), "bold")
         parts = [tk.Label(lbl, text=">", font=f, fg=self.ACCENT, bg=self.BG, bd=0, padx=0, pady=0),
                  tk.Label(lbl, text=" " + title, font=f, fg=self.FG, bg=self.BG, bd=0, padx=0, pady=0)]
+        self.parts = parts
+        self.buttons, self.edges = [], []
         for p_ in parts:
             p_.pack(side="left")
         self.icon_font = next((f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in fams), None)
@@ -965,7 +1093,9 @@ class TitleBar:
         def paint(color, fg):
             frame.configure(bg=color)
             cell.configure(bg=color, fg=fg)
-        cell.bind("<Enter>", lambda e: paint(hover, "#ffffff"))
+        self.buttons.append((frame, cell))
+        cell.bind("<Enter>", lambda e: paint(hover if hover == self.CLOSE_HOVER else self.HOVER,
+                                             "#ffffff" if hover == self.CLOSE_HOVER else self.FG))
         cell.bind("<Leave>", lambda e: paint(self.BG, self.FG))
         cell.bind("<ButtonRelease-1>", lambda e: command() if 0 <= e.x < cell.winfo_width()
                   and 0 <= e.y < cell.winfo_height() else None)
@@ -973,6 +1103,18 @@ class TitleBar:
 
     def hwnd(self):
         return user32.GetParent(self.win.winfo_id())
+
+    def recolor(self, bg, fg, accent, border, hover):
+        """Тема приложения поменялась — перекрасить шапку (и рамку окна)."""
+        self.BG, self.FG, self.ACCENT, self.BORDER, self.HOVER = bg, fg, accent, border, hover
+        for w in [self.bar, self.lbl] + self.edges:
+            w.configure(bg=bg)
+        self.parts[0].configure(bg=bg, fg=accent)
+        self.parts[1].configure(bg=bg, fg=fg)
+        for frame, cell in self.buttons:
+            frame.configure(bg=bg)
+            cell.configure(bg=bg, fg=fg)
+        self.apply_style()
 
     def apply_style(self):
         """Кнопка в панели задач (у окна без рамки её иначе нет), скругление углов и тонкая рамка (DWM)."""
@@ -1058,6 +1200,8 @@ class TitleBar:
             f = tk.Frame(self.win, bg=self.BG if side in ("n", "nw") else self.edge_bg, cursor=cursor,
                          highlightthickness=0, bd=0)
             f.place(**place)
+            if side in ("n", "nw"):
+                self.edges.append(f)
             f.bind("<ButtonPress-1>", lambda e, side=side: self.resize_start(e, side))
             f.bind("<B1-Motion>", self.resize_move)
             f.bind("<ButtonRelease-1>", self.resize_end)
@@ -1121,6 +1265,9 @@ class SettingsWindow:
                 pass
         self.win.minsize(int(760 * s), int(480 * s))
         self.bar = TitleBar(self.win, s, "DESK WIDGETS", self.close, self.BG)
+        bar = THEME_BAR.get(app.cfg.get("app_theme") or "midnight")
+        if bar:
+            self.bar.recolor(*bar)
         self.hold = tk.Frame(self.win, bg=self.BG, bd=0, highlightthickness=0)
         self.hold.pack(fill="both", expand=True)
         geo = app.state.get("win")
@@ -1143,20 +1290,48 @@ class SettingsWindow:
 
     def on_msg(self, m):
         t = m.get("t")
+        a = self.app
         if t == "hello":
-            self.view.post({"t": "state", "token": "local", "login": None})
+            self.view.post({"t": "state", "token": "local", "login": None, "autostart": autostart_get(), "data": DATA_DIR})
         elif t == "edit":
-            self.app.edit_desk()
+            a.edit_desk()
+        elif t == "theme" and m.get("bar"):
+            try:
+                self.bar.recolor(m["bar"], m.get("fg") or "#e6eaf2", m.get("accent") or "#5a86e0",
+                                 m.get("border") or "#283040", m.get("hover") or "#1d2430")
+                self.win.configure(bg=m.get("bg") or self.BG)
+                self.hold.configure(bg=m.get("bg") or self.BG)
+            except tk.TclError:
+                pass
+        elif t == "autostart":
+            a.set_autostart(bool(m.get("on")))
+        elif t == "rebuild":
+            a.rebuild()
+        elif t == "open_data":
+            os.makedirs(DATA_DIR, exist_ok=True)
+            os.startfile(DATA_DIR)
+        elif t == "quit":
+            a.quit()
 
-    def show(self, page=None):
+    def show(self, page=None, select=None):
         self.bar.restore()
+        if select:
+            self.view.post({"t": "select", "id": select})
 
     def close(self):
-        """Окно закрывается совсем (браузер освобождает память), виджеты остаются на столе."""
-        self.app._write(STATE_PATH, self.app.state)
+        """Крестик: окно прячется в трей (виджеты и программа работают дальше); в первый раз — подсказка у значка."""
+        a = self.app
+        a._write(STATE_PATH, a.state)
+        self.win.withdraw()
+        if not a.state.get("tray_hint") and a.tray:
+            a.state["tray_hint"] = True
+            a._write(STATE_PATH, a.state)
+            a.tray.balloon("DeskWidgets работает в трее", "Виджеты остаются на столе. Окно — по значку у часов, "
+                           "меню и выход — правой кнопкой.")
+
+    def destroy(self):
         self.view.close()
         self.win.destroy()
-        self.app.settings = None
 
 
 class DeskEditor:
@@ -1273,6 +1448,7 @@ class App:
         self.wins = {}
         self.settings = None               # окно программы с настройщиком (SettingsWindow), если открыто
         self.editor = None                 # режим редактирования на рабочем столе (DeskEditor)
+        self.tray = None
         self.minimized = []                # окна, свёрнутые на время редактирования
         self.snapping = False
         self.last_sys = None
@@ -1295,6 +1471,10 @@ class App:
         if WebEnv.failed and not webview2_dll():
             messagebox.showerror(APP, WebEnv.failed)
         self.started_at = time.time()
+        try:
+            self.tray = Tray(self.open_settings, lambda: self.menu(None))
+        except Exception as ex:
+            print("tray:", ex, file=sys.stderr)
         if not self.state.get("imported") and self.import_old():   # до окон: иначе настройщик создаст стандартный набор
             self.state["imported"] = True
             self._write(STATE_PATH, self.state)
@@ -1738,70 +1918,55 @@ class App:
         self.root.after(1000, self.tick_sys)
 
     # --- меню, сайт и выход
-    def open_settings(self, page="/"):
-        """Окно программы с настройщиком (создаётся заново или поднимается)."""
+    def open_settings(self, page="/", select=None):
+        """Окно программы с настройщиком (показать из трея или создать)."""
         if page == "edit":
             return self.edit_desk()
         if self.settings:
             try:
-                return self.settings.show(page)
+                return self.settings.show(page, select)
             except tk.TclError:
                 self.settings = None
         self.settings = SettingsWindow(self, page)
+        if select:
+            self.settings.view.post({"t": "select", "id": select})   # дойдёт после загрузки страницы
 
-    def edit_desk(self):
-        """Режим редактирования на рабочем столе: свернуть окна, спрятать виджеты, показать слой-редактор."""
-        if self.editor:
-            return self.editor.focus()
-        if self.settings:
-            self.settings.bar.minimize()
-        self.minimized = minimize_windows()
-        for ww in self.wins.values():
-            h = ww.hwnd()
-            if h:
-                user32.ShowWindow(h, 0)          # SW_HIDE — на слое те же виджеты, их можно тянуть
-        self.desk = self.read_desk()
-        self.editor = DeskEditor(self)
+    def set_autostart(self, on):
+        try:
+            autostart_set(on)
+            self.state["autostart_off"] = not on
+            self._write(STATE_PATH, self.state)
+        except OSError as ex:
+            messagebox.showerror(APP, f"Не удалось изменить автозапуск:\n{ex}")
 
-    def end_edit(self):
-        """«Готово» / Esc: убрать слой, вернуть виджеты (уже на новых местах) и свёрнутые окна."""
-        if not self.editor:
+    def remove_widget(self, w):
+        name = KIND_RU.get(w.get("kind"), w.get("kind"))
+        if not messagebox.askyesno(APP, f"Убрать виджет «{name}» со стола?"):
             return
-        self.editor.close()
-        self.editor = None
-        for ww in self.wins.values():
-            h = ww.hwnd()
-            if h:
-                user32.ShowWindow(h, 8)          # SW_SHOWNA
-                send_to_bottom(ww.win)
-                ww.view.unhide()                 # браузер внутри спрятанного окна сам не просыпается
-        self.apply(self.cfg)
-        self.rev = None                          # перечитать настройки — последнее сохранение могло прийти позже
-        restore_windows(self.minimized)
-        self.minimized = []
+        cfg = dict(self.cfg, widgets=[x for x in self.cfg.get("widgets", []) if x.get("id") != w.get("id")])
+        self.request("PUT", "/api/config", {"cfg": cfg})
+        self.apply(cfg)
         if self.settings:
             self.settings.view.post({"t": "config"})
-            self.settings.bar.restore()
 
-    def menu(self):
+    def menu(self, w=None):
+        """Меню виджета (правая кнопка на нём) и значка в трее: сначала то, что про этот виджет, потом программа."""
         m = tk.Menu(self.root, tearoff=0)
-        m.add_command(label="Настроить виджеты", command=self.open_settings)
-        m.add_command(label="Режим редактирования", command=self.edit_desk)
+        m.add_command(label="Открыть DeskWidgets", command=self.open_settings, font=("Segoe UI", 9, "bold"))
+        m.add_command(label="Расставить виджеты на столе", command=self.edit_desk)
+        if w:
+            m.add_separator()
+            m.add_command(label="Настроить этот виджет", command=lambda: self.open_settings(select=w.get("id")))
+            m.add_command(label="Убрать этот виджет", command=lambda: self.remove_widget(w))
         m.add_separator()
         auto = tk.BooleanVar(self.root, value=autostart_get())
-
-        def toggle():
-            try:
-                autostart_set(auto.get())
-                self.state["autostart_off"] = not auto.get()
-                self._write(STATE_PATH, self.state)
-            except OSError as ex:
-                messagebox.showerror(APP, f"Не удалось изменить автозапуск:\n{ex}")
-        m.add_checkbutton(label="Запускать вместе с Windows", variable=auto, command=toggle)
-        m.add_command(label="Обновить виджеты", command=self.rebuild)
+        m.add_checkbutton(label="Запускать вместе с Windows", variable=auto, command=lambda: self.set_autostart(auto.get()))
+        m.add_command(label="Перезапустить виджеты", command=self.rebuild)
         m.add_separator()
         m.add_command(label="Выход", command=self.quit)
         x, y = self.root.winfo_pointerxy()
+        if not w and self.tray:
+            user32.SetForegroundWindow(self.tray.hwnd)    # иначе меню из трея не закрывается щелчком мимо
         try:
             m.tk_popup(x, y)
         finally:
@@ -1827,6 +1992,8 @@ class App:
                 restore_windows(self.minimized)
             if self.settings:
                 self.settings.view.close()
+            if self.tray:
+                self.tray.remove()
             for ww in self.wins.values():
                 ww.view.close()
         finally:

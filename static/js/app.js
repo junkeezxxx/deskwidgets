@@ -82,6 +82,10 @@ if (shell) {
       location.replace('/');
     } else if (m.t === 'go' && m.page === 'edit' && cfg) editMode();
     else if (m.t === 'config') load();             // поменяли в режиме редактирования на рабочем столе
+    else if (m.t === 'select' && cfg) {            // «Настроить этот виджет» в меню виджета на столе
+      if (cfg.widgets.some(w => w.id === m.id)) { sel = m.id; closeDlg(); showTab('widgets'); render(); }
+      else load().then(() => { sel = m.id; showTab('widgets'); render(); });
+    } else if (m.t === 'state') { shellState = Object.assign(shellState || {}, m); renderGeneral(); }
   });
 }
 /** Программа без входа, а здесь вход есть — выдать ей свой (виджеты появятся на рабочем столе). */
@@ -167,6 +171,9 @@ async function load(waitPc) {
     cfg = DW.migrate(r.cfg);
     if (desk && DW.fixCells(cfg, grid())) save();
   }
+  if (cfg.app_theme && THEMES[cfg.app_theme] && cfg.app_theme !== document.documentElement.dataset.theme) setTheme(cfg.app_theme);
+  else if (shell && !load.themed) setTheme(document.documentElement.dataset.theme);
+  load.themed = true;
   if (!sel || !cfg.widgets.some(w => w.id === sel)) sel = cfg.widgets[0] && cfg.widgets[0].id;
   render();
 }
@@ -188,9 +195,10 @@ function grid() {
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'p-' + b.dataset.p));
-  if (b.dataset.p === 'general') renderGeneral();
+  if (b.dataset.p !== 'widgets') renderGeneral();
 });
 function render() { renderList(); renderEditor(); renderGeneral(); }
+function showTab(p) { document.querySelector(`.tab[data-p="${p}"]`).click(); }
 /** Режим редактирования: в программе на ПК — прямо на рабочем столе (её окно-слой), на сайте — отдельная страница. */
 function editMode() {
   save(true).then(() => {
@@ -226,32 +234,89 @@ function renderList() {
   }
   $('#count').textContent = cfg.widgets.length;
 }
-const addMenu = $('#add-menu');
-for (const [k, k_] of Object.entries(K)) {
-  const d = document.createElement('div');
-  d.innerHTML = `<span>${DW.esc(k_.icon)}</span>${k_.title}`;
-  d.onclick = e => { e.stopPropagation(); addMenu.classList.remove('on'); addWidget(k); };
-  addMenu.append(d);
+// ------------------------------------------------------------------ добавление: вид → стиль (для часов и полос)
+const KIND_DESC = {clock: 'время и дата, десятки стилей цифр и циферблатов', weather: 'погода и прогноз по городу',
+  system: 'процессор, память, диск, батарея', calendar: 'месяц, сегодняшний день', notes: 'заметки прямо на столе',
+  web: 'любой сайт в карточке', countdown: 'дни до события', world: 'время в других городах', moon: 'фаза луны',
+  progress: 'сколько прошло дня, недели, года', timer: 'таймер и секундомер', wround: 'погода в круглой карточке',
+  bigdate: 'крупная дата', uptime: 'сколько работает ПК', battery: 'заряд батареи', photo: 'фото любого размера до 9×9',
+  folder: 'приложения ПК значками, как на телефоне'};
+/** У каких видов при добавлении сначала выбирается стиль — параметр-плитка с предпросмотром. */
+const STYLE_STEP = {clock: 'digits', system: 'bars', progress: 'bars'};
+const dlg = $('#dlg'), dlgBox = $('#dlg-box');
+function closeDlg() { killTiles(); dlg.classList.add('hidden'); dlgBox.innerHTML = ''; if (cfg) renderEditor(); }
+dlg.addEventListener('pointerdown', e => { if (e.target === dlg) closeDlg(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.classList.contains('hidden')) closeDlg(); });
+function dlgHead(title, back) {
+  const h = document.createElement('div');
+  h.className = 'dlg-head';
+  if (back) { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = '← Назад'; b.onclick = back; h.append(b); }
+  h.insertAdjacentHTML('beforeend', `<h2>${DW.esc(title)}</h2>`);
+  const x = document.createElement('button');
+  x.className = 'btn small'; x.textContent = '✕'; x.title = 'Закрыть (Esc)'; x.onclick = closeDlg;
+  h.append(x);
+  return h;
 }
-$('#add').onclick = e => { e.stopPropagation(); addMenu.classList.toggle('on'); };
-document.addEventListener('click', () => addMenu.classList.remove('on'));
+function openAdd() {
+  killTiles();
+  dlgBox.innerHTML = '';
+  dlgBox.append(dlgHead('> Новый виджет'));
+  const g = document.createElement('div');
+  g.className = 'kinds';
+  for (const [k, kk] of Object.entries(K)) {
+    const d = document.createElement('div');
+    d.className = 'kind';
+    d.innerHTML = `<div class="g">${DW.esc(kk.icon)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
+    d.onclick = () => STYLE_STEP[k] ? pickStyle(k) : (closeDlg(), addWidget(k));
+    g.append(d);
+  }
+  dlgBox.append(g);
+  dlg.classList.remove('hidden');
+}
+/** Шаг 2: стиль нового виджета — плитки с живым предпросмотром (как в настройках виджета). */
+function pickStyle(kind) {
+  killTiles();
+  const key = STYLE_STEP[kind], o = K[kind].options.find(x => x[1] === key);
+  dlgBox.innerHTML = '';
+  dlgBox.append(dlgHead('> ' + K[kind].title + ': стиль', openAdd));
+  const tiles = document.createElement('div');
+  tiles.className = 'tiles';
+  const base = newWidget(kind);
+  for (const [v, n] of o[4]) {
+    const tw = Object.assign({}, base, {id: 'add_' + v, opt: {[key]: v}});
+    fixSize(tw);
+    const t = document.createElement('div');
+    t.className = 'tile';
+    t.append(previewTile(tw, 180, 100));
+    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(n)}</span>`);
+    t.onclick = () => { closeDlg(); addWidget(kind, {[key]: v}); };
+    tiles.append(t);
+  }
+  dlgBox.append(tiles);
+}
+$('#add').onclick = openAdd;
 function freeSpot(c, r) {
   const {cols, rows} = grid();
   const fits = (gx, gy) => !cfg.widgets.some(w => gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
   for (let gx = cols - c; gx >= 0; gx--) for (let gy = 0; gy + r <= rows; gy++) if (fits(gx, gy)) return [gx, gy];
   return [0, 0];
 }
-function addWidget(kind) {
-  const size = K[kind].def.slice(), [gx, gy] = freeSpot(...size);
+function newWidget(kind, opt) {
   const st = Object.assign({}, cfg.default_style);
   const sk = DW.SKINS[cfg.skin];
   if (sk.kind_preset[kind]) st.preset = sk.kind_preset[kind];
-  const w = {id: Math.random().toString(16).slice(2, 10), kind, gx, gy, size, style: st, opt: {}};
+  return {id: Math.random().toString(16).slice(2, 10), kind, gx: 0, gy: 0, size: K[kind].def.slice(), style: st,
+          opt: Object.assign({}, opt)};
+}
+function addWidget(kind, opt) {
+  const w = newWidget(kind, opt);
+  fixSize(w);
+  [w.gx, w.gy] = freeSpot(...w.size);
   cfg.widgets.push(w);
   sel = w.id;
   save();
   render();
-  toast('добавлено: ' + K[kind].title.toLowerCase() + ' — место можно поменять в режиме редактирования');
+  toast('добавлено: ' + K[kind].title.toLowerCase() + ' — переставить можно в «Расставить на столе»');
 }
 
 // ------------------------------------------------------------------ редактор
@@ -550,7 +615,11 @@ function renderEditor() {
   killTiles();
   E.innerHTML = '';
   const w = cfg.widgets.find(x => x.id === sel);
-  if (!w) { E.innerHTML = '<div class="card muted">Нет виджетов — добавь первый.</div>'; return; }
+  if (!w) {
+    E.innerHTML = '<div class="empty"><p class="muted">На столе пока нет виджетов.</p><button class="btn blue">+ Добавить виджет</button></div>';
+    E.querySelector('button').onclick = openAdd;
+    return;
+  }
   const kind = K[w.kind];
   const changed = (full) => { save(); if (full) { renderList(); renderEditor(); } else { renderList(); drawPreview(); } };
 
@@ -841,8 +910,38 @@ function range(min, max, val, fmt, cb) {
 }
 
 // ------------------------------------------------------------------ общие
+const THEMES = {midnight: ['Полночь', '#0a0c10', '#11151c', '#5a86e0'], graphite: ['Графит', '#121214', '#1b1b1e', '#e0a458'],
+  oled: ['OLED', '#000000', '#0c0c0c', '#ee6d75'], forest: ['Лес', '#0b100e', '#121a16', '#4fc48d'],
+  light: ['Светлая', '#f3f4f7', '#ffffff', '#3b6fd8'], sand: ['Песок', '#f4efe7', '#fffaf3', '#c26a3a']};
+/** Тема окна: переменные CSS (data-theme), шапка окна программы перекрашивается под неё. */
+function setTheme(k, store) {
+  document.documentElement.dataset.theme = k;
+  localStorage.setItem('dw_theme', k);
+  if (store && cfg) { cfg.app_theme = k; save(); }
+  if (shell) {
+    const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    shell.postMessage({t: 'theme', bar: v('--side'), fg: v('--text'), accent: v('--accent'), border: v('--border-2'),
+                       hover: v('--pill-h'), bg: v('--bg')});
+  }
+}
 function renderGeneral() {
   if (!cfg) return;
+  const TH = $('#themes');
+  TH.innerHTML = '';
+  const cur = document.documentElement.dataset.theme;
+  for (const [k, [name, bg, card, acc]] of Object.entries(THEMES)) {
+    const d = document.createElement('div');
+    d.className = 'theme' + (cur === k ? ' on' : '');
+    d.innerHTML = `<div class="tv" style="background:${bg}"><i style="background:${card};width:34%"></i>` +
+      `<i style="flex:1;background:${card};border-top:4px solid ${acc}"></i></div><span>${name}</span>`;
+    d.onclick = () => { setTheme(k, true); renderGeneral(); };
+    TH.append(d);
+  }
+  const st = shellState || {};
+  if (st.data) $('#data-path').textContent = st.data;
+  const asw = $('#auto-sw');
+  asw.innerHTML = '';
+  asw.append(sw(!!st.autostart, on => { shell.postMessage({t: 'autostart', on}); st.autostart = on; }));
   const un = $('#unit');
   un.value = cfg.unit || DW.UNIT;
   $('#unit-v').textContent = un.value + ' px';
@@ -871,13 +970,18 @@ function renderGeneral() {
   }
   if (desk && local) {
     $('#desk-info').textContent = `Экран ${desk.screen[0]}×${desk.screen[1]}, сетка ${grid().cols}×${grid().rows} ячеек, ` +
-      `масштаб ${Math.round((desk.scale || 1) * 100)} %. Всё хранится на этом ПК, интернет нужен только для погоды.`;
+      `масштаб ${Math.round((desk.scale || 1) * 100)} %. Интернет нужен только для погоды.`;
   } else if (desk) {
     const ago = Math.round((Date.now() / 1000 - (desk.seen || 0)) / 60);
     $('#desk-info').textContent = `ПК подключён: экран ${desk.screen[0]}×${desk.screen[1]}, сетка значков ` +
       `${desk.grid.cw}×${desk.grid.ch} px, масштаб ${Math.round((desk.scale || 1) * 100)} %. ` +
       `Последняя связь: ${ago < 1 ? 'только что' : ago < 120 ? ago + ' мин назад' : Math.round(ago / 60) + ' ч назад'}.`;
   }
+}
+if (shell) {
+  $('#rebuild').onclick = () => { shell.postMessage({t: 'rebuild'}); toast('виджеты перезапускаются'); };
+  $('#quit').onclick = () => { if (confirm('Закрыть программу? Виджеты пропадут со стола до следующего запуска.')) shell.postMessage({t: 'quit'}); };
+  $('#open-data').onclick = () => shell.postMessage({t: 'open_data'});
 }
 $('#pw-btn').onclick = async () => {
   try {

@@ -1,14 +1,11 @@
-# данные сайта (аккаунты и настройки) — только на сервере
+# данные (при запуске app.py вручную) и сборка
 data/
 *.sqlite
 *.sqlite-journal
-
-# сборка
 build/
 dist/
 *.exe
 *.spec
-
 __pycache__/
 *.pyc
 .claude/

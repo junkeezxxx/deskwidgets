@@ -17,8 +17,21 @@
   Интернет нужен только погоде (Open-Meteo) и шрифту.
 - Окно программы (`SettingsWindow`): шапка как у прежней Tk-программы (`TitleBar`: без рамки, полоса 22 px #141415,
   «> DESK WIDGETS», кнопки Windows 11, края для размера, DWM-скругление), под ней — настройщик `/` во WebView2.
-  Открывается при ручном запуске (не при `--autostart`/`--no-settings`), из меню и второй копией; положение — `shell.json` `win`.
+  Открывается при ручном запуске (не при `--autostart`/`--no-settings`), из трея, меню и второй копией; положение —
+  `shell.json` `win`. **Крестик прячет окно в трей** (`withdraw`, первый раз — всплывающая подсказка `tray_hint`).
   В локальном режиме `app.js` прячет вход/выход/пароль (`html.local`).
+- **Трей** (`Tray`): свой класс окна + `Shell_NotifyIconW`, значок из exe (из исходника — `build.make_ico` →
+  `CFG_DIR/tray.ico`), `TaskbarCreated` → значок заново. WndProc приходит посреди цикла Tk → только `WebView.later`.
+  Левый клик — окно, правый — `App.menu(None)`.
+- **Меню** `App.menu(w)` — одно для трея и виджета (ПКМ, `{t:'menu'}` → `menu(self.w)`): Открыть, Расставить на столе,
+  [Настроить этот виджет → `{t:'select', id}` в настройщик, Убрать этот виджет], автозапуск, перезапустить, выход.
+- Настройщик ↔ окно программы: `hello` → `{t:'state', autostart, data}`; страница шлёт `theme` (цвета шапки
+  `TitleBar.recolor`; при создании окна — `THEME_BAR[cfg.app_theme]`), `autostart`, `rebuild`, `open_data`, `quit`, `edit`.
+- Разделы настройщика: Виджеты (список + редактор; «+ Добавить» — окно `#dlg`: вид → для `STYLE_STEP`
+  clock/system/progress ещё и стиль плитками с предпросмотром), Оформление (стили виджетов + темы окна `THEMES`:
+  `html[data-theme]` в `app.css`, выбор в localStorage `dw_theme` и `cfg.app_theme`), Программа (сетка, запуск, данные).
+- Порт встроенного сайта — `_LocalServer` без SO_REUSEADDR и с SO_EXCLUSIVEADDRUSE (иначе на Windows второй процесс
+  тихо занимал тот же порт).
 - **Режим редактирования — прямо на рабочем столе** (`DeskEditor`): `minimize_windows()` сворачивает чужие окна
   (как Win+M), окна виджетов прячутся (SW_HIDE), поверх рабочей области — окно topmost, прозрачное (DWM), в нём
   `/edit.html?desk=1`: страница шлёт `{t:'hello'}` → `{t:'desk', info}` (экран, work, scale, сетка, обои+wkey),
@@ -83,7 +96,10 @@
   `App.send_apps` (в фоне: при старте через 20 с, раз в 6 ч, по просьбе редактора — если старше 10 мин),
   запуск `launch_app` — `explorer.exe shell:AppsFolder\id` (или `os.startfile` для `steam://…`).
 - `build.py` — PyInstaller `--onefile --noconsole`, иконка рисуется сама; рабочие файлы в `build/`.
-- `.bat` (CRLF, `chcp 65001`): запуск оболочки из исходника, настройщик, сборка.
+- `Собрать exe.bat` (CRLF, `chcp 65001`) — сборка. Запуск из исходника: `python desktop/deskwidgets.py`.
+- Часы: цифры (`opt.digits`) — matrix ascii/block/tiles/bubbles/dots, текстом thin/sans/serif/plain, а также
+  `segment` (`segSvg`), `binary` (`binSvg`), `words` (`ruNum`/`ruPlural`), `flip` (карточки, анимация смены цифры),
+  `neon`, `outline`; циферблаты `FACES` (`drawFace`) — в т.ч. face_roman/rings/minimal/radar.
 
 ## Сообщения оболочка ↔ страница (`chrome.webview`, только `w.html`)
 Страница → `{t:'ready'}`, `{t:'menu'}`, `{t:'text',id,v}`, `{t:'launch',id}` (значок в «Папке»; программа запускает,

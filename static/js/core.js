@@ -58,7 +58,8 @@ const COLOR_KEYS = [['card', 'Фон'], ['fg', 'Текст'], ['sub', 'Подп�
 const FACES = [['face_date', 'циферблат: дата'], ['face_scallop', 'циферблат: волна'], ['face_rays', 'циферблат: лучи'],
   ['face_dots', 'циферблат: точки'], ['face_orbit', 'циферблат: орбиты'], ['face_square', 'циферблат: квадрат'],
   ['face_combo', 'стрелки + цифры'], ['face_hybrid', 'гибрид AM/PM'], ['face_double', 'двойные стрелки'],
-  ['face_wide', 'широкий циферблат']];
+  ['face_wide', 'широкий циферблат'], ['face_roman', 'римские цифры'], ['face_rings', 'кольца'],
+  ['face_minimal', 'минимализм'], ['face_radar', 'радар']];
 
 // Виды виджетов: размеры в ячейках (колонки × ряды), «эталонный» размер карточки для масштаба шрифтов
 // (ref — обычный, refc — узкий 2×N) и параметры для настройщика: [тип, ключ, подпись, по умолчанию, варианты].
@@ -68,7 +69,9 @@ const KINDS = {
     options: [
       ['choice', 'digits', 'Цифры', 'ascii', [['ascii', 'ASCII-символы'], ['block', 'блоки'], ['tiles', 'плитки'],
         ['bubbles', 'пузыри'], ['serif', 'с засечками'], ['dots', 'мелкие точки'], ['thin', 'тонкие цифры (Nothing)'],
-        ['sans', 'крупный шрифт (iOS)'], ['analog', 'стрелочные (iOS)'], ['plain', 'обычным шрифтом']].concat(FACES)],
+        ['sans', 'крупный шрифт (iOS)'], ['analog', 'стрелочные (iOS)'], ['plain', 'обычным шрифтом'],
+        ['segment', 'LED-сегменты'], ['flip', 'перекидные карточки'], ['neon', 'неон'], ['outline', 'контур'],
+        ['binary', 'двоичные'], ['words', 'словами']].concat(FACES)],
       ['choice', 'colon', 'Двоеточие', 'auto', [['auto', 'авто'], ['on', 'показывать'], ['off', 'скрыть']]],
       ['check', 'dots', 'Подложка из точек (ASCII и блоки)', true],
       ['check', 'h12', '12-часовой формат (AM/PM)', false],
@@ -509,6 +512,51 @@ function drawFace(style, W, H, n, t) {
       g.disc(g.cx, g.cy, S * 0.03, fg);
       g.disc(g.cx, g.cy, S * 0.014, t.red || '#ee6d75');
     },
+    face_roman() {
+      g.disc(g.cx, g.cy, R, face);
+      const RN = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+      for (let i = 0; i < 60; i++) if (i % 5) g.line(i * 6, R * 0.9, R * 0.95, Math.max(1, S * 0.006), dim);
+      RN.forEach((t_, i) => g.text(...g.pt(i * 30, R * 0.76), t_, S * (i % 3 ? 0.07 : 0.1), i % 3 ? grey : fg, SERIF, 500));
+      g.line(ah, -R * 0.08, R * 0.45, S * 0.028, fg);
+      g.line(am, -R * 0.1, R * 0.68, S * 0.016, fg);
+      g.line(as, -R * 0.16, R * 0.8, Math.max(1, S * 0.008), t.red || '#ee6d75');
+      g.disc(g.cx, g.cy, S * 0.025, fg);
+    },
+    face_rings() {
+      g.disc(g.cx, g.cy, R, face);
+      const arc = (r, frac, w, c) => {
+        g.ring(r, mid, w);
+        if (frac <= 0.001) return;
+        const a = Math.min(frac, 0.9999) * 360, [x0, y0] = g.pt(0, r), [x1, y1] = g.pt(a, r);
+        g.s.push(`<path d="M${x0} ${y0} A${r} ${r} 0 ${a > 180 ? 1 : 0} 1 ${x1} ${y1}" fill="none" stroke="${c}" ` +
+                 `stroke-width="${w}" stroke-linecap="round"/>`);
+      };
+      const w = S * 0.07, acc = t.accent && lum(t.accent) > 0.12 ? t.accent : fg;
+      arc(R * 0.86, (h % 12 + m / 60) / 12, w, acc);
+      arc(R * 0.86 - w * 1.35, m / 60, w, fg);
+      arc(R * 0.86 - w * 2.7, sec / 60, w * 0.55, grey);
+      g.text(g.cx, g.cy, p2(h) + ':' + p2(n.getMinutes()), S * 0.13, fg, mono, 500);
+    },
+    face_minimal() {
+      g.disc(g.cx, g.cy, R, face);
+      for (let i = 0; i < 4; i++) g.line(i * 90, R * 0.8, R * 0.9, S * 0.02, grey);
+      g.line(ah, 0, R * 0.42, S * 0.05, fg);
+      g.line(am, 0, R * 0.7, S * 0.025, fg);
+      g.disc(...g.pt(as, R * 0.93), S * 0.022, t.accent && lum(t.accent) > 0.12 ? t.accent : t.red || '#ee6d75');
+      g.disc(g.cx, g.cy, S * 0.03, face);
+      g.ring(S * 0.03, fg, Math.max(1, S * 0.012));
+    },
+    face_radar() {
+      g.disc(g.cx, g.cy, R, face);
+      for (const k of [0.33, 0.66, 0.97]) g.ring(R * k, mid, Math.max(1, S * 0.004));
+      for (let i = 0; i < 4; i++) g.line(i * 90, 0, R * 0.97, Math.max(1, S * 0.003), mid, undefined, undefined, 'butt');
+      const acc = t.accent && lum(t.accent) > 0.12 ? t.accent : '#4fc48d', sw = sec * 6;
+      for (let i = 0; i < 10; i++) sector(sw - i * 4 - 2, 2.2, 0, R * 0.97, mix(face, acc, 0.55 * (1 - i / 10)), 3);
+      g.line(sw, 0, R * 0.97, Math.max(1, S * 0.01), acc);
+      g.disc(...g.pt(ah, R * 0.45), S * 0.035, fg);
+      g.disc(...g.pt(am, R * 0.75), S * 0.025, grey);
+      g.disc(g.cx, g.cy, S * 0.02, acc);
+    },
   };
   (F[style] || F.face_rays)();
   return g.html();
@@ -612,6 +660,57 @@ function dialSide(W, S, showDate, h12) {
   }};
 }
 
+/** LED-сегменты: SVG высотой 1em (подгоняется вместе со шрифтом), погасшие сегменты — бледно. */
+const SEG = {0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg'};
+function segSvg(txt, colonOn) {
+  const w = 56, h = 100, t = 10, out = [];
+  const hs = (x, y, L) => [[x, y + t / 2], [x + t / 2, y], [x + L - t / 2, y], [x + L, y + t / 2], [x + L - t / 2, y + t], [x + t / 2, y + t]];
+  const vs = (x, y, L) => [[x + t / 2, y], [x + t, y + t / 2], [x + t, y + L - t / 2], [x + t / 2, y + L], [x, y + L - t / 2], [x, y + t / 2]];
+  const P = {a: [hs, 4, 0, w - 8], g: [hs, 4, h / 2 - t / 2, w - 8], d: [hs, 4, h - t, w - 8], f: [vs, 0, 6, 42],
+             b: [vs, w - t, 6, 42], e: [vs, 0, 52, 42], c: [vs, w - t, 52, 42]};
+  let x = 0;
+  for (const ch of txt) {
+    if (ch === ':') {
+      for (const y of [32, 68]) out.push(`<rect x="${x + 3}" y="${y - 5}" width="10" height="10" fill="var(--accent)" opacity="${colonOn ? 1 : 0.12}"/>`);
+      x += 20; continue;
+    }
+    for (const k of 'abcdefg') {
+      const [fn, px, py, L] = P[k];
+      out.push(`<polygon points="${fn(x + px, py, L).map(p => p.join(',')).join(' ')}" fill="currentColor" opacity="${SEG[ch].includes(k) ? 1 : 0.08}"/>`);
+    }
+    x += w + 12;
+  }
+  x -= 12;
+  return `<svg viewBox="-4 -2 ${x + 8} ${h + 4}" style="height:1em;width:${(x + 8) / (h + 4)}em;transform:skewX(-6deg)">${out.join('')}</svg>`;
+}
+/** Двоичные часы (BCD): столбики точек — десятки и единицы часов, минут (и секунд). */
+function binSvg(parts) {
+  const out = [], step = 24, r = 8.5;
+  let x = 0;
+  parts.forEach((v, gi) => {
+    for (const [d, bits] of [[Math.floor(v / 10), gi === 0 ? 2 : 3], [v % 10, 4]]) {
+      for (let b = 0; b < bits; b++) {
+        const on = (d >> b) & 1;
+        out.push(`<circle cx="${x + step / 2}" cy="${(3 - b) * step + step / 2}" r="${r}" fill="${on ? 'var(--accent)' : 'currentColor'}" opacity="${on ? 1 : 0.12}"/>`);
+      }
+      x += step;
+    }
+    x += 12;
+  });
+  x -= 12;
+  return `<svg viewBox="0 0 ${x} ${4 * step}" style="height:1em;width:${x / (4 * step)}em">${out.join('')}</svg>`;
+}
+/** Время словами: «двадцать два часа / пять минут». */
+const RU1 = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять', 'одиннадцать',
+  'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+const RU10 = ['', '', 'двадцать', 'тридцать', 'сорок', 'пятьдесят'];
+function ruNum(n, fem) {
+  const one = k => fem && k === 1 ? 'одна' : fem && k === 2 ? 'две' : RU1[k];
+  if (n < 20) return one(n);
+  return RU10[Math.floor(n / 10)] + (n % 10 ? ' ' + one(n % 10) : '');
+}
+function ruPlural(n, a, b, c) { n %= 100; if (n > 10 && n < 20) return c; n %= 10; return n === 1 ? a : n > 1 && n < 5 ? b : c; }
+
 R.clock = W => {
   let mode = OLD_MODES[W.opt('digits')] || W.opt('digits') || 'ascii';
   const sec = !!W.opt('seconds'), h12 = !!W.opt('h12'), showDate = W.opt('date') !== false;
@@ -635,7 +734,8 @@ R.clock = W => {
     return {tick(n) { box.innerHTML = drawFace(mode, iw, ih, n, W.t); }, smooth: false};
   }
   const MATRIX = {ascii: 1, block: 1, tiles: 1, bubbles: 1, dots: 1};
-  const MODERN = {tiles: 1, bubbles: 1, serif: 1, dots: 1, thin: 1, sans: 1};
+  const MODERN = {tiles: 1, bubbles: 1, serif: 1, dots: 1, thin: 1, sans: 1, segment: 1, flip: 1, neon: 1, outline: 1,
+                  binary: 1, words: 1};
   const matrix = MATRIX[mode], modern = MODERN[mode];
   const colonOn = W.opt('colon') === 'on' || (W.opt('colon') === 'auto' && !(mode === 'tiles' || mode === 'bubbles'));
   // плоская карточка (N×1): время и дата в ряд, иначе — столбиком
@@ -705,6 +805,21 @@ R.clock = W => {
         tm.innerHTML = matrixSvg(p2(h) + (colonOn ? (blink || mode !== 'ascii' ? ':' : ' ') : ' ') + p2(n.getMinutes()),
                                  mode, W.opt('dots') !== false, mid.clientWidth || iw, mid.clientHeight || ih * 0.6, scr > 0);
         if (scr > 0) scr--;
+      } else if (mode === 'segment' || mode === 'binary' || mode === 'words' || mode === 'flip') {
+        const hh = p2(h), mm = p2(n.getMinutes()), ss = p2(n.getSeconds()), was = tm.dataset.v || '';
+        if (mode === 'segment') tm.innerHTML = segSvg(hh + ':' + mm + (sec && !W.compact ? ':' + ss : ''), !colonOn || blink);
+        else if (mode === 'binary') tm.innerHTML = binSvg([h, n.getMinutes()].concat(sec && !W.compact ? [n.getSeconds()] : []));
+        else if (mode === 'words') {
+          const hv = n.getHours() % (h12 ? 12 : 24) || (h12 ? 12 : 0), mv = n.getMinutes();
+          tm.innerHTML = esc(W.dtext(ruNum(hv) + ' ' + ruPlural(hv, 'час', 'часа', 'часов'))) + '<br><span class="mw">' +
+            esc(W.dtext(mv ? ruNum(mv, true) + ' ' + ruPlural(mv, 'минута', 'минуты', 'минут') : 'ровно')) + '</span>';
+        } else {
+          const v = hh + mm + (sec && !W.compact ? ss : '');
+          tm.innerHTML = [...v].map((d, i) => (i === 2 || i === 4 ? '<b class="' + (blink || !colonOn ? '' : 'off') + '">:</b>' : '') +
+            `<span class="fl${was && was[i] !== d ? ' go' : ''}">${d}</span>`).join('');
+          tm.dataset.v = v;
+        }
+        fit();
       } else {
         const L = tm.textContent.length;
         tm.innerHTML = p2(h) + (colonOn ? '<b class="' + (blink ? '' : 'off') + '">:</b>' : '') + p2(n.getMinutes()) +

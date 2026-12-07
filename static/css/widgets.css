@@ -36,6 +36,22 @@
 .dw .tm b{font-weight:inherit;color:var(--accent);transition:opacity .25s} .dw .tm b.off{opacity:.15}
 .dw.nothing .tm b,.dw.ios .tm b,.dw .tm.serif b{color:inherit}
 .dw .tm svg{display:block}
+.dw .tm.segment,.dw .tm.binary{display:flex;justify-content:center}
+.dw .tm.segment svg,.dw .tm.binary svg{display:inline-block;overflow:visible}
+.dw .tm.flip{font-family:var(--sans);font-weight:700;letter-spacing:0}
+.dw .tm.flip .fl{display:inline-block;position:relative;padding:.02em .08em;margin:0 .025em;border-radius:.1em;
+  background:color-mix(in srgb,var(--fg) 13%,transparent);transform-origin:50% 50%}
+.dw .tm.flip .fl::after{content:'';position:absolute;left:0;right:0;top:50%;height:.025em;background:var(--solid);opacity:.85}
+.dw .tm.flip .fl.go{animation:fl-in .45s cubic-bezier(.3,1.4,.6,1)}
+@keyframes fl-in{from{transform:perspective(3em) rotateX(-85deg);opacity:.2}to{transform:none;opacity:1}}
+.dw .tm.flip b{margin:0 .04em}
+.dw .tm.neon{font-family:var(--sans);font-weight:300;color:var(--accent);
+  text-shadow:0 0 .03em var(--accent),0 0 .16em var(--accent),0 0 .42em color-mix(in srgb,var(--accent) 55%,transparent)}
+.dw .tm.neon b{color:inherit}
+.dw .tm.outline{font-family:var(--sans);font-weight:800;color:transparent;-webkit-text-stroke:.022em var(--fg)}
+.dw .tm.outline b{-webkit-text-stroke-color:var(--accent);color:transparent}
+.dw .tm.words{font-family:var(--sans);font-weight:600;line-height:1.08;text-align:center;letter-spacing:-.01em}
+.dw .tm.words .mw{color:var(--accent);font-weight:400}
 .dw .cdate{font:.72em var(--mono);color:var(--sub);white-space:nowrap;overflow:hidden;flex:none;margin-top:.3em}
 .dw .cdate.top{margin:0 0 .3em}
 .dw.nothing .cdate{letter-spacing:.06em} .dw.ios .cdate{font:600 .8em var(--sans)}
