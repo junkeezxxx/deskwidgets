@@ -1,18 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-DeskWidgets для ПК — «пустышка», которая только показывает виджеты сайта.
+DeskWidgets для ПК — программа целиком, без хостинга.
 
-Всё, что видно, рисует сайт; настройка и режим редактирования — только на сайте, в браузере. Эта программа:
-  • подключается к аккаунту кодом (окно с кодом + страница сайта /?link=КОД, где его подтверждают);
-  • ставит окна без рамки на сетку значков рабочего стола (карточки квадратные, соседние «магнитятся» —
-    layout(), то же что DW.layout на сайте) и открывает в них /w.html во встроенном Edge (WebView2);
-  • держит их под остальными окнами («лежат» на столе), прячет из Alt+Tab;
-  • передаёт страницам нагрузку процессора, память, диск, батарею;
-  • присылает сайту сетку значков и экран, а по просьбе редактора — снимок значков и обои;
-  • раз в 2 с спрашивает сайт, не поменялись ли настройки, и перестраивает окна.
+Внутри поднимается тот же сайт (../app.py, только 127.0.0.1, данные в %APPDATA%\\DeskWidgets\\data, вход не нужен):
+  • окно программы со своей шапкой, в нём настройщик (static/index.html) во встроенном Edge (WebView2);
+  • виджеты — окна без рамки на сетке значков рабочего стола (карточки квадратные, соседние «магнитятся» —
+    layout(), то же что DW.layout), в каждом /w.html; держатся под остальными окнами, скрыты из Alt+Tab;
+  • режим редактирования — прозрачный слой поверх рабочего стола (/edit.html?desk=1): окна сворачиваются,
+    виджеты двигаются и меняют размер прямо на своих местах;
+  • в страницы передаются нагрузка процессора, память, диск, батарея; раз в 2 с — не поменялись ли настройки.
+Настройки с прежнего сайта на хостинге (если ПК был к нему подключён) переносятся при первом запуске.
 
 Только стандартная библиотека Python (tkinter + ctypes). Сборка в exe — ../build.py.
-Адрес сайта: %APPDATA%\\DeskWidgets\\shell.json → "site" (или запуск с --site URL), по умолчанию DEFAULT_SITE.
 """
 import ctypes
 import base64
@@ -23,7 +22,6 @@ import queue
 import shutil
 import struct
 import subprocess
-import webbrowser
 import zlib
 import sys
 import threading
@@ -37,10 +35,16 @@ from tkinter import font as tkfont
 from ctypes import wintypes
 import winreg
 
+HERE = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+import app as dwserver   # noqa: E402  — сайт (app.py), поднимается внутри программы
+
 APP = "DeskWidgets"
-DEFAULT_SITE = "http://78.154.103.16:17242"     # ← адрес сайта на хостинге (меняется при сборке, см. build.py --site)
+STATIC_DIR = os.path.join(HERE, "static")
+OLD_SITE = "http://78.154.103.16:17242"   # прежний сайт на хостинге — оттуда при первом запуске переносятся фото
 CFG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP)
-STATE_PATH = os.path.join(CFG_DIR, "shell.json")       # адрес сайта и вход
+DATA_DIR = os.path.join(CFG_DIR, "data")                # настройки, фото, значки (SQLite сайта)
+STATE_PATH = os.path.join(CFG_DIR, "shell.json")       # окно программы, обои, автозапуск
 CACHE_PATH = os.path.join(CFG_DIR, "cache.json")       # последний конфиг (чтобы стартовать без задержки)
 LOCAL_PATH = os.path.join(CFG_DIR, "config.json")      # конфиг старой программы — переносится при первом входе
 FLAG_PATH = os.path.join(CFG_DIR, "open_settings")     # вторая копия просит открыть сайт
@@ -176,6 +180,53 @@ def hide_from_alttab(w):
         pass
 
 
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+
+def minimize_windows():
+    """Свернуть все обычные окна (как Win+M), кроме своих, — для режима редактирования на рабочем столе.
+    → список свёрнутых (их потом вернуть restore_windows)."""
+    out, me = [], os.getpid()
+    dwm = ctypes.WinDLL("dwmapi")
+
+    def cb(h, _):
+        try:
+            if not user32.IsWindowVisible(h) or user32.IsIconic(h) or user32.GetWindowLongPtrW(h, -8):
+                return True
+            st, ex = user32.GetWindowLongW(h, -16), user32.GetWindowLongW(h, -20)
+            if not st & 0x00020000 or ex & 0x80:                     # без кнопки «свернуть» / окно-инструмент
+                return True
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if pid.value == me:
+                return True
+            cl = ctypes.c_int()
+            dwm.DwmGetWindowAttribute(wintypes.HWND(h), 14, ctypes.byref(cl), 4)   # DWMWA_CLOAKED — невидимые UWP
+            if cl.value:
+                return True
+            buf = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(h, buf, 64)
+            if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+                return True
+            out.append(h)
+        except Exception:
+            pass
+        return True
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    for h in out:
+        user32.ShowWindow(h, 7)          # SW_SHOWMINNOACTIVE
+    return out
+
+
+def restore_windows(hwnds):
+    for h in reversed(hwnds):            # снизу вверх — порядок окон как был
+        if user32.IsWindow(h) and user32.IsIconic(h):
+            user32.ShowWindow(h, 4)      # SW_SHOWNOACTIVATE (развёрнутые возвращаются развёрнутыми)
+
+
 def _desktop_listview():
     defview = user32.FindWindowExW(user32.FindWindowW("Progman", None), None, "SHELLDLL_DefView", None)
     if not defview:
@@ -281,51 +332,6 @@ def png_rgba(w, h, rgba):
         return struct.pack(">I", len(d)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
-
-
-def desktop_icons_png():
-    """Значки рабочего стола без обоев, окон и виджетов: список значков рисуется (PrintWindow) на чёрном,
-    чёрное становится прозрачным. Обои сайт кладёт под снимок сам (их файл присылается отдельно)."""
-    lv = _desktop_listview()
-    if not lv:
-        return None
-    r = wintypes.RECT()
-    user32.GetWindowRect(lv, ctypes.byref(r))
-    LW, LH = r.right - r.left, r.bottom - r.top
-    W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
-    if LW <= 0 or LH <= 0:
-        return None
-    sdc = user32.GetDC(None)
-    mdc = gdi32.CreateCompatibleDC(sdc)
-    bmp = gdi32.CreateCompatibleBitmap(sdc, LW, LH)
-    old = gdi32.SelectObject(mdc, bmp)
-    try:
-        user32.PrintWindow(lv, mdc, 0)
-        bi = BITMAPINFOHEADER(40, LW, -LH, 1, 32, 0, 0, 0, 0, 0, 0)
-        buf = (ctypes.c_ubyte * (LW * LH * 4))()
-        gdi32.GetDIBits(mdc, bmp, 0, LH, buf, ctypes.byref(bi), 0)
-    finally:
-        gdi32.SelectObject(mdc, old)
-        gdi32.DeleteObject(bmp)
-        gdi32.DeleteDC(mdc)
-        user32.ReleaseDC(None, sdc)
-    # только основной экран (0,0)-(W,H) в координатах списка значков
-    ox, oy = -r.left, -r.top
-    W, H = min(W, LW - ox), min(H, LH - oy)
-    raw = bytes(buf)
-    data = b"".join(raw[((y + oy) * LW + ox) * 4:((y + oy) * LW + ox + W) * 4] for y in range(H))
-    # BGRA → RGBA, альфа 255 у всех не чёрных пикселей — разом для всего кадра через длинное целое
-    n = W * H
-    X = int.from_bytes(data, "little")
-    m8 = int.from_bytes(b"\xff\0\0\0" * n, "little")
-    b, g, rr = X & m8, (X >> 8) & m8, (X >> 16) & m8
-    t = b | g | rr
-    t |= t >> 4
-    t |= t >> 2
-    t |= t >> 1
-    t &= int.from_bytes(b"\x01\0\0\0" * n, "little")
-    out = rr | (g << 8) | (b << 16) | ((t * 255) << 24)
-    return png_rgba(W, H, out.to_bytes(n * 4, "little"))
 
 
 WALL_STYLES = {"10": "fill", "6": "fit", "2": "stretch", "22": "span", "0": "center"}
@@ -1098,8 +1104,8 @@ class TitleBar:
 
 
 class SettingsWindow:
-    """Окно программы: шапка как раньше, под ней — настройщик с сайта во встроенном браузере (тот же интерфейс).
-    Вход общий с программой: страница получает {t:'state', token, login} и входит им (см. app.js)."""
+    """Окно программы: шапка как раньше, под ней — настройщик (локальный сайт) во встроенном браузере.
+    «Режим редактирования» на странице → {t:'edit'} → слой редактирования на рабочем столе (DeskEditor)."""
     BG = "#0a0c10"            # фон настройщика (--bg в app.css)
 
     def __init__(self, app, page="/"):
@@ -1126,13 +1132,10 @@ class SettingsWindow:
         self.bar.build_edges()
         self.win.update_idletasks()
         self.view = WebView(self.hold.winfo_id(), (self.hold.winfo_width(), self.hold.winfo_height()),
-                            self.url(page), on_message=self.on_msg, transparent=False, app=True)
+                            app.site + "/", on_message=self.on_msg, transparent=False, app=True)
         self.hold.bind("<Configure>", lambda e: self.view.resize(e.width, e.height))
         self.win.bind("<Configure>", self.remember, add="+")
         self.win.after(80, self.bar.restore)
-
-    def url(self, page):
-        return self.app.site + ("/?go=edit" if page == "edit" else "/")
 
     def remember(self, e):
         if e.widget is self.win and not self.bar.maximized and self.win.state() == "normal":
@@ -1141,18 +1144,11 @@ class SettingsWindow:
     def on_msg(self, m):
         t = m.get("t")
         if t == "hello":
-            self.state()
-        elif t == "token" and m.get("token"):
-            self.app.linked({"token": m["token"], "login": m.get("login")})
-        elif t == "logout":
-            self.app.logout(from_page=True)
-
-    def state(self):
-        self.view.post({"t": "state", "token": self.app.state.get("token"), "login": self.app.state.get("login")})
+            self.view.post({"t": "state", "token": "local", "login": None})
+        elif t == "edit":
+            self.app.edit_desk()
 
     def show(self, page=None):
-        if page == "edit":
-            self.view.post({"t": "go", "page": "edit"})
         self.bar.restore()
 
     def close(self):
@@ -1161,6 +1157,50 @@ class SettingsWindow:
         self.view.close()
         self.win.destroy()
         self.app.settings = None
+
+
+class DeskEditor:
+    """Режим редактирования прямо на рабочем столе: окно поверх всех на всю рабочую область, прозрачное (DWM),
+    в нём /edit.html?desk=1 рисует виджеты на их местах — тянуть, менять размер, добавлять, удалять.
+    Настоящие окна виджетов на это время спрятаны, остальные окна свёрнуты."""
+
+    def __init__(self, app):
+        self.app = app
+        l, t, r, b = app.desk["work"]
+        self.win = tk.Toplevel(app.root)
+        self.win.overrideredirect(True)
+        self.win.configure(bg=KEY)
+        self.win.geometry(f"{r - l}x{b - t}+{l}+{t}")
+        self.win.attributes("-topmost", True)
+        self.hold = tk.Frame(self.win, bg=KEY, bd=0, highlightthickness=0)
+        self.hold.pack(fill="both", expand=True)
+        self.win.update_idletasks()
+        dwm_transparent(self.win)
+        self.view = WebView(self.hold.winfo_id(), (r - l, b - t), app.site + "/edit.html?desk=1", on_message=self.on_msg)
+        self.win.after(150, lambda: hide_from_alttab(self.win))
+
+    def on_msg(self, m):
+        t = m.get("t")
+        if t == "hello":
+            a = self.app
+            self.view.post({"t": "desk", "info": dict(a.desk_info(), wkey=a.state.get("wkey"))})
+            self.focus()
+        elif t == "done":
+            self.app.end_edit()
+
+    def focus(self):
+        try:
+            self.win.focus_force()
+        except tk.TclError:
+            pass
+        self.view.focus()
+
+    def close(self):
+        self.view.close()
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
 
 
 def layout(widgets, cw, ch, ox, oy):
@@ -1207,28 +1247,32 @@ class App:
         self.root.withdraw()
         self.scale = self.root.winfo_fpixels("1i") / 96.0
         self.state = self._read(STATE_PATH) or {}
-        for i, a in enumerate(sys.argv):
-            if a == "--site" and i + 1 < len(sys.argv):
-                self.state["site"] = sys.argv[i + 1].rstrip("/")
-                self._write(STATE_PATH, self.state)
-        self.site = (self.state.get("site") or DEFAULT_SITE).rstrip("/")
+        if not self.state.get("local"):      # первый запуск без хостинга
+            if self.state.get("token"):
+                # был подключён к сайту на хостинге — оттуда один раз переносятся настройки и фото (import_old)
+                self.state["remote"] = {"site": self.state.get("site") or OLD_SITE, "token": self.state["token"]}
+            for k in ("site", "token", "login", "answered", "shot", "wkey", "wall", "migrate"):
+                self.state.pop(k, None)
+            self.state["local"] = True
+        self.site = dwserver.serve_local(DATA_DIR, STATIC_DIR)   # сайт внутри программы: http://127.0.0.1:порт
         self.cfg = self._read(CACHE_PATH) or {"widgets": [], "skin": "ascii"}
         self.rev = None
         self.wins = {}
         self.settings = None               # окно программы с настройщиком (SettingsWindow), если открыто
+        self.editor = None                 # режим редактирования на рабочем столе (DeskEditor)
+        self.minimized = []                # окна, свёрнутые на время редактирования
         self.snapping = False
         self.last_sys = None
         self._prev_cpu = cpu_times()
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.desk = self.read_desk()
-        self._unauth = 0                   # 401 подряд (выходим только после нескольких — не из-за сбоя сервера)
         self._prog = None                  # окно рабочего стола (меняется при перезапуске Проводника)
         self._crash_job = None
         self.apps_ids = set()              # приложения ПК (для виджета «Папка»): что можно запускать
         self.apps_at = 0                   # когда последний раз отправляли список на сайт
         WebView.on_crash = self.on_crash
         # автозапуск: включён, пока его не выключили в меню (и путь к exe обновляется, если exe переложили)
-        if self.state.get("token") and not self.state.get("autostart_off") or autostart_get():
+        if not self.state.get("autostart_off") or autostart_get():
             try:
                 autostart_set(True)
             except OSError:
@@ -1238,6 +1282,9 @@ class App:
         if WebEnv.failed and not webview2_dll():
             messagebox.showerror(APP, WebEnv.failed)
         self.started_at = time.time()
+        if not self.state.get("imported") and self.import_old():   # до окон: иначе настройщик создаст стандартный набор
+            self.state["imported"] = True
+            self._write(STATE_PATH, self.state)
         self.start()
         self.poll()
         self.root.after(200, self.pump)
@@ -1255,14 +1302,11 @@ class App:
             return
         self.desk = self.read_desk()
         self._prog = user32.FindWindowW("Progman", None)
-        if self.state.get("token"):
-            if self.cfg.get("widgets"):
-                self.rebuild()
-            self.send_desk()
-            if not any(a in sys.argv for a in ("--autostart", "--no-settings")):
-                self.open_settings()           # запустили вручную — открыть окно программы
-        else:
-            self.open_settings()               # ПК не подключён — войти в окне программы
+        if self.cfg.get("widgets"):
+            self.rebuild()
+        self.send_desk()
+        if not any(a in sys.argv for a in ("--autostart", "--no-settings")):
+            self.open_settings()               # запустили вручную — открыть окно программы
         self.root.after(3000, self.watch_grid)
         self.root.after(5000, self.watch_health)
 
@@ -1283,10 +1327,10 @@ class App:
             json.dump(data, f, ensure_ascii=False, indent=1)
         os.replace(tmp, path)
 
-    # --- сайт (запросы в фоне; ответы — через self.inbox в главный поток)
+    # --- локальный сайт (запросы в фоне; ответы — через self.inbox в главный поток)
     def call(self, method, path, body=None, raw=None):
         """Синхронный запрос (только из фоновых потоков)."""
-        headers = {"User-Agent": APP, "Authorization": "Bearer " + (self.state.get("token") or "")}
+        headers = {"User-Agent": APP}
         if raw is not None:
             data, headers["Content-Type"] = raw, "application/octet-stream"
         else:
@@ -1303,9 +1347,7 @@ class App:
                 if tag:
                     self.inbox.put((tag, res))
             except urllib.error.HTTPError as ex:
-                if ex.code == 401 and not path.startswith("/api/link"):
-                    self.inbox.put(("unauthorized", None))
-                elif tag:
+                if tag:
                     self.inbox.put((tag + ":err", ex.code))
             except Exception as ex:
                 print("site:", ex, file=sys.stderr)
@@ -1314,8 +1356,7 @@ class App:
         threading.Thread(target=run, daemon=True).start()
 
     def poll(self):
-        if self.state.get("token"):
-            self.request("GET", "/api/rev", tag="rev")
+        self.request("GET", "/api/rev", tag="rev")
         self.root.after(2000, self.poll)
 
     def pump(self):
@@ -1341,7 +1382,6 @@ class App:
 
     def handle(self, tag, res):
         if tag == "rev":
-            self._unauth = 0
             if res.get("rev") != self.rev:
                 self.request("GET", "/api/config", tag="config")
             snap = res.get("snap") or 0
@@ -1353,11 +1393,8 @@ class App:
                 self.send_apps()
         elif tag == "config":
             self.rev = res.get("rev")
-            mig = self.state.pop("migrate", False)
             if res.get("cfg"):
                 self.apply(res["cfg"])
-            elif mig:
-                self.migrate_local()
         elif tag in ("snapped", "wall"):
             if tag == "snapped":
                 self.snapping = False
@@ -1370,54 +1407,54 @@ class App:
                         ww.refresh()
         elif tag == "apps":
             self.apps_ids = set(res)
-        elif tag == "unauthorized":
-            self._unauth += 1
-            if self._unauth >= 3:          # вход действительно отозван — виджеты остаются, просим подключить
-                self._unauth = 0
-                self.logout(keep=True)
 
     def patch_text(self, wid, text):
         self.request("PATCH", f"/api/widget/{wid}", {"text": text})
 
-    # --- подключение к аккаунту
-    def linked(self, res):
-        self.state["token"], self.state["login"] = res["token"], res.get("login")
-        self.state["answered"] = 0
-        self.state["migrate"] = os.path.exists(LOCAL_PATH)
-        first = not self.state.get("autostart_init")
-        self.state["autostart_init"] = True
-        self._write(STATE_PATH, self.state)
-        if first and not autostart_get():   # программа-«пустышка» нужна на столе всегда — включаем автозапуск сразу
+    # --- перенос прежних настроек
+    def import_old(self):
+        """Первый запуск (в локальной базе нет настроек): взять их с сайта на хостинге, к которому ПК был
+        подключён, иначе — последний конфиг из cache.json или config.json старой Tk-программы; фото виджетов —
+        с прежнего сайта (они там по ссылке без входа). Синхронно: сайт отвечает быстро или не отвечает за 6 с.
+        → True, если дальше переносить нечего (локальный сайт ответил)."""
+        try:
+            if self.call("GET", "/api/config").get("cfg"):
+                return True
+        except Exception as ex:
+            print("import: локальный сайт не ответил —", ex, file=sys.stderr)
+            return False
+        old = self.state.get("remote") or {}
+        site, cfg = old.get("site") or OLD_SITE, None
+        if old.get("token"):
             try:
-                autostart_set(True)
-            except OSError:
-                pass
-        self.rev = None
-        self.send_desk()
-        self.request("GET", "/api/config", tag="config")
-        self.apps_at = 0
+                req = urllib.request.Request(site + "/api/config",
+                                             headers={"User-Agent": APP, "Authorization": "Bearer " + old["token"]})
+                with urllib.request.urlopen(req, timeout=6) as r:
+                    cfg = json.loads(r.read().decode("utf-8")).get("cfg")
+            except Exception as ex:
+                print("import: сайт недоступен —", ex, file=sys.stderr)
+        if not (cfg and isinstance(cfg.get("widgets"), list)):
+            cfg = self._read(CACHE_PATH) or self._read(LOCAL_PATH)
+        if not (cfg and isinstance(cfg.get("widgets"), list) and cfg["widgets"]):
+            return True
+        for w in cfg["widgets"]:
+            key = (w.get("opt") or {}).get("pic")
+            if key:
+                try:
+                    with urllib.request.urlopen(f"{site}/api/pic/{key}", timeout=15) as r:
+                        dwserver.import_pic(key, r.read())
+                except Exception as ex:
+                    print("import pic:", ex, file=sys.stderr)
+        try:
+            self.call("PUT", "/api/config", {"cfg": cfg})
+        except Exception as ex:
+            print("import:", ex, file=sys.stderr)
+            return False
+        self.cfg = cfg
+        print("import: перенесено виджетов —", len(cfg["widgets"]), file=sys.stderr)
+        return True
 
-    def migrate_local(self):
-        """Новый аккаунт и на ПК есть настройки старой программы — отправить их на сайт."""
-        local = self._read(LOCAL_PATH)
-        if local and isinstance(local.get("widgets"), list):
-            self.request("PUT", "/api/config", {"cfg": local}, tag="saved")
-
-    def logout(self, keep=False, from_page=False):
-        """keep — вход отозван сайтом: последние виджеты остаются на столе, пока ПК не подключат снова.
-        from_page — «Выйти» нажали в окне программы (страница уже вышла сама)."""
-        self.state.pop("token", None)
-        self.state.pop("login", None)
-        self._write(STATE_PATH, self.state)
-        if not keep:
-            self.cfg = {"widgets": [], "skin": "ascii"}
-            self._write(CACHE_PATH, self.cfg)
-            self.rebuild()
-        if self.settings and not from_page:
-            self.settings.view.post({"t": "logout"})
-        self.open_settings()
-
-    # --- рабочий стол: сетка значков, экран, снимок для редактора на сайте
+    # --- рабочий стол: сетка значков, экран, обои (для «жидкого стекла»)
     def read_desk(self):
         cw, ch, ox, oy = icon_grid(self.scale)
         W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
@@ -1425,8 +1462,7 @@ class App:
                 "grid": {"cw": cw, "ch": ch, "ox": ox, "oy": oy}}
 
     def desk_info(self):
-        return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], shot=self.state.get("shot"),
-                    answered=self.state.get("answered", 0))
+        return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], answered=self.state.get("answered", 0))
 
     def send_desk(self):
         self.request("PUT", "/api/desk", {"info": self.desk_info()})
@@ -1460,22 +1496,19 @@ class App:
             return None
         s, wall = self.scale, self.state.get("wall") or {}
         W, H = self.desk["screen"]
-        return {"src": f"{self.site}/api/wall/{self.state['wkey']}?s={wall.get('sig')}", "style": wall.get("style", "fill"),
+        return {"src": f"/api/wall/{self.state['wkey']}?s={wall.get('sig')}", "style": wall.get("style", "fill"),
                 "screen": [W / s, H / s], "x": geo[0] / s, "y": geo[1] / s}
 
     def snapshot(self, req):
-        """Редактор на сайте просит снимок: значки (без окон и виджетов) + обои, если поменялись."""
+        """Настройщик просит свежие данные ПК (список приложений, обои). Снимков экрана больше нет."""
         self.snapping = True
         state = dict(self.state)
 
         def run():
             try:
-                png = desktop_icons_png()
-                if png:
-                    self.call("PUT", "/api/desk/icons", raw=png)
-                res = dict(self.upload_wall(state), shot=int(time.time()) if png else state.get("shot"), answered=req)
+                res = dict(self.upload_wall(state), answered=req)
                 res.setdefault("wall", state.get("wall") or wallpaper_info()[1])
-                info = dict(self.desk, **{k: res[k] for k in ("wall", "shot", "answered")})
+                info = dict(self.desk, **{k: res[k] for k in ("wall", "answered")})
                 self.call("PUT", "/api/desk", {"info": info})
                 self.inbox.put(("snapped", res))
             except Exception as ex:
@@ -1559,10 +1592,9 @@ class App:
         if d != self.desk:
             self.desk = d
             self.rebuild()
-            if self.state.get("token"):
-                self.send_desk()
+            self.send_desk()
         self._wt = getattr(self, "_wt", 0) + 1
-        if self._wt % 20 == 0 and self.state.get("token"):     # раз в минуту — не сменились ли обои
+        if self._wt % 20 == 0:     # раз в минуту — не сменились ли обои
             self.sync_wall()
         self.root.after(3000, self.watch_grid)
 
@@ -1572,6 +1604,8 @@ class App:
             self.request("PUT", "/api/config", {"cfg": cfg})
         self.cfg = cfg
         self._write(CACHE_PATH, cfg)
+        if self.editor:            # идёт редактирование на столе — окна переставятся, когда нажмут «Готово»
+            return
         rects = self.rects()
         for w in cfg.get("widgets", []):
             geo = rects.get(w.get("id"))
@@ -1594,7 +1628,7 @@ class App:
         незагрузившейся страницей → пересоздать (с растущей паузой между попытками)."""
         try:
             prog = user32.FindWindowW("Progman", None)
-            if prog and desktop_ready() and not self._crash_job:     # при падении браузера всё пересоздаст on_crash
+            if prog and desktop_ready() and not self._crash_job and not self.editor:     # при падении браузера всё пересоздаст on_crash
                 if self._prog and prog != self._prog:
                     print("watch: рабочий стол пересоздан", file=sys.stderr)
                     self.desk = self.read_desk()
@@ -1674,6 +1708,8 @@ class App:
     # --- меню, сайт и выход
     def open_settings(self, page="/"):
         """Окно программы с настройщиком (создаётся заново или поднимается)."""
+        if page == "edit":
+            return self.edit_desk()
         if self.settings:
             try:
                 return self.settings.show(page)
@@ -1681,14 +1717,44 @@ class App:
                 self.settings = None
         self.settings = SettingsWindow(self, page)
 
-    def open_site(self):
-        webbrowser.open(self.site + "/")
+    def edit_desk(self):
+        """Режим редактирования на рабочем столе: свернуть окна, спрятать виджеты, показать слой-редактор."""
+        if self.editor:
+            return self.editor.focus()
+        if self.settings:
+            self.settings.bar.minimize()
+        self.minimized = minimize_windows()
+        for ww in self.wins.values():
+            h = ww.hwnd()
+            if h:
+                user32.ShowWindow(h, 0)          # SW_HIDE — на слое те же виджеты, их можно тянуть
+        self.desk = self.read_desk()
+        self.editor = DeskEditor(self)
+
+    def end_edit(self):
+        """«Готово» / Esc: убрать слой, вернуть виджеты (уже на новых местах) и свёрнутые окна."""
+        if not self.editor:
+            return
+        self.editor.close()
+        self.editor = None
+        for ww in self.wins.values():
+            h = ww.hwnd()
+            if h:
+                user32.ShowWindow(h, 8)          # SW_SHOWNA
+                send_to_bottom(ww.win)
+                ww.view.unhide()                 # браузер внутри спрятанного окна сам не просыпается
+        self.apply(self.cfg)
+        self.rev = None                          # перечитать настройки — последнее сохранение могло прийти позже
+        restore_windows(self.minimized)
+        self.minimized = []
+        if self.settings:
+            self.settings.view.post({"t": "config"})
+            self.settings.bar.restore()
 
     def menu(self):
         m = tk.Menu(self.root, tearoff=0)
         m.add_command(label="Настроить виджеты", command=self.open_settings)
-        m.add_command(label="Режим редактирования", command=lambda: self.open_settings("edit"))
-        m.add_command(label="Открыть сайт в браузере", command=self.open_site)
+        m.add_command(label="Режим редактирования", command=self.edit_desk)
         m.add_separator()
         auto = tk.BooleanVar(self.root, value=autostart_get())
 
@@ -1701,7 +1767,6 @@ class App:
                 messagebox.showerror(APP, f"Не удалось изменить автозапуск:\n{ex}")
         m.add_checkbutton(label="Запускать вместе с Windows", variable=auto, command=toggle)
         m.add_command(label="Обновить виджеты", command=self.rebuild)
-        m.add_command(label=f"Отключить ПК от @{self.state.get('login') or 'аккаунта'}", command=lambda: self.logout())
         m.add_separator()
         m.add_command(label="Выход", command=self.quit)
         x, y = self.root.winfo_pointerxy()
@@ -1724,8 +1789,11 @@ class App:
 
     def quit(self):
         try:
+            self._write(STATE_PATH, self.state)
+            if self.editor:
+                self.editor.close()
+                restore_windows(self.minimized)
             if self.settings:
-                self._write(STATE_PATH, self.state)
                 self.settings.view.close()
             for ww in self.wins.values():
                 ww.view.close()

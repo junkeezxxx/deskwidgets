@@ -62,7 +62,7 @@ function save(now) {
 // отдельный вход (/api/apptoken). Программа может попросить: {t:'logout'} — выйти, {t:'go', page:'edit'} — редактор.
 const shell = window.chrome && window.chrome.webview;
 const goPage = new URLSearchParams(location.search).get('go');
-let shellState = null;
+let shellState = null, local = false;   // local — сайт поднят самой программой на ПК (без хостинга и входа)
 function shellHello() {
   return new Promise(res => {
     const on = e => {
@@ -81,6 +81,7 @@ if (shell) {
       await api('/api/logout', {method: 'POST'}).catch(() => {});
       location.replace('/');
     } else if (m.t === 'go' && m.page === 'edit' && cfg) editMode();
+    else if (m.t === 'config') load();             // поменяли в режиме редактирования на рабочем столе
   });
 }
 /** Программа без входа, а здесь вход есть — выдать ей свой (виджеты появятся на рабочем столе). */
@@ -131,7 +132,9 @@ async function start(me) {
   $('#auth').classList.add('hidden');
   $('#main').classList.remove('hidden');
   $('#who').textContent = '@' + me.login;
-  const linking = shell && !(shellState && shellState.token);
+  local = !!me.local;
+  document.documentElement.classList.toggle('local', local);
+  const linking = shell && !local && !(shellState && shellState.token);
   await load(!!linkCode || linking);
   if (linkCode) askLink();
   if (linking) { await linkShell(); setTimeout(() => load(), 5000); }
@@ -189,7 +192,13 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   if (b.dataset.p === 'general') renderGeneral();
 });
 function render() { renderList(); renderEditor(); renderGeneral(); }
-function editMode() { save(true).then(() => { location.href = '/edit.html'; }); }
+/** Режим редактирования: в программе на ПК — прямо на рабочем столе (её окно-слой), на сайте — отдельная страница. */
+function editMode() {
+  save(true).then(() => {
+    if (shell && local) shell.postMessage({t: 'edit'});
+    else location.href = '/edit.html';
+  });
+}
 $('#edit1').onclick = editMode;
 $('#edit2').onclick = editMode;
 
@@ -839,7 +848,10 @@ function renderGeneral() {
     const w = {id: 'pv' + k, kind: 'clock', size: [4, 2], style: st, opt: {seconds: false}};
     skinPreviews.push(DW.mount(d.querySelector('.sp > div'), w, {skin: k, gap: 3, width: 200, height: 100, glass: glassCtx(w)}));
   }
-  if (desk) {
+  if (desk && local) {
+    $('#desk-info').textContent = `Экран ${desk.screen[0]}×${desk.screen[1]}, сетка значков ${desk.grid.cw}×${desk.grid.ch} px, ` +
+      `масштаб ${Math.round((desk.scale || 1) * 100)} %. Всё хранится на этом ПК, интернет нужен только для погоды.`;
+  } else if (desk) {
     const ago = Math.round((Date.now() / 1000 - (desk.seen || 0)) / 60);
     $('#desk-info').textContent = `ПК подключён: экран ${desk.screen[0]}×${desk.screen[1]}, сетка значков ` +
       `${desk.grid.cw}×${desk.grid.ch} px, масштаб ${Math.round((desk.scale || 1) * 100)} %. ` +

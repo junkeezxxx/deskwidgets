@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=8">
+<link rel="stylesheet" href="/css/widgets.css?v=9">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
     font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
@@ -53,6 +53,17 @@
   #addm.on { display: block; }
   #addm div { padding: 7px 10px; border-radius: 8px; cursor: pointer; color: #c3cad8; }
   #addm div:hover { background: #1d2430; color: #fff; } #addm span { color: #5a86e0; display: inline-block; width: 34px; }
+  /* на рабочем столе (программа на ПК, ?desk=1): прозрачный слой поверх стола, без снимков и уменьшения */
+  html.desk, html.desk body { background: rgba(4, 6, 10, .30); }
+  html.desk #view { top: 0; }
+  html.desk #stage { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+  html.desk #wall, html.desk #icons, html.desk #task, html.desk #snap { display: none; }
+  html.desk #grid { opacity: .55; } html.desk body.moving #grid { opacity: 1; }
+  html.desk #bar { top: auto; bottom: 18px; left: 50%; right: auto; transform: translateX(-50%); height: 52px;
+    width: max-content; max-width: calc(100% - 40px); border: 1px solid #283040; border-radius: 16px;
+    background: rgba(10, 12, 16, .94); box-shadow: 0 18px 50px -12px rgba(0, 0, 0, .9); }
+  html.desk #bar .t { flex: none; }
+  html.desk #addm { top: auto; bottom: calc(100% + 6px); }
 </style>
 </head>
 <body>
@@ -72,8 +83,11 @@
     <div id="ghost" class="ghost"></div>
   </div>
 </div>
-<script src="/js/core.js?v=8"></script>
+<script src="/js/core.js?v=9"></script>
 <script>
+const DESK = new URLSearchParams(location.search).has('desk');
+const shell = window.chrome && window.chrome.webview;
+if (DESK) document.documentElement.classList.add('desk');
 /* Режим редактирования — только на сайте. Фон — рабочий стол ПК: при входе страница просит программу на ПК
    (/api/desk/request) снять значки и прислать обои; программа замечает просьбу при опросе /api/rev.
    Координаты — логические пиксели экрана ПК (физические / scale); сетка — ячейки значков, карточки квадратные,
@@ -119,6 +133,12 @@ function useDesk(info) {
 }
 function fit() {
   if (!G) return;
+  if (DESK) {     // окно программы закрывает рабочую область экрана, 1 px страницы = 1 логический px экрана
+    const s = D.scale || 1, wk = D.work || [0, 0, 0, 0];
+    k = 1; stage.style.transform = 'none';
+    stage.style.left = -wk[0] / s + 'px'; stage.style.top = -wk[1] / s + 'px';
+    return;
+  }
   const v = $('#view'), pad = 24;
   k = Math.min((v.clientWidth - 2 * pad) / G.W, (v.clientHeight - 2 * pad) / G.H);
   stage.style.transform = `scale(${k})`;
@@ -206,6 +226,8 @@ function place(w) {
 /** Обои под «жидким стеклом» — те же, что фон редактора. */
 function glassCtx(p) {
   const wall = D && D.wall;
+  if (DESK) return wall && wall.has && D.wkey ?
+    {src: `/api/wall/${D.wkey}?s=${wall.sig}`, style: wall.style, screen: [G.W, G.H], x: p.x, y: p.y} : null;
   if (!wall || !wall.has || !D.shot) return null;
   return {src: `/api/desk/wall?t=${wall.sig || D.shot}`, style: wall.style, screen: [G.W, G.H], x: p.x, y: p.y};
 }
@@ -218,7 +240,7 @@ function remove(id) {
 function save() {
   clearTimeout(saveJob);
   saveJob = setTimeout(async () => {
-    try { await api('/api/config', {method: 'PUT', body: {cfg}}); status('сохранено — виджеты на ПК обновятся за пару секунд', 'ok'); }
+    try { await api('/api/config', {method: 'PUT', body: {cfg}}); status(DESK ? 'сохранено' : 'сохранено — виджеты на ПК обновятся за пару секунд', 'ok'); }
     catch (e) { status('! не сохранилось: ' + e.message, 'bad'); }
   }, 300);
 }
@@ -292,6 +314,7 @@ addEventListener('pointerup', () => {
 document.getElementById('done').onclick = async () => {
   clearTimeout(saveJob);
   await api('/api/config', {method: 'PUT', body: {cfg}}).catch(() => {});
+  if (DESK && shell) return shell.postMessage({t: 'done'});
   location.href = '/';
 };
 addEventListener('keydown', e => { if (e.key === 'Escape') $('#done').click(); });
@@ -315,7 +338,24 @@ $('#add').onclick = e => { e.stopPropagation(); addm.classList.toggle('on'); };
 document.addEventListener('click', () => addm.classList.remove('on'));
 addEventListener('resize', fit);
 
+/** Программа на ПК присылает свой рабочий стол: экран, рабочая область, сетка значков, обои для стекла. */
+function deskInfo() {
+  return new Promise(res => {
+    const on = e => { if (e.data && e.data.t === 'desk') { shell.removeEventListener('message', on); res(e.data.info); } };
+    shell.addEventListener('message', on);
+    shell.postMessage({t: 'hello'});
+  });
+}
 (async () => {
+  if (DESK && shell) {
+    $('#bar .t').innerHTML = '<b>[edit]</b> тяни виджет — переместить, за уголок — размер';
+    const [r, info] = await Promise.all([api('/api/config'), deskInfo()]);
+    cfg = DW.migrate(r.cfg);
+    useDesk(info);
+    if (DW.fixCells(cfg, G)) save();
+    layoutAll();
+    return;
+  }
   let r, d;
   try { [r, d] = await Promise.all([api('/api/config'), api('/api/desk')]); }
   catch (e) { location.href = '/'; return; }

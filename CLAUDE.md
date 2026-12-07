@@ -2,30 +2,34 @@
 
 Пиши пользователю по-русски. Все изменения вноси прямо в файлы этой папки.
 
-**После изменения `desktop/deskwidgets.py` пересобирай exe: `python build.py --site <адрес сайта>`** (≈10 с) и
+**После изменения `desktop/deskwidgets.py`, `app.py` или `static/` пересобирай exe: `python build.py`** (≈10 с) и
 проверяй, что в выводе есть «> готово». Пользователь разрешил самому закрывать запущенную программу ради
 пересборки: `build.py` делает это сам — флаг-файл `%APPDATA%\DeskWidgets\quit` → программа выходит, exe
 заменяется и запускается снова с `--no-settings`. Если не закрылась — `taskkill /IM DeskWidgets.exe` (/F при нужде).
-Изменения сайта (`app.py`, `static/`) exe не требуют — их надо закоммитить и запушить, хостинг подтянет.
+Сайт (`app.py` + `static/`) теперь вшит в exe — без пересборки программа их изменений не увидит. Хостинг (Wispbyte)
+больше не нужен программе; коммит/пуш — как обычно.
 
-## Архитектура (декабрь 2026: всё перенесено на сайт)
-- **Сайт** (`app.py` + `static/`) рисует всё: виджеты, циферблаты, настройщик, режим редактирования.
-  Хостинг — Wispbyte (Pterodactyl, Python egg, `app.py`, порт `SERVER_PORT`), как у VibeStore пользователя.
-  Репозиторий — приватный `github.com/junkeezxxx/deskwidgets` (ветка `main`), Wispbyte тянет его с токеном.
-- **Программа для ПК** (`desktop/deskwidgets.py` → `DeskWidgets.exe`) — «пустышка», только показывает виджеты:
-  окна на сетке значков, в каждом WebView2 с `/w.html`, данные ПК (CPU/RAM/диск/батарея/аптайм) в страницы.
-  Окно программы (`SettingsWindow`, декабрь 2026 — пользователь захотел снова приложение): шапка как у прежней
-  Tk-программы (`TitleBar`: окно без рамки, полоса 22 px #141415, «> DESK WIDGETS», кнопки Windows 11, края для
-  размера, DWM-скругление), под ней — тот же настройщик сайта (`/`) во WebView2. Открывается при ручном запуске
-  (не при `--autostart`/`--no-settings`), из меню и второй копией (флаг `open_settings`); закрытие — только окно.
-  Положение — `shell.json` `win`. ПКМ на виджете — меню: настроить, редактирование, сайт в браузере, автозапуск,
-  обновить, отключить ПК, выход.
-- **Вход в окне программы**: страница шлёт `{t:'hello'}`, программа отвечает `{t:'state', token, login}`;
-  есть токен — `POST /api/adopt` (Bearer → cookie того же входа). Нет токена, а на странице вошли — `POST /api/apptoken`
-  (новый вход для программы) → `{t:'token'}` → `App.linked`. «Выйти» в окне = отключить ПК (`{t:'logout'}` в обе
-  стороны). `?go=edit` / `{t:'go',page:'edit'}` — режим редактирования. Старый путь с кодом (`/api/link/*`,
-  `/?link=КОД`) на сайте остался, `LinkWindow` из программы убран.
-  При первом подключении включается автозапуск; если аккаунт пустой, а есть старый `config.json` — он заливается.
+## Архитектура (декабрь 2026: программа целиком на ПК, без хостинга)
+- **Программа** (`desktop/deskwidgets.py` → `DeskWidgets.exe`) сама поднимает сайт: `dwserver.serve_local()` из
+  `app.py` — `ThreadingHTTPServer` только на `127.0.0.1` (порт 47615, занят — 47616/47617/любой), данные
+  `%APPDATA%\DeskWidgets\data` (та же SQLite), один пользователь без входа (`LOCAL`, `/api/me` → `local:true`),
+  проверка Host/Origin (`foreign()` — защита от DNS rebinding). exe содержит `app.py` и `static/` (`--add-data`).
+  Интернет нужен только погоде (Open-Meteo) и шрифту.
+- Окно программы (`SettingsWindow`): шапка как у прежней Tk-программы (`TitleBar`: без рамки, полоса 22 px #141415,
+  «> DESK WIDGETS», кнопки Windows 11, края для размера, DWM-скругление), под ней — настройщик `/` во WebView2.
+  Открывается при ручном запуске (не при `--autostart`/`--no-settings`), из меню и второй копией; положение — `shell.json` `win`.
+  В локальном режиме `app.js` прячет вход/выход/пароль (`html.local`).
+- **Режим редактирования — прямо на рабочем столе** (`DeskEditor`): `minimize_windows()` сворачивает чужие окна
+  (как Win+M), окна виджетов прячутся (SW_HIDE), поверх рабочей области — окно topmost, прозрачное (DWM), в нём
+  `/edit.html?desk=1`: страница шлёт `{t:'hello'}` → `{t:'desk', info}` (экран, work, scale, сетка, обои+wkey),
+  рисует виджеты на их местах (1 px страницы = 1 логический px, сдвиг на начало рабочей области), каждое изменение —
+  PUT конфига; «Готово»/Esc → `{t:'done'}` → `end_edit`: окна показываются (+`unhide`), `apply`, окна возвращаются.
+  Пока идёт редактирование, `apply` только запоминает конфиг, `watch_health` молчит. Без снимков экрана.
+  Настройщик: кнопка «Режим редактирования» → `{t:'edit'}`; после редактирования программа шлёт `{t:'config'}`.
+- Первый запуск после хостинга (`import_old`, синхронно до окон, `shell.json` `imported`): конфиг с прежнего сайта
+  (`remote` = старый token, `OLD_SITE`), иначе `cache.json`/`config.json`; фото — `OLD_SITE/api/pic/<key>` (без входа).
+- Сайт на хостинге (`app.py` без `serve_local`, вход/аккаунты/коды, `edit.html` со снимком стола) остался как был.
+- ПКМ на виджете — меню: настроить, редактирование, автозапуск, обновить, выход.
 - Старый `widgets.py` (всё на Tk) удалён; в нём были те же стили/циферблаты — логика перенесена в `core.js`.
 
 ## Файлы
@@ -65,16 +69,15 @@
   настройщик в стиле VIBE STORE (вход, «Виджеты»: плитки с живым предпросмотром тем/цифр/полос, кнопка
   «▶ Анимации», выбор города погоды; «Общие»: стили, сетка, автозапуск, пароль). Шрифт сайта — Geist Mono
   (Google Fonts), логотип — SVG «плитки» + `desk/widgets_`.
-- `desktop/deskwidgets.py` — оболочка: WinAPI (send_to_bottom, сетка значков `icon_grid`, CPU/RAM/батарея,
-  снимок значков `desktop_icons_png` — PrintWindow списка значков на чёрном, чёрное → прозрачное (длинное целое
-  вместо цикла по пикселям, ~0.2 с), `wallpaper_info` — TranscodedWallpaper + стиль из реестра,
+- `desktop/deskwidgets.py` — программа: WinAPI (send_to_bottom, сетка значков `icon_grid`, CPU/RAM/батарея,
+  `minimize_windows`/`restore_windows`, `wallpaper_info` — TranscodedWallpaper + стиль из реестра,
   автозапуск, мьютекс `Global\DeskWidgetsSingleInstance`), WebView2 через ctypes без WebView2Loader
   (`CreateWebViewEnvironmentWithOptionsInternal` из `EmbeddedBrowserWebView.dll`, номера методов vtable из
-  WebView2.idl; NavigationCompleted с ошибкой → повтор через 5 с), `WidgetWindow`, `LinkWindow`, `layout()`,
-  `App` (опрос `/api/rev` раз в 2 с, `apply` расставляет окна, `snapshot` в фоне, `tick_sys` раз в секунду).
-  Файлы в `%APPDATA%\DeskWidgets`: `shell.json` (site, token, answered, wall, shot), `cache.json` (последний конфиг),
-  старый `config.json` — заливается при подключении к пустому аккаунту.
-  `DEFAULT_SITE` — адрес сайта, `build.py --site` подменяет его при сборке; `--site URL` при запуске запоминает адрес.
+  WebView2.idl; NavigationCompleted с ошибкой → повтор через 5 с), `WidgetWindow`, `SettingsWindow`, `DeskEditor`,
+  `layout()`, `App` (опрос локального `/api/rev` раз в 2 с, `apply` расставляет окна, `snapshot` — обои и ответ
+  на просьбу настройщика, `tick_sys` раз в секунду).
+  Файлы в `%APPDATA%\DeskWidgets`: `data/` (сайт), `shell.json` (local, imported, remote, win, wall, wkey, answered),
+  `cache.json` (последний конфиг), старый `config.json`.
   Приложения для «Папки»: `start_apps()` (PowerShell `Get-StartApps`, без справок/ссылок/деинсталляторов),
   значки `app_icon_png` (IShellItemImageFactory из `shell:AppsFolder\id`, premultiplied BGRA → PNG), `scan_apps`,
   `App.send_apps` (в фоне: при старте через 20 с, раз в 6 ч, по просьбе редактора — если старше 10 мин),

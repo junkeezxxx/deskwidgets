@@ -40,6 +40,7 @@ LINK_TTL = 15 * 60
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 _lock = threading.Lock()
+LOCAL = None      # программа на ПК подняла сайт у себя (serve_local): один пользователь, вход не нужен
 
 
 def db():
@@ -135,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
+        if LOCAL or not sys.stderr:      # в программе без консоли sys.stderr = None — запись уронила бы ответ
+            return
         if "/api/rev" not in (args[0] if args else ""):
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
@@ -180,6 +183,8 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def user(self, c):
+        if LOCAL:
+            return LOCAL
         tok = self.token()
         if not tok:
             return None
@@ -197,19 +202,39 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def foreign(self):
+        """Локальный режим: отвечать только своим страницам (адрес 127.0.0.1/localhost) — защита от чужих сайтов
+        в браузере, которые подменяют DNS на 127.0.0.1."""
+        if not LOCAL:
+            return False
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        origin = self.headers.get("Origin")
+        if host in ("127.0.0.1", "localhost") and (not origin or urlparse(origin).hostname in ("127.0.0.1", "localhost")):
+            return False
+        self.send(403, "forbidden", "text/plain; charset=utf-8")
+        return True
+
     def do_GET(self):
+        if self.foreign():
+            return
         path = urlparse(self.path).path
         if path.startswith("/api/"):
             return self.api("GET", path)
         self.static(path)
 
     def do_POST(self):
+        if self.foreign():
+            return
         self.api("POST", urlparse(self.path).path)
 
     def do_PUT(self):
+        if self.foreign():
+            return
         self.api("PUT", urlparse(self.path).path)
 
     def do_PATCH(self):
+        if self.foreign():
+            return
         self.api("PATCH", urlparse(self.path).path)
 
     def static(self, path):
@@ -324,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             c.execute("DELETE FROM sessions WHERE token=?", (self.token(),))
             return self.send(200, {"ok": True}, headers=self.cookie("", 0))
         if path == "/api/me":
-            return self.send(200, {"login": u["login"], "token": self.token()})
+            return self.send(200, {"login": u["login"], "token": self.token(), "local": bool(LOCAL)})
         if path == "/api/rev":
             return self.send(200, {"rev": get_config(c, u["id"])[1], "snap": desk(c, u["id"])[1]})
         if path == "/api/config":
@@ -457,6 +482,48 @@ class Handler(BaseHTTPRequestHandler):
             info, req = desk(c, uid)
             return self.send(200, {"info": info, "req": req, "now": time.time()})
         self.err(404, "нет такого метода")
+
+
+def import_pic(key, data, uid=None):
+    """Фото, перенесённое с сайта на хостинге в локальный режим (тот же ключ — конфиг не меняется)."""
+    if not key or "/" in key or "\\" in key or ".." in key:
+        return
+    os.makedirs(PICS, exist_ok=True)
+    with open(os.path.join(PICS, key), "wb") as f:
+        f.write(data)
+    with _lock, db() as c:
+        c.execute("INSERT OR IGNORE INTO pics(key,user_id,created) VALUES(?,?,?)",
+                  (key, uid or LOCAL["id"], time.time()))
+
+
+def serve_local(data_dir, static_dir=None, ports=(47615, 47616, 47617, 0)):
+    """Сайт внутри программы на ПК: только 127.0.0.1, данные в data_dir, один пользователь без входа.
+    Возвращает адрес (http://127.0.0.1:порт), сервер работает в фоновом потоке."""
+    global DATA, DB_PATH, DESK, APPICONS, PICS, STATIC, LOCAL
+    DATA = data_dir
+    DB_PATH = os.path.join(DATA, "deskwidgets.sqlite")
+    DESK, APPICONS, PICS = (os.path.join(DATA, n) for n in ("desk", "appicons", "pics"))
+    if static_dir:
+        STATIC = static_dir
+    mimetypes.add_type("application/javascript", ".js")
+    mimetypes.add_type("text/css", ".css")
+    init_db()
+    with db() as c:
+        r = c.execute("SELECT id, login FROM users ORDER BY id LIMIT 1").fetchone()
+        if not r:
+            c.execute("INSERT INTO users(login,salt,hash,created) VALUES('local','','',?)", (time.time(),))
+            r = c.execute("SELECT id, login FROM users ORDER BY id LIMIT 1").fetchone()
+        LOCAL = {"id": r["id"], "login": r["login"]}
+    srv = None
+    for port in ports:      # постоянный порт — у страниц один и тот же адрес (localStorage: таймер, кэш погоды)
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            break
+        except OSError:
+            continue
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}"
 
 
 def main():

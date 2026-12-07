@@ -11,6 +11,8 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.5 var(--mono);
   -webkit-font-smoothing: antialiased; }
 .hidden { display: none !important; }
+/* программа на ПК (локальный сайт): входа и аккаунта нет */
+.local #logout, .local #who, .local .acc-card, .local .web-only { display: none !important; }
 ::selection { background: rgba(90, 134, 224, .35); }
 * { scrollbar-width: thin; scrollbar-color: #252c39 transparent; }
 .muted { color: var(--muted); }

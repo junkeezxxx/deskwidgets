@@ -3,9 +3,9 @@
 Сборка DeskWidgets.exe (один файл, без консоли) через PyInstaller.
 
     python build.py                          — или «Собрать exe.bat»
-    python build.py --site https://адрес     — вшить адрес сайта (иначе DEFAULT_SITE из desktop/deskwidgets.py)
 
-Собирается тонкая оболочка desktop/deskwidgets.py: окна на рабочем столе + WebView2 со страницами сайта.
+Собирается программа целиком: desktop/deskwidgets.py + сайт (app.py и static/) внутри exe —
+сайт поднимается самой программой на 127.0.0.1, хостинг не нужен.
 
 Иконка рисуется здесь же (только стандартная библиотека: PNG кодируется вручную через zlib),
 готовый файл кладётся в корень проекта: DeskWidgets.exe.
@@ -13,7 +13,6 @@ PyInstaller нужен только для сборки:  python -m pip install 
 """
 import ctypes
 import os
-import re
 import shutil
 import struct
 import subprocess
@@ -133,24 +132,9 @@ def make_ico(path, sizes=(16, 24, 32, 48, 64, 128, 256)):
 
 # ---------------------------------------------------------------- сборка
 def source():
-    """Исходник оболочки; с --site URL — копия с другим DEFAULT_SITE в build/src."""
-    src = os.path.join(ROOT, "desktop", "deskwidgets.py")
-    if "--site" not in sys.argv:
-        return src
-    i = sys.argv.index("--site")
-    site = sys.argv[i + 1].rstrip("/") if i + 1 < len(sys.argv) else ""
-    if not site.startswith(("http://", "https://")):
-        raise SystemExit("! --site: нужен адрес вида https://example.com")
-    text = open(src, encoding="utf-8").read()
-    text, n = re.subn(r'^DEFAULT_SITE = "[^"]*"', f'DEFAULT_SITE = "{site}"', text, count=1, flags=re.M)
-    if not n:
-        raise SystemExit("! не нашёл DEFAULT_SITE в deskwidgets.py")
-    os.makedirs(os.path.join(BUILD, "src"), exist_ok=True)
-    out = os.path.join(BUILD, "src", "deskwidgets.py")
-    with open(out, "w", encoding="utf-8") as f:
-        f.write(text)
-    print("> адрес сайта:", site)
-    return out
+    if "--site" in sys.argv:
+        print("> --site больше не нужен: сайт теперь внутри программы")
+    return os.path.join(ROOT, "desktop", "deskwidgets.py")
 
 
 def main():
@@ -163,7 +147,8 @@ def main():
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--noconsole",
            "--name", "DeskWidgets", "--icon", ico,
            "--distpath", os.path.join(BUILD, "dist"), "--workpath", os.path.join(BUILD, "work"),
-           "--specpath", BUILD, src]
+           "--specpath", BUILD, "--paths", ROOT, "--hidden-import", "app",
+           "--add-data", os.path.join(ROOT, "static") + os.pathsep + "static", src]
     r = subprocess.run(cmd, cwd=ROOT)
     if r.returncode:
         print("! PyInstaller завершился с ошибкой", r.returncode)
