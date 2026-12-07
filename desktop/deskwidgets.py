@@ -489,6 +489,8 @@ class WebEnv:
         create.restype = _HR
         create.argtypes = [wintypes.BOOL, ctypes.c_int, wintypes.LPCWSTR, _VP, _VP]
         os.makedirs(WEB_DATA, exist_ok=True)
+        # Chromium сам прячет окна, которые считает перекрытыми; виджеты лежат под всеми окнами — их прятал
+        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-features=CalculateNativeWinOcclusion")
         hr = create(True, 0, WEB_DATA, None, _Handler(cls._done).ptr)
         if hr < 0:
             cls.failed = "WebView2: 0x%08x" % (hr & 0xFFFFFFFF)
@@ -617,6 +619,23 @@ class WebView:
         self.size = (w, h)
         if self.ctrl:
             _com(self.ctrl, 6, [wintypes.RECT], wintypes.RECT(0, 0, w, h))            # put_Bounds
+
+    def unhide(self):
+        """Браузер внутри окна оказался скрыт (окно виджета видно, а в нём пусто) — показать снова.
+        True — пришлось чинить."""
+        if not self.ctrl or self.closed:
+            return False
+        child = user32.FindWindowExW(self.hwnd, None, "Chrome_WidgetWin_0", None)
+        vis = wintypes.BOOL()
+        _com(self.ctrl, 3, [ctypes.POINTER(wintypes.BOOL)], ctypes.byref(vis))           # get_IsVisible
+        if vis.value and (not child or user32.IsWindowVisible(child)):
+            return False
+        _com(self.ctrl, 4, [wintypes.BOOL], False)                                    # put_IsVisible —
+        _com(self.ctrl, 4, [wintypes.BOOL], True)                                     # заново, чтобы ожил рендер
+        _com(self.ctrl, 23, [])                                                       # NotifyParentWindowPositionChanged
+        if child and not user32.IsWindowVisible(child):
+            user32.ShowWindow(child, 8)                                               # SW_SHOWNA
+        return True
 
     def focus(self):
         if self.ctrl:
@@ -1213,6 +1232,8 @@ class App:
                         self.recreate(wid)
                     else:
                         ww.repin(prog)
+                        if ww.view.unhide():
+                            print(f"watch: {wid}: браузер был скрыт — показал", file=sys.stderr)
         except Exception as ex:
             print("watch:", ex, file=sys.stderr)
         self.root.after(5000, self.watch_health)

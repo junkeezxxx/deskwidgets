@@ -91,7 +91,10 @@
   is released`) — пропадают все виджеты. Только `WebView.later(fn, delay)` → выполняет `App.pump` (раз в 100 мс).
 - Сторож `watch_health` (раз в 5 с): окно уничтожено (перезапуск Проводника) / браузер не создался или упал
   (`ProcessFailed`) / страница не загрузилась / нет `alive` дольше 45 с → `recreate` (пауза растёт с `attempt`);
-  смена владельца Progman → `repin`. Браузер упал целиком → `WebEnv.reset()` + `rebuild()` (`on_crash`).
+  смена владельца Progman → `repin`; браузер внутри окна скрыт (`Chrome_WidgetWin_0` невидим — окно виджета есть, а
+  на столе пусто; так было после переноса виджетов) → `WebView.unhide()` (put_IsVisible false→true + SW_SHOWNA).
+  Плюс `--disable-features=CalculateNativeWinOcclusion` (WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) — Chromium прячет
+  окна, которые считает перекрытыми, а виджеты лежат под всеми окнами. Браузер упал целиком → `WebEnv.reset()` + `rebuild()` (`on_crash`).
 - Старт (`App.start`) ждёт, пока Проводник создаст рабочий стол (до 2 мин) — при автозапуске иначе окна без
   владельца уходят под стол. Автозапуск включён по умолчанию, выключение в меню запоминается (`autostart_off`).
   401 от сайта — выход только после 3 подряд, и виджеты остаются на столе (`logout(keep=True)`).
