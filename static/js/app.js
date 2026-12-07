@@ -615,6 +615,12 @@ function renderEditor() {
   killTiles();
   E.innerHTML = '';
   const w = cfg.widgets.find(x => x.id === sel);
+  const head = $('#ed-head'), acts = $('#ed-actions');
+  head.innerHTML = ''; acts.innerHTML = '';
+  if (w) {
+    head.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${DW.esc(K[w.kind].title)}</b>` +
+      `<span>${DW.esc(widgetSub(w))}</span></div><span class="pill">${w.size[0]}×${w.size[1]}</span>`;
+  }
   if (!w) {
     E.innerHTML = '<div class="empty"><p class="muted">На столе пока нет виджетов.</p><button class="btn blue">+ Добавить виджет</button></div>';
     E.querySelector('button').onclick = openAdd;
@@ -822,7 +828,9 @@ function renderEditor() {
     save();
     render();
   };
-  r3.append(all, del);
+  del.textContent = '✕  Удалить';
+  r3.append(all);
+  acts.append(del);
   c3.append(r3);
   E.append(c3);
   requestAnimationFrame(drawPreview);

@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=11">
-<link rel="stylesheet" href="/css/app.css?v=11">
+<link rel="stylesheet" href="/css/widgets.css?v=12">
+<link rel="stylesheet" href="/css/app.css?v=12">
 </head>
 <body>
 
@@ -63,22 +63,22 @@
       <button class="btn" id="link-no">Отмена</button>
     </div>
 
-    <!-- Виджеты: список слева, настройки выбранного справа -->
+    <!-- Виджеты: две панели, каждая листается сама; шапка и низ панелей на месте -->
     <div class="page" id="p-widgets">
-      <div class="head">
-        <h1>&gt; Виджеты<span class="cur">_</span></h1>
-        <div class="row">
-          <button class="btn" id="edit1" title="Двигать и менять размер прямо на рабочем столе">:: Расставить на столе</button>
-          <button class="btn blue" id="add">+ Добавить виджет</button>
-        </div>
-      </div>
       <div class="cols">
-        <div class="list-col">
-          <div class="cap">// на рабочем столе <span id="count" class="muted"></span></div>
-          <div id="list"></div>
-          <p class="muted tip">Нажми на виджет — справа его вид, размер и параметры. Двигать по столу — «Расставить на столе».</p>
-        </div>
-        <div class="ed-col" id="editor"></div>
+        <section class="panel list-col">
+          <div class="ph"><span class="pt">Виджеты · на столе <b id="count"></b></span></div>
+          <div class="pb" id="list"></div>
+          <div class="pf"><button class="btn blue wide" id="add">+ Добавить виджет</button></div>
+        </section>
+        <section class="panel ed-col">
+          <div class="ph" id="ed-head"></div>
+          <div class="pb" id="editor"></div>
+          <div class="pf">
+            <div class="row" id="ed-actions"></div>
+            <button class="btn blue" id="edit1" title="Двигать и менять размер прямо на рабочем столе">:: Расставить на столе</button>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -140,7 +140,7 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=11"></script>
-<script src="/js/app.js?v=11"></script>
+<script src="/js/core.js?v=12"></script>
+<script src="/js/app.js?v=12"></script>
 </body>
 </html>

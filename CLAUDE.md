@@ -27,7 +27,7 @@
   [Настроить этот виджет → `{t:'select', id}` в настройщик, Убрать этот виджет], автозапуск, перезапустить, выход.
 - Настройщик ↔ окно программы: `hello` → `{t:'state', autostart, data}`; страница шлёт `theme` (цвета шапки
   `TitleBar.recolor`; при создании окна — `THEME_BAR[cfg.app_theme]`), `autostart`, `rebuild`, `open_data`, `quit`, `edit`.
-- Разделы настройщика: Виджеты (список + редактор; «+ Добавить» — окно `#dlg`: вид → для `STYLE_STEP`
+- Разделы настройщика: Виджеты (две панели `.panel` на всю высоту, у каждой шапка `.ph`, своя прокрутка `.pb` и низ `.pf` с действиями; «+ Добавить» — окно `#dlg`: вид → для `STYLE_STEP`
   clock/system/progress ещё и стиль плитками с предпросмотром), Оформление (стили виджетов + темы окна `THEMES`:
   `html[data-theme]` в `app.css`, выбор в localStorage `dw_theme` и `cfg.app_theme`), Программа (сетка, запуск, данные).
 - Порт встроенного сайта — `_LocalServer` без SO_REUSEADDR и с SO_EXCLUSIVEADDRUSE (иначе на Windows второй процесс
