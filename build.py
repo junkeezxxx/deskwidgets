@@ -170,9 +170,9 @@ def main():
         print("! DeskWidgets.exe занят — закрой виджеты (ПКМ → «Выход») и собери ещё раз.")
         return 1
     print(f"> готово: {EXE}  ({os.path.getsize(EXE) / 2**20:.1f} МБ)")
-    if was_running and "--no-run" not in sys.argv:
-        os.startfile(EXE, arguments="--no-settings")  # вернуть виджеты на стол, уже новой версией
-        print("> виджеты перезапущены")
+    if "--no-run" not in sys.argv:
+        os.startfile(EXE)  # всегда перезапустить новую версию — с окном программы, чтобы сразу видеть изменения
+        print("> программа перезапущена" if was_running else "> программа запущена")
     return 0
 
 

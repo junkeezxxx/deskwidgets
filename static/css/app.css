@@ -93,10 +93,12 @@ main:has(#p-widgets:not(.hidden)) { padding: 14px; height: 100vh; }
 .panel .pb { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
 .panel .pf { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px;
   border-top: 1px solid var(--border); background: color-mix(in srgb, var(--side) 85%, var(--bg)); }
-.panel .ph .g { width: 38px; height: 38px; flex: none; display: flex; align-items: center; justify-content: center;
+.ed-top { display: flex; align-items: center; gap: 12px; margin: 2px 4px 14px; }
+.ed-top:empty { display: none; }
+.ed-top .g, .panel .ph .g { width: 38px; height: 38px; flex: none; display: flex; align-items: center; justify-content: center;
   background: var(--card-2); border-radius: 10px; color: var(--accent); font-weight: 700; font-size: 12px; }
-.panel .ph .tt { flex: 1; min-width: 0; } .panel .ph .tt b { display: block; font-size: 15px; }
-.panel .ph .tt span { color: var(--muted); font-size: 12px; }
+.ed-top .tt { flex: 1; min-width: 0; } .ed-top .tt b { display: block; font-size: 15px; }
+.ed-top .tt span { color: var(--muted); font-size: 12px; }
 .pill { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); border-radius: 99px;
   padding: 3px 11px; font-size: 12px; font-weight: 700; }
 #p-widgets .list-col { width: 330px; gap: 0; }
