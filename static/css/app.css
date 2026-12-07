@@ -196,3 +196,31 @@ body.in-shell .hint-web { display: none; }
 .photo-pick .full-row { flex-basis: 100%; }
 .pv-host.ph-drag { cursor: grab; touch-action: none; }
 .pv-host.ph-drag.on { cursor: grabbing; }
+
+/* выбор приложений для «Папки» */
+.apps-pick { display: flex; flex-direction: column; gap: 10px; }
+.ap-chosen { display: flex; flex-wrap: wrap; gap: 6px; min-height: 38px; padding: 6px; border: 1px dashed var(--border);
+  border-radius: 10px; }
+.ap-hint { color: var(--muted, #888); font-size: 12px; align-self: center; padding: 0 6px; }
+.ap-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 5px; background: var(--pill);
+  border: 1px solid var(--border); border-radius: 9px; cursor: grab; font-size: 12px; max-width: 200px; }
+.ap-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-chip b { cursor: pointer; opacity: .55; padding: 0 3px; font-weight: 400; font-size: 15px; line-height: 1; }
+.ap-chip b:hover { opacity: 1; color: #e06c6c; }
+.ap-chip.drag { opacity: .4; } .ap-chip.over { border-color: var(--accent); background: var(--accent-soft); }
+.ap-chip img, .ap-chip i, .ap-app img, .ap-app i { width: 22px; height: 22px; flex: none; object-fit: contain; }
+.ap-chip i, .ap-app i { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;
+  background: var(--field); font-style: normal; font-size: 12px; }
+.ap-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ap-bar input { flex: 1; min-width: 160px; }
+.ap-note { font-size: 11px; color: var(--muted, #888); }
+.ap-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; max-height: 330px;
+  overflow: auto; padding: 2px; }
+.ap-app { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 7px; border-radius: 10px;
+  border: 1px solid transparent; cursor: pointer; font-size: 11px; text-align: center; }
+.ap-app img, .ap-app i { width: 36px; height: 36px; }
+.ap-app i { font-size: 17px; border-radius: 9px; }
+.ap-app span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-app:hover { background: var(--pill); }
+.ap-app.on { background: var(--accent-soft); border-color: var(--accent-line); }
+.ap-empty { grid-column: 1 / -1; padding: 18px; text-align: center; color: var(--muted, #888); font-size: 12px; }

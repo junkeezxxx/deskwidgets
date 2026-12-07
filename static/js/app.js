@@ -288,6 +288,138 @@ function shrinkImage(file) {
   });
 }
 /** Выбор фото (файл или перетаскивание файла), масштаб, «по центру», «убрать». */
+/** Выбор приложений для «Папки»: список присылает программа на ПК (/api/desk/apps). Сверху — выбранные (тянуть,
+    чтобы поменять порядок; × — убрать), ниже — поиск и все приложения ПК. */
+function appsPicker(w, done) {
+  const wrap = document.createElement('div');
+  wrap.className = 'apps-pick';
+  const sel = () => (Array.isArray(w.opt.apps) ? w.opt.apps : (w.opt.apps = []));
+  const icon = a => a.ic ? `<img src="/api/appicon/${DW.esc(a.ic)}.png" alt="" draggable="false">`
+    : `<i>${DW.esc((a.name || '?').slice(0, 1).toUpperCase())}</i>`;
+  const chosen = document.createElement('div');
+  chosen.className = 'ap-chosen';
+  const bar = document.createElement('div');
+  bar.className = 'ap-bar';
+  const q = document.createElement('input');
+  q.placeholder = 'поиск приложения…';
+  const refresh = document.createElement('button');
+  refresh.className = 'btn small';
+  refresh.textContent = 'Обновить с ПК';
+  const note = document.createElement('span');
+  note.className = 'ap-note';
+  bar.append(q, refresh, note);
+  const list = document.createElement('div');
+  list.className = 'ap-list';
+  wrap.append(chosen, bar, list);
+  let all = [], at = 0, drag = -1;
+
+  const drawChosen = () => {
+    chosen.innerHTML = '';
+    const s = sel();
+    if (!s.length) chosen.innerHTML = '<span class="ap-hint">папка пуста — нажми на приложения ниже</span>';
+    s.forEach((a, i) => {
+      const c = document.createElement('div');
+      c.className = 'ap-chip';
+      c.draggable = true;
+      c.title = 'тяни, чтобы поменять порядок';
+      c.innerHTML = icon(a) + `<span>${DW.esc(a.name)}</span><b title="убрать">×</b>`;
+      c.querySelector('b').onclick = () => { s.splice(i, 1); upd(); };
+      c.ondragstart = e => { drag = i; c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; };
+      c.ondragend = () => { drag = -1; c.classList.remove('drag'); };
+      c.ondragover = e => { if (drag >= 0) { e.preventDefault(); c.classList.add('over'); } };
+      c.ondragleave = () => c.classList.remove('over');
+      c.ondrop = e => {
+        e.preventDefault();
+        if (drag < 0 || drag === i) return;
+        const [m] = s.splice(drag, 1);
+        s.splice(i, 0, m);
+        drag = -1;
+        upd();
+      };
+      chosen.append(c);
+    });
+  };
+  const drawList = () => {
+    list.innerHTML = '';
+    if (!all.length) {
+      list.innerHTML = '<div class="ap-empty">Список приложений ещё не пришёл с ПК. Запусти программу DeskWidgets на ' +
+        'компьютере — она пришлёт его сама (≈20 секунд).</div>';
+      return;
+    }
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const ids = new Set(sel().map(a => a.id));
+    let n = 0;
+    for (const a of all) {
+      const low = a.name.toLowerCase();
+      if (words.some(x => !low.includes(x))) continue;
+      const t = document.createElement('div');
+      t.className = 'ap-app' + (ids.has(a.id) ? ' on' : '');
+      t.title = a.name;
+      t.innerHTML = icon(a) + `<span>${DW.esc(a.name)}</span>`;
+      t.onclick = () => {
+        const s = sel(), i = s.findIndex(x => x.id === a.id);
+        if (i >= 0) s.splice(i, 1);
+        else s.push({id: a.id, name: a.name, ic: a.ic});
+        upd();
+      };
+      list.append(t);
+      n++;
+    }
+    if (!n) list.innerHTML = '<div class="ap-empty">ничего не нашлось</div>';
+  };
+  const upd = () => { drawChosen(); drawList(); done(); };
+  const ago = () => {
+    if (!at) return 'список ещё не приходил';
+    const m = Math.round((Date.now() / 1000 - at) / 60);
+    return 'с ПК: ' + all.length + ' прил. · ' + (m < 1 ? 'только что' : m < 60 ? m + ' мин назад' : Math.round(m / 60) + ' ч назад');
+  };
+  const load = async () => {
+    try {
+      const d = await api('/api/desk/apps');
+      all = (d.apps || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      at = d.at || 0;
+      // иконки и названия выбранных — свежие с ПК (значок мог обновиться)
+      const by = new Map(all.map(a => [a.id, a]));
+      let fresh = false;
+      for (const a of sel()) {
+        const b = by.get(a.id);
+        if (b && (b.ic !== a.ic || b.name !== a.name)) { a.ic = b.ic; a.name = b.name; fresh = true; }
+      }
+      note.textContent = ago();
+      drawChosen();
+      drawList();
+      if (fresh) done();
+    } catch (e) { note.textContent = 'не загрузилось: ' + e.message; }
+  };
+  // попросить программу прислать список заново и подождать его (программа спрашивает сайт раз в 2 с)
+  let asking = false;
+  const ask = async manual => {
+    if (asking) return;
+    asking = true;
+    refresh.disabled = true;
+    const was = at;
+    note.textContent = 'жду список с ПК…';
+    try {
+      await api('/api/desk/request', {method: 'POST'});
+      for (let i = 0; i < 20 && at === was; i++) {
+        await new Promise(r => setTimeout(r, 2500));
+        await load();
+      }
+      if (at === was) {
+        note.textContent = ago();
+        if (manual) toast(was ? 'список с ПК и так свежий (обновляется не чаще раза в 10 минут)' : 'ПК не ответил — программа запущена?', !was);
+      } else if (manual) toast('список приложений обновлён');
+    } catch (e) { toast('не получилось: ' + e.message, true); }
+    asking = false;
+    refresh.disabled = false;
+  };
+  refresh.onclick = () => ask(true);
+  q.oninput = drawList;
+  drawChosen();
+  load().then(() => { if (Date.now() / 1000 - at > 600) ask(false); });
+  return wrap;
+}
+
 function photoPicker(w, done, getPreview) {
   const wrap = document.createElement('div');
   wrap.className = 'photo-pick';
@@ -454,6 +586,7 @@ function renderEditor() {
         for (const [v, n] of choices) ctl.add(new Option(n, v, false, String(v) === String(val)));
         ctl.onchange = () => { w.opt[key] = ctl.value; fixSize(w); changed(true); };
       } else if (type === 'place') ctl = placePicker(w, () => changed(true));
+      else if (type === 'apps') ctl = appsPicker(w, () => changed());
       else if (type === 'photo') {
         const P = photoPicker(w, () => changed(true), () => preview);
         ctl = P.el;
@@ -468,7 +601,7 @@ function renderEditor() {
       }
       const box = document.createElement('div');
       box.append(ctl);
-      if (type === 'photo') { l.classList.add('full'); box.classList.add('full'); }
+      if (type === 'photo' || type === 'apps') { l.classList.add('full'); box.classList.add('full'); }
       f.append(l, box);
     }
     c2.append(f);

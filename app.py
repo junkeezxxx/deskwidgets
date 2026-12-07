@@ -10,6 +10,7 @@ DeskWidgets — сайт: виджеты рабочего стола, их на�
 Настройка и режим редактирования — только здесь, на сайте. ПК подключается к аккаунту кодом (/api/link/…),
 присылает сетку значков, а по просьбе редактора — снимок значков и обои (/api/desk…).
 """
+import base64
 import hashlib
 import hmac
 import json
@@ -32,6 +33,7 @@ SESSION_DAYS = 365
 MAX_BODY = 2 * 1024 * 1024
 MAX_FILE = 24 * 1024 * 1024          # снимок значков / обои
 DESK = os.path.join(DATA, "desk")
+APPICONS = os.path.join(DATA, "appicons")   # значки приложений ПК (файл = sha1 картинки, общий для всех)
 PICS = os.path.join(DATA, "pics")           # фото для виджета «Фото» (файл = случайный ключ)
 MAX_PIC = 8 * 1024 * 1024
 LINK_TTL = 15 * 60
@@ -84,6 +86,13 @@ def new_session(c, uid):
 def desk(c, uid):
     r = c.execute("SELECT info, req FROM desks WHERE user_id=?", (uid,)).fetchone()
     return (json.loads(r["info"]) if r and r["info"] else None), (r["req"] if r else 0)
+
+
+PNG_MAGIC = bytes([0x89]) + b"PNG"
+
+
+def is_sha(s):
+    return isinstance(s, str) and len(s) == 40 and all(ch in "0123456789abcdef" for ch in s)
 
 
 def sniff(data):
@@ -275,6 +284,15 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 data = f.read()
             return self.send(200, data, sniff(data), {"Cache-Control": "public, max-age=31536000, immutable"})
+        if path.startswith("/api/appicon/") and method in ("GET", "HEAD"):
+            # значок приложения для виджета «Папка» — без входа, имя = sha1 содержимого
+            key = path.rsplit("/", 1)[1].removesuffix(".png")
+            fp = os.path.join(APPICONS, key + ".png")
+            if not is_sha(key) or not os.path.isfile(fp):
+                return self.err(404, "нет значка")
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self.send(200, data, "image/png", {"Cache-Control": "public, max-age=31536000, immutable"})
         if path.startswith("/api/link/") and method == "GET":
             code = path.rsplit("/", 1)[1].upper()
             r = c.execute("SELECT token, login, created FROM links WHERE code=?", (code,)).fetchone()
@@ -378,6 +396,46 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 data = f.read()
             return self.send(200, data, sniff(data), {"Cache-Control": "no-cache"})
+        if path == "/api/desk/apps":
+            # список приложений ПК (присылает программа) — для выбора в виджет «Папка»
+            fp = os.path.join(DESK, f"{uid}.apps.json")
+            if method == "PUT":
+                apps = []
+                for a in (self.body().get("apps") or [])[:3000]:
+                    if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not isinstance(a.get("name"), str):
+                        continue
+                    item = {"id": a["id"][:1000], "name": a["name"][:200]}
+                    if is_sha(a.get("ic")):
+                        item["ic"] = a["ic"]
+                    apps.append(item)
+                os.makedirs(DESK, exist_ok=True)
+                with open(fp + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump({"apps": apps, "at": time.time()}, f, ensure_ascii=False)
+                os.replace(fp + ".tmp", fp)
+                need = sorted({a["ic"] for a in apps if "ic" in a
+                               and not os.path.isfile(os.path.join(APPICONS, a["ic"] + ".png"))})
+                return self.send(200, {"ok": True, "need": need})
+            if not os.path.isfile(fp):
+                return self.send(200, {"apps": [], "at": 0})
+            with open(fp, encoding="utf-8") as f:
+                return self.send(200, json.load(f))
+        if path == "/api/desk/appicons" and method == "PUT":
+            os.makedirs(APPICONS, exist_ok=True)
+            n = 0
+            for key, b64 in (self.body().get("icons") or {}).items():
+                try:
+                    data = base64.b64decode(b64, validate=True)
+                except (ValueError, TypeError):
+                    continue
+                if (not is_sha(key) or len(data) > 256 * 1024 or not data.startswith(PNG_MAGIC)
+                        or hashlib.sha1(data).hexdigest() != key):
+                    continue
+                fp = os.path.join(APPICONS, key + ".png")
+                with open(fp + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(fp + ".tmp", fp)
+                n += 1
+            return self.send(200, {"ok": True, "saved": n})
         if path == "/api/desk/request" and method == "POST":
             c.execute("INSERT INTO desks(user_id,req) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET req=req+1", (uid,))
             return self.send(200, {"req": desk(c, uid)[1]})

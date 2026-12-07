@@ -31,10 +31,15 @@
   `desk/request` (POST — редактор просит снимок), `desk/icons`, `desk/wall` (PUT/GET файлы в `data/desk/`; PUT
   выдаёт `key`), `wall/<key>` — обои без входа (для стекла в окнах программы).
   `pic` (POST — загрузка фото для виджета «Фото», ≤8 МБ, ответ `key`; таблица `pics`, файлы `data/pics/<key>`),
-  `pic/<key>` — фото без входа. Фото, на которые не ссылается конфиг, удаляются при PUT конфига (`pics_gc`, старше 10 мин).
+  `pic/<key>` — фото без входа. `desk/apps` (PUT `{apps:[{id,name,ic}]}` от программы → ответ `need` — каких значков
+  нет; GET — список для настройщика; файл `data/desk/<uid>.apps.json`), `desk/appicons` (PUT `{icons:{sha1: base64 png}}`,
+  sha1 проверяется), `appicon/<sha1>.png` — значок без входа (`data/appicons/`, общий для всех). Фото, на которые не ссылается конфиг, удаляются при PUT конфига (`pics_gc`, старше 10 мин).
   Статика с `Cache-Control: no-cache`.
 - `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/nothing/ios/glass, `FACES`, цифры `D3/D7`, `ART`,
-  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage); `photo` — фото на всю карточку, `opt.pic/px/py/zoom/fit/caption`, в настройщике фото двигается мышкой по предпросмотру (`photoDrag`), перед загрузкой ужимается до 2048 px WEBP (`shrinkImage`) с размерами, опциями,
+  `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage); `folder` — папка приложений как на телефоне (`opt.apps = [{id,name,ic}]`, сетка значков
+  подбирается под размер, не влезло — «+k»; заголовок/«+k» раскрывают все значки поверх карточки; нажатие →
+  `ctx.onLaunch(app)`; выбор в настройщике — `appsPicker` в `app.js`, сам просит ПК прислать список, если он старше 10 мин);
+  `photo` — фото на всю карточку, `opt.pic/px/py/zoom/fit/caption`, в настройщике фото двигается мышкой по предпросмотру (`photoDrag`), перед загрузкой ужимается до 2048 px WEBP (`shrinkImage`) с размерами, опциями,
   `ref/refc`), `sizesFor(w, skin)` — допустимые размеры (часы `face_double` только N×1, `face_wide` — вытянутые),
   `resolve()` цвета, погода `fetchWeather(city, lat, lon)` (Open-Meteo из браузера, кэш в localStorage по координатам;
   место — `opt.place/lat/lon`, поиск `searchPlaces`), отрисовка `mount(el, w, ctx)` →
@@ -64,11 +69,16 @@
   Файлы в `%APPDATA%\DeskWidgets`: `shell.json` (site, token, answered, wall, shot), `cache.json` (последний конфиг),
   старый `config.json` — заливается при подключении к пустому аккаунту.
   `DEFAULT_SITE` — адрес сайта, `build.py --site` подменяет его при сборке; `--site URL` при запуске запоминает адрес.
+  Приложения для «Папки»: `start_apps()` (PowerShell `Get-StartApps`, без справок/ссылок/деинсталляторов),
+  значки `app_icon_png` (IShellItemImageFactory из `shell:AppsFolder\id`, premultiplied BGRA → PNG), `scan_apps`,
+  `App.send_apps` (в фоне: при старте через 20 с, раз в 6 ч, по просьбе редактора — если старше 10 мин),
+  запуск `launch_app` — `explorer.exe shell:AppsFolder\id` (или `os.startfile` для `steam://…`).
 - `build.py` — PyInstaller `--onefile --noconsole`, иконка рисуется сама; рабочие файлы в `build/`.
 - `.bat` (CRLF, `chcp 65001`): запуск оболочки из исходника, настройщик, сборка.
 
 ## Сообщения оболочка ↔ страница (`chrome.webview`, только `w.html`)
-Страница → `{t:'ready'}`, `{t:'menu'}`, `{t:'text',id,v}`, `{t:'alive',ok}` (раз в 10 с — для сторожа); оболочка → `{t:'cfg',w,skin,gap}`,
+Страница → `{t:'ready'}`, `{t:'menu'}`, `{t:'text',id,v}`, `{t:'launch',id}` (значок в «Папке»; программа запускает,
+только если id есть в `opt.apps` какой-то папки, а `xxx://` — ещё и в списке приложений ПК), `{t:'alive',ok}` (раз в 10 с — для сторожа); оболочка → `{t:'cfg',w,skin,gap}`,
 `{t:'sys',d:{up,secs,ac,sys:[{k,v,w}]}}` (видам из `SYS_KINDS`: system/uptime/battery). На `ready` оболочка повторяет последнее сообщение (иначе первое теряется).
 
 ## Сетка и «магнит»

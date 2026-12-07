@@ -15,11 +15,14 @@ DeskWidgets для ПК — «пустышка», которая только п
 Адрес сайта: %APPDATA%\\DeskWidgets\\shell.json → "site" (или запуск с --site URL), по умолчанию DEFAULT_SITE.
 """
 import ctypes
+import base64
+import hashlib
 import json
 import os
 import queue
 import shutil
 import struct
+import subprocess
 import webbrowser
 import zlib
 import sys
@@ -654,6 +657,109 @@ class WebView:
 
 
 # ================================================================ окна
+# ---------------------------------------------------------------- приложения (для виджета «Папка»)
+_shell32 = ctypes.WinDLL("shell32")
+_shell32.SHCreateItemFromParsingName.argtypes = [wintypes.LPCWSTR, _VP, _VP, ctypes.POINTER(_VP)]
+
+
+class _BITMAP(ctypes.Structure):
+    _fields_ = [("bmType", ctypes.c_long), ("bmWidth", ctypes.c_long), ("bmHeight", ctypes.c_long),
+                ("bmWidthBytes", ctypes.c_long), ("bmPlanes", wintypes.WORD), ("bmBitsPixel", wintypes.WORD),
+                ("bmBits", _VP)]
+
+
+gdi32.GetObjectW.argtypes = [_VP, ctypes.c_int, _VP]
+_IID_IMAGE_FACTORY = _guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")
+_JUNK_EXT = (".chm", ".txt", ".pdf", ".html", ".htm", ".url", ".rtf", ".hlp", ".ini", ".log", ".md")
+_JUNK_WORDS = ("uninstall", "удалить", "удаление", "деинсталл", "readme", "read me", "help", "справк", "manual", "documentation",
+               "документац", "release notes", "faq", "license", "лицензи", "узнать больше")
+
+
+def start_apps():
+    """Приложения меню «Пуск» (как в «Все приложения»): [{id, name}] без справок, ссылок и деинсталляторов."""
+    cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+           "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"]
+    out = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=60, creationflags=0x08000000).stdout
+    data = json.loads(out.decode("utf-8-sig") or "[]")
+    if isinstance(data, dict):
+        data = [data]
+    apps, seen = [], set()
+    for a in data:
+        aid, name = str(a.get("AppID") or ""), str(a.get("Name") or "").strip()
+        low, lid = name.lower(), aid.lower()
+        if not aid or not name or aid in seen or lid.startswith(("http:", "https:", "mailto:")):
+            continue
+        if lid.endswith(_JUNK_EXT) or any(w in low for w in _JUNK_WORDS):
+            continue
+        seen.add(aid)
+        apps.append({"id": aid, "name": name})
+    return apps
+
+
+def app_icon_png(aid, n=96):
+    """Значок приложения из shell:AppsFolder (IShellItemImageFactory) → PNG или None. Нужен CoInitialize в потоке."""
+    item = _VP()
+    if _shell32.SHCreateItemFromParsingName("shell:AppsFolder\\" + aid, None, ctypes.byref(_IID_IMAGE_FACTORY),
+                                            ctypes.byref(item)) or not item:
+        return None
+    hbm = _VP()
+    try:   # GetImage(SIZE по значению, SIIGBF_ICONONLY|BIGGERSIZEOK, HBITMAP*)
+        hr = _com(item, 3, [ctypes.c_uint64, ctypes.c_int, ctypes.POINTER(_VP)], n | (n << 32), 5, ctypes.byref(hbm))
+    finally:
+        _release(item)
+    if hr or not hbm:
+        return None
+    try:
+        bm = _BITMAP()
+        gdi32.GetObjectW(hbm, ctypes.sizeof(bm), ctypes.byref(bm))
+        w, h = bm.bmWidth, abs(bm.bmHeight)
+        if not (0 < w <= 512 and 0 < h <= 512):
+            return None
+        bi = BITMAPINFOHEADER()
+        bi.biSize, bi.biWidth, bi.biHeight, bi.biPlanes, bi.biBitCount = ctypes.sizeof(bi), w, -h, 1, 32
+        buf = ctypes.create_string_buffer(w * h * 4)
+        dc = user32.GetDC(None)
+        gdi32.GetDIBits(dc, hbm.value, 0, h, buf, ctypes.byref(bi), 0)
+        user32.ReleaseDC(None, dc)
+    finally:
+        gdi32.DeleteObject(hbm.value)
+    px = bytearray(buf.raw)
+    alpha = px[3::4]
+    if not any(alpha):                      # без альфы — непрозрачный
+        px[3::4] = b"\xff" * (w * h)
+    else:                                   # BGRA с умноженной альфой → RGBA
+        for i in range(0, len(px), 4):
+            b, g, r, a = px[i], px[i + 1], px[i + 2], px[i + 3]
+            if a and a < 255:
+                b, g, r = min(255, b * 255 // a), min(255, g * 255 // a), min(255, r * 255 // a)
+            px[i], px[i + 2] = r, b
+            px[i + 1] = g
+    return png_rgba(w, h, bytes(px))
+
+
+def scan_apps():
+    """Список приложений со значками: ([{id, name, ic}], {ic: png}); ic — sha1 картинки."""
+    _ole32.CoInitializeEx(None, 2)
+    apps, icons = [], {}
+    for a in start_apps():
+        try:
+            png = app_icon_png(a["id"])
+        except Exception:
+            png = None
+        if png:
+            a["ic"] = hashlib.sha1(png).hexdigest()
+            icons[a["ic"]] = png
+        apps.append(a)
+    return apps, icons
+
+
+def launch_app(aid):
+    if "://" in aid:                        # steam://rungameid/… и подобные
+        os.startfile(aid)
+    else:
+        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + aid], creationflags=0x08000000)
+
+
 class WidgetWindow:
     """Окно одного виджета: без рамки, на сетке рабочего стола, внутри — /w.html."""
 
@@ -702,6 +808,8 @@ class WidgetWindow:
                 self.view.post({"t": "sys", "d": self.app.last_sys})
         elif t == "menu":
             self.app.menu()
+        elif t == "launch":
+            self.app.launch(m.get("id"))
         elif t == "text":
             self.w["text"] = m.get("v", "")
             self.app.patch_text(m.get("id"), self.w["text"])
@@ -871,6 +979,8 @@ class App:
         self._unauth = 0                   # 401 подряд (выходим только после нескольких — не из-за сбоя сервера)
         self._prog = None                  # окно рабочего стола (меняется при перезапуске Проводника)
         self._crash_job = None
+        self.apps_ids = set()              # приложения ПК (для виджета «Папка»): что можно запускать
+        self.apps_at = 0                   # когда последний раз отправляли список на сайт
         WebView.on_crash = self.on_crash
         # автозапуск: включён, пока его не выключили в меню (и путь к exe обновляется, если exe переложили)
         if self.state.get("token") and not self.state.get("autostart_off") or autostart_get():
@@ -990,6 +1100,10 @@ class App:
             snap = res.get("snap") or 0
             if snap > self.state.get("answered", 0) and not self.snapping:
                 self.snapshot(snap)
+                if time.time() - self.apps_at > 600:      # настройщик открыт — освежить список приложений
+                    self.send_apps()
+            if time.time() - self.apps_at > 6 * 3600 and time.time() - self.started_at > 20:
+                self.send_apps()
         elif tag == "config":
             self.rev = res.get("rev")
             mig = self.state.pop("migrate", False)
@@ -1019,6 +1133,8 @@ class App:
                 if glass != (self.state.get("wkey"), (self.state.get("wall") or {}).get("sig")):
                     for ww in self.wins.values():
                         ww.refresh()
+        elif tag == "apps":
+            self.apps_ids = set(res)
         elif tag == "unauthorized":
             self._unauth += 1
             if self._unauth >= 3:          # вход действительно отозван — виджеты остаются, просим подключить
@@ -1061,6 +1177,7 @@ class App:
         self.rev = None
         self.send_desk()
         self.request("GET", "/api/config", tag="config")
+        self.apps_at = 0
 
     def migrate_local(self):
         """Новый аккаунт и на ПК есть настройки старой программы — отправить их на сайт."""
@@ -1143,6 +1260,44 @@ class App:
                 print("snapshot:", ex, file=sys.stderr)
                 self.inbox.put(("snapped", None))
         threading.Thread(target=run, daemon=True).start()
+
+    def send_apps(self):
+        """Список приложений ПК со значками → сайт (в фоне). Значки — только те, которых на сайте ещё нет."""
+        self.apps_at = time.time()
+
+        def run():
+            try:
+                apps, icons = scan_apps()
+                self.inbox.put(("apps", [a["id"] for a in apps]))
+                need = self.call("PUT", "/api/desk/apps", {"apps": apps}).get("need") or []
+                batch, size = {}, 0
+                for ic in need:
+                    png = icons.get(ic)
+                    if not png:
+                        continue
+                    batch[ic] = base64.b64encode(png).decode("ascii")
+                    size += len(batch[ic])
+                    if size > 1_200_000:
+                        self.call("PUT", "/api/desk/appicons", {"icons": batch})
+                        batch, size = {}, 0
+                if batch:
+                    self.call("PUT", "/api/desk/appicons", {"icons": batch})
+            except Exception as ex:
+                print("apps:", ex, file=sys.stderr)
+                self.apps_at = time.time() - 6 * 3600 + 600       # повтор через 10 минут
+        threading.Thread(target=run, daemon=True).start()
+
+    def launch(self, aid):
+        """Значок в папке нажат: запустить, только если это приложение действительно лежит в папке."""
+        aid = str(aid or "")
+        ok = any(w.get("kind") == "folder" and any(a.get("id") == aid for a in (w.get("opt") or {}).get("apps") or [])
+                 for w in self.cfg.get("widgets", []))
+        if not ok or ("://" in aid and aid not in self.apps_ids):
+            return
+        try:
+            launch_app(aid)
+        except OSError as ex:
+            print("launch:", ex, file=sys.stderr)
 
     # --- сетка и окна виджетов
     def gap(self):

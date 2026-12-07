@@ -247,3 +247,35 @@
 .dw.ph .ph-cap{padding:1.6em var(--pad) calc(var(--pad) * .7);color:#fff;font-size:.85em;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.55))}
 .dw.ph.glass .ph-img{z-index:0}
+
+/* папка приложений */
+.dw.k-folder .fg{flex:1;position:relative;min-height:0}
+.dw .fa{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3em;
+  cursor:pointer;animation:fa-in .35s ease-out backwards}
+.dw .fa .fi,.dw .fa .fl{width:var(--ic);height:var(--ic);flex:none;transition:transform .18s ease,filter .18s}
+.dw .fa .fi{object-fit:contain;-webkit-user-drag:none;filter:drop-shadow(0 .06em .18em rgba(0,0,0,.25))}
+.dw .fa .fl{display:flex;align-items:center;justify-content:center;border-radius:24%;background:var(--track);
+  color:var(--fg);font:600 calc(var(--ic) * .42) var(--sans);font-style:normal}
+.dw .fa.more .fl{font:600 calc(var(--ic) * .3) var(--mono);color:var(--sub)}
+.dw .fa span{max-width:96%;font-size:var(--nf);line-height:1.15;color:var(--sub);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.dw .fa:hover .fi,.dw .fa:hover .fl{transform:scale(1.1)}
+.dw .fa:active .fi,.dw .fa:active .fl{transform:scale(.92)}
+.dw .fa.go .fi,.dw .fa.go .fl{animation:fa-go .45s ease-out}
+.dw.fmono .fa .fi{filter:grayscale(1) contrast(1.05) drop-shadow(0 .06em .18em rgba(0,0,0,.25))}
+.dw.fmono .fa:hover .fi{filter:none}
+.dw.k-folder .hd{cursor:pointer}
+.dw .fo{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;padding:var(--pad);
+  background:var(--solid);border-radius:var(--r);animation:fo-in .22s cubic-bezier(.2,.8,.3,1.2)}
+.dw.glass .fo,.dw.transp .fo{background:color-mix(in srgb, var(--solid) 88%, transparent);backdrop-filter:blur(14px)}
+.dw .fo-hd{display:flex;justify-content:space-between;align-items:center;flex:none;margin-bottom:.5em;
+  font:600 .85em var(--font);color:var(--fg)}
+.dw .fo-x{cursor:pointer;color:var(--sub);font:1.3em var(--sans);line-height:1;padding:0 .2em}
+.dw .fo-x:hover{color:var(--fg)}
+.dw .fo-grid{flex:1;min-height:0;overflow:auto;display:grid;align-content:start;
+  scrollbar-width:none}
+.dw .fo-grid::-webkit-scrollbar{display:none}
+.dw .fo-grid .fa{position:relative;animation-delay:0s}
+@keyframes fa-in{from{opacity:0;transform:scale(.6)}}
+@keyframes fa-go{0%{transform:scale(1)}35%{transform:scale(.8)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes fo-in{from{opacity:0;transform:scale(.88)}}

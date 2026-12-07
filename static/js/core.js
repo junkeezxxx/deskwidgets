@@ -139,6 +139,12 @@ KINDS.photo = {title: 'Фото', icon: 'img', def: [2, 2], ref: [270, 130], ref
   sizes: [[2, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3], [4, 4], [5, 3], [6, 3], [6, 4]],
   options: [['photo', 'pic', 'Фото', ''], ['choice', 'fit', 'Как вписать', 'cover', [['cover', 'заполнить карточку'],
     ['contain', 'показать целиком']]], ['entry', 'caption', 'Подпись', '']]};
+// Папка приложений, как на телефоне: значки приложений ПК (список и картинки присылает программа), нажатие —
+// запуск на ПК. opt.apps = [{id, name, ic}] — ic = sha1 значка (/api/appicon/<ic>.png).
+KINDS.folder = {title: 'Папка', icon: 'app', def: [2, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3], [4, 4], [6, 2], [6, 3]],
+  options: [['apps', 'apps', 'Приложения', []], ['entry', 'title', 'Название', 'Приложения'],
+    ['check', 'names', 'Подписи под значками', true], ['check', 'mono', 'Значки в оттенках серого', false]]};
 // «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
 const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
@@ -1281,6 +1287,144 @@ R.photo = W => {
   return {};
 };
 
+/** Значок приложения: картинка с ПК или первая буква на плашке, если картинки нет. */
+function appIcon(a) {
+  const letter = el('i', 'fl', esc((String(a.name || '?').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()));
+  if (!a.ic) return letter;
+  const img = new Image();
+  img.className = 'fi';
+  img.alt = '';
+  img.draggable = false;
+  img.onerror = () => img.replaceWith(letter);
+  img.src = '/api/appicon/' + encodeURIComponent(a.ic) + '.png';
+  return img;
+}
+
+R.folder = W => {
+  const apps = (Array.isArray(W.opt('apps')) ? W.opt('apps') : []).filter(a => a && a.id);
+  const title = String(W.opt('title') || '').trim();
+  const names = W.opt('names') !== false;
+  W.card.classList.toggle('fmono', !!W.opt('mono'));
+  const flat = W.rows === 1;
+  if (!flat && title) header(W, title, apps.length ? String(apps.length) : '');
+  const grid = el('div', 'fg');
+  W.body.append(grid);
+  if (!apps.length) {
+    grid.append(el('div', 'empty', esc(W.dtext('выбери приложения в настройках'))));
+    return {};
+  }
+  const launch = (a, tile) => {
+    if (W.ctx.editing) return;
+    tile.classList.remove('go');
+    void tile.offsetWidth;
+    tile.classList.add('go');
+    if (W.ctx.onLaunch) W.ctx.onLaunch(a);
+  };
+  // раскрытая папка — все приложения с подписями поверх карточки (как на телефоне)
+  let panel = null;
+  const close = () => { if (panel) { panel.remove(); panel = null; } };
+  const open = () => {
+    if (panel || W.ctx.editing) return;
+    panel = el('div', 'fo');
+    const hd = el('div', 'fo-hd');
+    hd.append(el('b', '', esc(W.dtext(title || 'Приложения'))));
+    const x = el('span', 'fo-x', '×');
+    x.onclick = e => { e.stopPropagation(); close(); };
+    hd.append(x);
+    const list = el('div', 'fo-grid');
+    // самые крупные значки, при которых все приложения влезают без прокрутки (не меньше трёх в ряд);
+    // не влезают — хотя бы два ряда видно, остальное прокручивается. Подписи — если есть место.
+    const pw = W.iw, ph = W.ih - 1.8 * 14 * W.f;
+    const rowH = tw => tw >= 46 ? tw * 0.62 + clamp(tw * 0.15, 8, 12) * 2 : tw * 0.8;
+    let cols = 0;
+    for (let c = Math.max(3, Math.floor(pw / 90)); c <= Math.max(3, apps.length) && !cols; c++)
+      if (Math.ceil(apps.length / c) * rowH(pw / c) <= ph) cols = c;
+    if (!cols) {
+      cols = Math.max(3, Math.floor(pw / 90));
+      while (pw / cols > 30 && rowH(pw / cols) * 2 > ph) cols++;
+    }
+    const tw = pw / cols, nm = tw >= 46, nf = clamp(tw * 0.15, 8, 12);
+    Object.assign(list.style, {gridTemplateColumns: `repeat(${cols}, 1fr)`, gridAutoRows: rowH(tw) + 'px', gap: '0'});
+    list.style.setProperty('--ic', Math.min(tw * (nm ? 0.58 : 0.72), 56) + 'px');
+    list.style.setProperty('--nf', nf + 'px');
+    for (const a of apps) {
+      const t = el('div', 'fa');
+      t.title = a.name || '';
+      t.append(appIcon(a));
+      if (nm) t.append(el('span', '', esc(a.name || '')));
+      t.onclick = e => { e.stopPropagation(); launch(a, t); setTimeout(close, 350); };
+      list.append(t);
+    }
+    panel.append(hd, list);
+    panel.addEventListener('mouseleave', () => { clearTimeout(panel.dwT); const p = panel; p.dwT = setTimeout(() => panel === p && close(), 2500); });
+    panel.addEventListener('mouseenter', () => clearTimeout(panel.dwT));
+    W.card.append(panel);
+  };
+  if (!flat && title) W.body.querySelector('.hd').onclick = open;
+
+  let shown = '';
+  const lay = () => {
+    const aw = grid.clientWidth || W.iw, ah = grid.clientHeight || (W.ih - (flat || !title ? 0 : 1.2 * 14 * W.f));
+    if (aw < 4 || ah < 4) return;
+    const key = aw + 'x' + ah;
+    if (key === shown) return;
+    shown = key;
+    grid.textContent = '';
+    const n = apps.length, minCell = Math.max(26, 30 * Math.min(W.f, 1.2));
+    // сетка с самыми крупными значками; если всё не влезает — последняя ячейка «+k» открывает папку
+    let best = null;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c), cell = Math.min(aw / c, ah / r);
+      if (!best || cell > best.cell) best = {c, r, cell, all: true};
+    }
+    if (best.cell < minCell) {
+      const c = Math.max(1, Math.floor(aw / minCell)), r = Math.max(1, Math.floor(ah / minCell));
+      best = {c, r, cell: Math.min(aw / c, ah / r), all: c * r >= n};
+    }
+    const {c, r, cell} = best;
+    const cwid = aw / c, chei = ah / r;
+    const withNames = names && cell >= 54;
+    const nf = clamp(cell * 0.15, 8, 13);
+    const ic = Math.min(cwid * 0.72, (withNames ? chei - nf * 1.6 : chei) * 0.8, 160);
+    grid.style.setProperty('--ic', ic + 'px');
+    grid.style.setProperty('--nf', nf + 'px');
+    const slots = best.all ? n : c * r - 1;
+    // ряды по центру области; последний неполный ряд — по центру, как в папке на телефоне
+    const rowsUsed = Math.ceil(Math.min(n, best.all ? n : c * r) / c);
+    const oy = (ah - rowsUsed * chei) / 2;
+    const put = (t, i, cnt) => {
+      const row = Math.floor(i / c), inRow = Math.min(c, cnt - row * c);
+      const ox = (aw - inRow * cwid) / 2;
+      Object.assign(t.style, {left: ox + (i % c) * cwid + 'px', top: oy + row * chei + 'px', width: cwid + 'px', height: chei + 'px'});
+      t.style.animationDelay = (i * 25) + 'ms';
+      grid.append(t);
+    };
+    const total = best.all ? n : c * r;
+    for (let i = 0; i < slots; i++) {
+      const a = apps[i], t = el('div', 'fa');
+      t.title = a.name || '';
+      t.append(appIcon(a));
+      if (withNames) t.append(el('span', '', esc(a.name || '')));
+      t.onclick = e => { e.stopPropagation(); launch(a, t); };
+      put(t, i, total);
+    }
+    if (!best.all) {
+      const t = el('div', 'fa more');
+      t.title = 'все приложения';
+      t.append(el('i', 'fl', '+' + (n - slots)));
+      if (withNames) t.append(el('span', '', esc(W.dtext('ещё'))));
+      t.onclick = e => { e.stopPropagation(); open(); };
+      put(t, slots, total);
+    }
+  };
+  requestAnimationFrame(lay);
+  let k = 0;
+  return {tick() {
+    lay();
+    if (W.ctx.demo && ++k % 50 === 0) panel ? close() : open();   // предпросмотр: папка то раскрывается, то закрывается
+  }, destroy: close};
+};
+
 R.web = W => {
   let src = (W.opt('src') || '').trim();
   if (src && !/^[a-z]+:\/\//i.test(src)) src = 'https://' + src;
@@ -1367,7 +1511,7 @@ function mount(host, w, ctx = {}) {
       card.style.fontSize = base * k + 'px';
     }
   };
-  if (!{clock: 1, notes: 1, web: 1, photo: 1}[w.kind]) {
+  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1}[w.kind]) {
     requestAnimationFrame(autofit);
     fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
   }
