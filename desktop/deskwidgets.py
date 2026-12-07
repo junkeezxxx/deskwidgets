@@ -45,7 +45,7 @@ LOCAL_PATH = os.path.join(CFG_DIR, "config.json")      # конфиг старо
 FLAG_PATH = os.path.join(CFG_DIR, "open_settings")     # вторая копия просит открыть сайт
 QUIT_PATH = os.path.join(CFG_DIR, "quit")              # build.py просит закрыться перед заменой exe
 WEB_DATA = os.path.join(os.environ.get("LOCALAPPDATA") or CFG_DIR, APP, "WebView2")
-KEY = "#ff00fe"   # цвет-«дырка» окна: прозрачные пиксели страницы показывают его, а Windows делает его прозрачным
+KEY = "#000000"   # фон окна виджета: DWM делает его прозрачным (см. dwm_transparent), страница рисуется поверх с альфой
 
 # ================================================================ WinAPI
 user32 = ctypes.windll.user32
@@ -133,6 +133,36 @@ def send_to_bottom(w):
     """Опустить окно под все остальные — виджет «лежит» на рабочем столе."""
     try:
         user32.SetWindowPos(hwnd_of(w), wintypes.HWND(1), 0, 0, 0, 0, 0x0013)
+    except Exception:
+        pass
+
+
+class _MARGINS(ctypes.Structure):
+    _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+
+
+def dwm_transparent(w):
+    """Прозрачное окно, которое ловит мышь: рамка DWM растянута на всё окно — его чёрный фон прозрачен, а WebView2
+    с прозрачным фоном рисует карточку с настоящей полупрозрачностью. (Раньше был цвет-ключ -transparentcolor —
+    но тогда Windows считала окно пустым и все нажатия и наведение уходили сквозь виджет на рабочий стол.)"""
+    try:
+        h = hwnd_of(w)
+        dwm = ctypes.WinDLL("dwmapi")
+        dwm.DwmExtendFrameIntoClientArea(wintypes.HWND(h), ctypes.byref(_MARGINS(-1, -1, -1, -1)))
+        for attr, val in ((33, 1), (34, 0xFFFFFFFE), (2, 1)):   # углы не скруглять, без рамки, без тени
+            v = ctypes.c_uint(val)
+            dwm.DwmSetWindowAttribute(wintypes.HWND(h), attr, ctypes.byref(v), 4)
+    except Exception as ex:
+        print("dwm:", ex, file=sys.stderr)
+
+
+def no_activate(w, on):
+    """WS_EX_NOACTIVATE: нажатие на виджет не делает его активным и не поднимает над окнами (кроме заметок —
+    им нужна клавиатура)."""
+    try:
+        h = hwnd_of(w)
+        ex = user32.GetWindowLongW(h, -20)
+        user32.SetWindowLongW(h, -20, (ex | 0x08000000) if on else (ex & ~0x08000000))
     except Exception:
         pass
 
@@ -772,11 +802,11 @@ class WidgetWindow:
         self.win = tk.Toplevel(app.root)
         self.win.overrideredirect(True)
         self.win.configure(bg=KEY)
-        self.win.attributes("-transparentcolor", KEY)
         self.win.geometry(f"{W}x{H}+{x}+{y}")
         self.hold = tk.Frame(self.win, bg=KEY, bd=0, highlightthickness=0)
         self.hold.pack(fill="both", expand=True)
         self.win.update_idletasks()
+        dwm_transparent(self.win)
         self.ready = False
         self.sent = None
         self.view = WebView(self.hold.winfo_id(), (W, H), app.site + "/w.html", on_message=self.on_msg)
@@ -785,6 +815,7 @@ class WidgetWindow:
 
     def _place(self):
         hide_from_alttab(self.win)
+        no_activate(self.win, self.w.get("kind") != "notes")
         pin_to_desktop(self.win)
         send_to_bottom(self.win)
 
@@ -810,6 +841,7 @@ class WidgetWindow:
             self.app.menu()
         elif t == "launch":
             self.app.launch(m.get("id"))
+            self.win.after(400, lambda: send_to_bottom(self.win))   # нажатие активировало виджет — обратно под окна
         elif t == "text":
             self.w["text"] = m.get("v", "")
             self.app.patch_text(m.get("id"), self.w["text"])
@@ -818,6 +850,7 @@ class WidgetWindow:
         """Отправить странице, что рисовать, если это поменялось (свой же набранный текст заметок не считается)."""
         if not self.ready:
             return
+        no_activate(self.win, self.w.get("kind") != "notes")
         p = self.payload()
         key = json.dumps(dict(p, w=dict(p["w"], text=None)), sort_keys=True, ensure_ascii=False)
         if key != self.sent:

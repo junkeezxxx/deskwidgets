@@ -1318,6 +1318,8 @@ R.folder = W => {
     tile.classList.remove('go');
     void tile.offsetWidth;
     tile.classList.add('go');
+    clearTimeout(tile.dwGo);
+    tile.dwGo = setTimeout(() => tile.classList.remove('go'), 500);   // иначе после нажатия не будет анимации наведения
     if (W.ctx.onLaunch) W.ctx.onLaunch(a);
   };
   // раскрытая папка — все приложения с подписями поверх карточки (как на телефоне)

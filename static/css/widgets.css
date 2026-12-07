@@ -252,18 +252,24 @@
 .dw.k-folder .fg{flex:1;position:relative;min-height:0}
 .dw .fa{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3em;
   cursor:pointer;animation:fa-in .35s ease-out backwards}
-.dw .fa .fi,.dw .fa .fl{width:var(--ic);height:var(--ic);flex:none;transition:transform .18s ease,filter .18s}
+.dw .fa .fi,.dw .fa .fl{width:var(--ic);height:var(--ic);flex:none;
+  transition:transform .32s cubic-bezier(.3,1.6,.5,1),filter .25s}
 .dw .fa .fi{object-fit:contain;-webkit-user-drag:none;filter:drop-shadow(0 .06em .18em rgba(0,0,0,.25))}
 .dw .fa .fl{display:flex;align-items:center;justify-content:center;border-radius:24%;background:var(--track);
   color:var(--fg);font:600 calc(var(--ic) * .42) var(--sans);font-style:normal}
 .dw .fa.more .fl{font:600 calc(var(--ic) * .3) var(--mono);color:var(--sub)}
 .dw .fa span{max-width:96%;font-size:var(--nf);line-height:1.15;color:var(--sub);white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis}
-.dw .fa:hover .fi,.dw .fa:hover .fl{transform:scale(1.1)}
-.dw .fa:active .fi,.dw .fa:active .fl{transform:scale(.92)}
+/* наведение: значок подпрыгивает (пружинка), покачивается и светится, подпись ярче */
+.dw .fa:hover .fi,.dw .fa:hover .fl{transform:translateY(-8%) scale(1.14);animation:fa-wiggle .9s ease-in-out .3s infinite}
+.dw .fa:hover .fi{filter:drop-shadow(0 .25em .35em rgba(0,0,0,.35)) brightness(1.08)}
+.dw .fa:hover .fl{box-shadow:0 .25em .5em rgba(0,0,0,.3)}
+.dw .fa span{transition:color .2s,transform .32s cubic-bezier(.3,1.6,.5,1)}
+.dw .fa:hover span{color:var(--fg);transform:translateY(-.15em)}
+.dw .fa:active .fi,.dw .fa:active .fl{transform:scale(.88);animation:none;transition-duration:.08s}
 .dw .fa.go .fi,.dw .fa.go .fl{animation:fa-go .45s ease-out}
 .dw.fmono .fa .fi{filter:grayscale(1) contrast(1.05) drop-shadow(0 .06em .18em rgba(0,0,0,.25))}
-.dw.fmono .fa:hover .fi{filter:none}
+.dw.fmono .fa:hover .fi{filter:drop-shadow(0 .25em .35em rgba(0,0,0,.35))}
 .dw.k-folder .hd{cursor:pointer}
 .dw .fo{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;padding:var(--pad);
   background:var(--solid);border-radius:var(--r);animation:fo-in .22s cubic-bezier(.2,.8,.3,1.2)}
@@ -277,5 +283,7 @@
 .dw .fo-grid::-webkit-scrollbar{display:none}
 .dw .fo-grid .fa{position:relative;animation-delay:0s}
 @keyframes fa-in{from{opacity:0;transform:scale(.6)}}
+@keyframes fa-wiggle{0%,100%{transform:translateY(-8%) scale(1.14) rotate(0)}
+  25%{transform:translateY(-10%) scale(1.14) rotate(-4deg)}75%{transform:translateY(-10%) scale(1.14) rotate(4deg)}}
 @keyframes fa-go{0%{transform:scale(1)}35%{transform:scale(.8)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes fo-in{from{opacity:0;transform:scale(.88)}}
