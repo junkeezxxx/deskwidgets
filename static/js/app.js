@@ -178,10 +178,9 @@ $('#logout').onclick = async () => {
 /** Сетка значков ПК в логических px (или пример, если ПК ещё не подключали). */
 function grid() {
   const D = desk || {scale: 1, grid: {cw: 76, ch: 100, ox: 0, oy: 0}, screen: [1920, 1080], work: [0, 0, 1920, 1032]};
-  const s = D.scale || 1, g = D.grid, wk = D.work || [0, 0, D.screen[0], D.screen[1]];
-  const G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s, u: Math.min(g.cw, g.ch) / s,
-             gap: DW.gapOf(Math.min(g.cw, g.ch)) / s};
-  G.cols = Math.floor((wk[2] / s - G.ox) / G.cw); G.rows = Math.floor((wk[3] / s - G.oy) / G.ch);
+  const s = D.scale || 1, g = DW.gridOf(D, cfg && cfg.unit);     // своя сетка на весь экран
+  const G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s, u: g.cw / s, gap: DW.gapOf(g.cw) / s,
+             cols: g.cols, rows: g.rows};
   return G;
 }
 
@@ -592,7 +591,24 @@ function renderEditor() {
   const c1 = card('// ' + kind.title.toLowerCase() + ' · размер');
   const chips = document.createElement('div');
   chips.className = 'chips';
-  for (const sz of DW.sizesFor(w, cfg.skin)) {
+  const sizes = DW.sizesFor(w, cfg.skin);
+  if (sizes.length > 30) {      // «Фото» — любой размер до 9×9: выбор по сетке, как таблица в редакторе текста
+    const N = Math.max(...sizes.map(z => z[0])), M = Math.max(...sizes.map(z => z[1]));
+    const gp = document.createElement('div'), lab = document.createElement('b');
+    gp.className = 'szgrid';
+    gp.style.gridTemplateColumns = `repeat(${N}, 22px)`;
+    const mark = (c, r) => gp.querySelectorAll('i').forEach(x => x.classList.toggle('on', +x.dataset.c <= c && +x.dataset.r <= r));
+    for (let r = 1; r <= M; r++) for (let c = 1; c <= N; c++) {
+      const x = document.createElement('i');
+      x.dataset.c = c; x.dataset.r = r;
+      x.onmouseenter = () => { mark(c, r); lab.textContent = c + '×' + r; };
+      x.onclick = () => { w.size = [c, r]; changed(true); };
+      gp.append(x);
+    }
+    gp.onmouseleave = () => { mark(...w.size); lab.textContent = w.size[0] + '×' + w.size[1]; };
+    gp.onmouseleave();
+    chips.append(gp, lab);
+  } else for (const sz of sizes) {
     const b = document.createElement('span');
     b.className = 'chip' + (sz[0] === w.size[0] && sz[1] === w.size[1] ? ' on' : '');
     b.textContent = sz[0] + '×' + sz[1];
@@ -827,6 +843,11 @@ function range(min, max, val, fmt, cb) {
 // ------------------------------------------------------------------ общие
 function renderGeneral() {
   if (!cfg) return;
+  const un = $('#unit');
+  un.value = cfg.unit || DW.UNIT;
+  $('#unit-v').textContent = un.value + ' px';
+  un.oninput = () => { cfg.unit = +un.value; $('#unit-v').textContent = un.value + ' px'; save(); };
+  un.onchange = () => { renderList(); renderEditor(); };
   for (const p of skinPreviews) p.destroy();
   skinPreviews = [];
   const S = $('#skins');
@@ -849,7 +870,7 @@ function renderGeneral() {
     skinPreviews.push(DW.mount(d.querySelector('.sp > div'), w, {skin: k, gap: 3, width: 200, height: 100, glass: glassCtx(w)}));
   }
   if (desk && local) {
-    $('#desk-info').textContent = `Экран ${desk.screen[0]}×${desk.screen[1]}, сетка значков ${desk.grid.cw}×${desk.grid.ch} px, ` +
+    $('#desk-info').textContent = `Экран ${desk.screen[0]}×${desk.screen[1]}, сетка ${grid().cols}×${grid().rows} ячеек, ` +
       `масштаб ${Math.round((desk.scale || 1) * 100)} %. Всё хранится на этом ПК, интернет нужен только для погоды.`;
   } else if (desk) {
     const ago = Math.round((Date.now() / 1000 - (desk.seen || 0)) / 60);

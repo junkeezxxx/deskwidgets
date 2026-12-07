@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=9">
-<link rel="stylesheet" href="/css/app.css?v=9">
+<link rel="stylesheet" href="/css/widgets.css?v=10">
+<link rel="stylesheet" href="/css/app.css?v=10">
 </head>
 <body>
 
@@ -88,7 +88,8 @@
         <div class="cap">// расположение</div>
         <p class="muted">Двигать виджеты и менять размер — в режиме редактирования<span class="web-only">: там показан снимок вашего
           рабочего стола (его присылает программа на ПК)</span>. Тяни виджет за середину — переместить, за уголок — размер.
-          Виджеты стоят на сетке значков, а соседние прилипают друг к другу.</p>
+          Сетка своя, на весь экран (не по значкам), соседние виджеты прилипают друг к другу.</p>
+        <div class="line"><span>Ячейка сетки</span><input type="range" id="unit" min="40" max="200" step="4"><b id="unit-v"></b></div>
         <button class="btn blue" id="edit2">:: Режим редактирования</button>
       </div>
       <div class="card">
@@ -110,7 +111,7 @@
 </section>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=9"></script>
-<script src="/js/app.js?v=9"></script>
+<script src="/js/core.js?v=10"></script>
+<script src="/js/app.js?v=10"></script>
 </body>
 </html>

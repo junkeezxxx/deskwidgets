@@ -226,3 +226,9 @@ body.in-shell .hint-web { display: none; }
 .ap-app:hover { background: var(--pill); }
 .ap-app.on { background: var(--accent-soft); border-color: var(--accent-line); }
 .ap-empty { grid-column: 1 / -1; padding: 18px; text-align: center; color: var(--muted, #888); font-size: 12px; }
+
+/* выбор размера сеткой (виджет «Фото»: от 1×1 до 9×9) */
+.szgrid { display: grid; gap: 3px; margin-right: 14px; }
+.szgrid i { width: 22px; height: 22px; border-radius: 5px; background: #161b24; border: 1px solid #232a36; cursor: pointer; }
+.szgrid i.on { background: #5a86e0; border-color: #6b95ec; }
+.chips:has(.szgrid) { align-items: flex-end; }

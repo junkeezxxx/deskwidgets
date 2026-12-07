@@ -136,7 +136,7 @@ Object.assign(KINDS, {
 });
 // Фото: картинка на всю карточку; положение (px, py — 0…1) и масштаб (zoom) настраиваются перетаскиванием в настройщике.
 KINDS.photo = {title: 'Фото', icon: 'img', def: [2, 2], ref: [270, 130], refc: [140, 140], bare: true,
-  sizes: [[2, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3], [4, 4], [5, 3], [6, 3], [6, 4]],
+  sizes: Array.from({length: 81}, (_, i) => [i % 9 + 1, Math.floor(i / 9) + 1]),   // любой от 1×1 до 9×9
   options: [['photo', 'pic', 'Фото', ''], ['choice', 'fit', 'Как вписать', 'cover', [['cover', 'заполнить карточку'],
     ['contain', 'показать целиком']]], ['entry', 'caption', 'Подпись', '']]};
 // Папка приложений, как на телефоне: значки приложений ПК (список и картинки присылает программа), нажатие —
@@ -1629,7 +1629,7 @@ const DEMO_SYS = {up: 'up 8h 19m', secs: 29940, ac: false, sys: [{k: 'cpu', v: 0
 function defaultConfig() {
   const id = () => Math.random().toString(16).slice(2, 10);
   const st = applySkinStyle('ascii');
-  return {version: 6, skin: 'ascii', default_style: st,
+  return {version: 7, unit: UNIT, skin: 'ascii', default_style: st,
     widgets: [{id: id(), kind: 'clock', gx: 1, gy: 1, size: [4, 2], style: Object.assign({}, st), opt: {}},
               {id: id(), kind: 'weather', gx: 1, gy: 3, size: [4, 2], style: Object.assign({}, st), opt: {}},
               {id: id(), kind: 'system', gx: 1, gy: 5, size: [4, 2], style: Object.assign({}, st), opt: {}}]};
@@ -1718,6 +1718,15 @@ function layout(widgets, g) {
   });
   return out;
 }
+/** Своя сетка на весь экран (не ячейки значков): квадратные ячейки unit логических px, по центру рабочей
+    области D.work (физ. px, D.scale). То же считает программа (own_grid) — менять обе. → физ. px {cw, ch, ox, oy, cols, rows}. */
+const UNIT = 80;
+function gridOf(D, unit) {
+  const s = D.scale || 1, wk = D.work || [0, 0, D.screen[0], D.screen[1]];
+  const u = Math.round(Math.min(200, Math.max(40, unit || UNIT)) * s), W = wk[2] - wk[0], H = wk[3] - wk[1];
+  const cols = Math.max(1, Math.floor(W / u)), rows = Math.max(1, Math.floor(H / u));
+  return {cw: u, ch: u, ox: wk[0] + Math.floor((W - cols * u) / 2), oy: wk[1] + Math.floor((H - rows * u) / 2), cols, rows};
+}
 function gapOf(u) { return Math.max(4, Math.floor(u * 0.07)); }
 function nearestSize(sizes, [c, r]) {
   return sizes.slice().sort((a, b) => (Math.abs(a[0] - c) + Math.abs(a[1] - r)) - (Math.abs(b[0] - c) + Math.abs(b[1] - r)) ||
@@ -1725,6 +1734,6 @@ function nearestSize(sizes, [c, r]) {
 }
 
 return {PRESETS, SKINS, KINDS, FACES, MONO_FONTS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
-        mount, resolve, mix, lum, opt, esc, setSkin, migrate, defaultConfig, nearestSize, layout, fixCells, gapOf,
+        mount, resolve, mix, lum, opt, esc, setSkin, migrate, defaultConfig, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
         sizesFor, searchPlaces, moonSvg, applySkinStyle, drawAnalog};
 })();

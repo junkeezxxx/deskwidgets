@@ -1203,6 +1203,19 @@ class DeskEditor:
             pass
 
 
+UNIT = 80   # ячейка своей сетки по умолчанию, логические px (cfg.unit)
+
+
+def own_grid(work, scale, unit):
+    """Своя сетка на весь экран (не ячейки значков): квадратные ячейки unit логических px по центру рабочей
+    области. То же, что DW.gridOf на сайте — менять обе."""
+    u = int(min(200, max(40, unit or UNIT)) * scale + 0.5)
+    W, H = work[2] - work[0], work[3] - work[1]
+    cols, rows = max(1, W // u), max(1, H // u)
+    return {"cw": u, "ch": u, "ox": work[0] + (W - cols * u) // 2, "oy": work[1] + (H - rows * u) // 2,
+            "cols": cols, "rows": rows}
+
+
 def layout(widgets, cw, ch, ox, oy):
     """То же, что DW.layout на сайте: виджет занимает ячейки значков, карточка квадратная (u = min(cw, ch)),
     соседние виджеты «магнитятся» — группа раскладывается вплотную по u от своей первой ячейки."""
@@ -1454,12 +1467,12 @@ class App:
         print("import: перенесено виджетов —", len(cfg["widgets"]), file=sys.stderr)
         return True
 
-    # --- рабочий стол: сетка значков, экран, обои (для «жидкого стекла»)
-    def read_desk(self):
-        cw, ch, ox, oy = icon_grid(self.scale)
+    # --- рабочий стол: экран, своя сетка, обои (для «жидкого стекла»)
+    def read_desk(self, cfg=None):
         W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
-        return {"screen": [W, H], "work": work_area(W, H), "scale": round(self.scale, 4),
-                "grid": {"cw": cw, "ch": ch, "ox": ox, "oy": oy}}
+        work, s = work_area(W, H), round(self.scale, 4)
+        return {"screen": [W, H], "work": work, "scale": s,
+                "grid": own_grid(work, s, (cfg or self.cfg).get("unit"))}
 
     def desk_info(self):
         return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], answered=self.state.get("answered", 0))
@@ -1565,22 +1578,35 @@ class App:
         return layout(ws, g["cw"], g["ch"], g["ox"], g["oy"])
 
     def fix_cells(self, cfg):
-        """Конфиг версии < 6: координаты в старых квадратных ячейках → в ячейки значков (как DW.fixCells)."""
-        if cfg.get("version", 0) >= 6:
+        """Старые координаты → в ячейки своей сетки (версия 7). Версия 6 — ячейки значков рабочего стола: виджет
+        ставится в ближайшую ячейку к тому месту, где стоял, ячейка — размером с прежнюю (визуально как было).
+        Версия < 6 — старые квадратные ячейки (cfg.cell)."""
+        v = cfg.get("version", 0)
+        if v >= 7:
             return False
-        g = self.desk["grid"]
-        old = cfg["cell"] * self.scale if cfg.get("cell") else (g["cw"] + g["ch"]) / 2
-        for w in cfg.get("widgets", []):
-            w["gx"] = int(w.get("gx", 0) * old / g["cw"] + 0.5)
-            w["gy"] = int(w.get("gy", 0) * old / g["ch"] + 0.5)
+        ws = [w for w in cfg.get("widgets", []) if w.get("size") and "gx" in w]
+        if v == 6:
+            icw, ich, iox, ioy = icon_grid(self.scale)
+            old = layout(ws, icw, ich, iox, ioy)
+            cfg.setdefault("unit", int(min(icw, ich) / self.scale + 0.5))
+        g = self.read_desk(cfg)["grid"]
+        u = g["cw"]
+        for w in ws:
+            if v == 6:
+                x, y = old[w["id"]][:2]
+                w["gx"], w["gy"] = max(0, int((x - g["ox"]) / u + 0.5)), max(0, int((y - g["oy"]) / u + 0.5))
+            else:
+                k = cfg["cell"] * self.scale / u if cfg.get("cell") else 1
+                w["gx"], w["gy"] = int(w["gx"] * k + 0.5), int(w["gy"] * k + 0.5)
+            w["gx"] = max(0, min(w["gx"], g["cols"] - w["size"][0]))
         placed = []     # после округления виджеты могут наехать друг на друга — сдвинуть наехавшие вниз
-        for w in sorted(cfg.get("widgets", []), key=lambda w: (w["gy"], w["gx"])):
-            sz = w.get("size", [2, 2])
+        for w in sorted(ws, key=lambda w: (w["gy"], w["gx"])):
+            sz = w["size"]
             while any(w["gx"] < p["gx"] + p["size"][0] and p["gx"] < w["gx"] + sz[0] and
                       w["gy"] < p["gy"] + p["size"][1] and p["gy"] < w["gy"] + sz[1] for p in placed):
                 w["gy"] += 1
             placed.append(w)
-        cfg["version"] = 6
+        cfg["version"] = 7
         cfg.pop("cell", None)
         return True
 
@@ -1602,8 +1628,14 @@ class App:
         """Новые настройки с сайта: пересобрать только то, что поменялось."""
         if self.fix_cells(cfg):
             self.request("PUT", "/api/config", {"cfg": cfg})
+            if self.settings:              # открытый настройщик — перечитать уже пересчитанное
+                WebView.later(lambda: self.settings and self.settings.view.post({"t": "config"}), 1.5)
         self.cfg = cfg
         self._write(CACHE_PATH, cfg)
+        d = self.read_desk()
+        if d != self.desk:             # поменяли размер ячейки — новая сетка
+            self.desk = d
+            self.send_desk()
         if self.editor:            # идёт редактирование на столе — окна переставятся, когда нажмут «Готово»
             return
         rects = self.rects()
