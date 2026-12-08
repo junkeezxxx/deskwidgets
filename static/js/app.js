@@ -126,7 +126,9 @@ if (shell) {
     else if (m.t === 'select' && cfg) {            // «Настроить этот виджет» в меню виджета на столе
       if (cfg.widgets.some(w => w.id === m.id)) { sel = m.id; closeDlg(); showTab('widgets'); render(); }
       else load().then(() => { sel = m.id; showTab('widgets'); render(); });
-    } else if (m.t === 'state') { shellState = Object.assign(shellState || {}, m); renderGeneral(); }
+    } else if (m.t === 'state') { shellState = Object.assign(shellState || {}, m); renderGeneral(); showUpdate(m.update, m.version); }
+    else if (m.t === 'update') showUpdate(m.update);
+    else if (m.t === 'upd') updProgress(m);
     else if (m.t === 'intro' && typeof DWIntro !== 'undefined') m.arm ? DWIntro.arm() : DWIntro.play();   // окно из трея
   });
 }
@@ -1175,3 +1177,53 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
 addEventListener('blur', closeMenu);
 addEventListener('resize', closeMenu);
 addEventListener('scroll', closeMenu, true);
+
+// ------------------------------------------------------------------ обновление (программа проверяет релизы на GitHub)
+let updInfo = null;
+function showUpdate(info, version) {
+  if (version) $('#ver').textContent = 'v' + version + ' · работает на этом ПК';
+  updInfo = info || null;
+  const b = $('#upd');
+  b.classList.toggle('hidden', !updInfo);
+  if (updInfo) b.querySelector('span').textContent = 'обновить до v' + updInfo.version;
+}
+$('#upd').onclick = () => {
+  if (!updInfo) return;
+  killTiles();
+  dlgBox.innerHTML = '';
+  dlgBox.append(dlgHead('> Обновление до v' + updInfo.version));
+  const body = document.createElement('div');
+  body.className = 'upd-box';
+  const cur = (shellState && shellState.version) ? 'v' + shellState.version : 'текущая';
+  body.innerHTML = `<p class="muted">C:\\&gt; deskwidgets --update   ${DW.esc(cur)} → v${DW.esc(updInfo.version)}</p>` +
+    `<pre class="notes">${DW.esc(updInfo.notes || 'Что нового — без описания.')}</pre>` +
+    `<pre class="bar hidden"></pre>` +
+    `<p class="muted small">Скачается установщик (${(updInfo.size / 1048576).toFixed(1)} МБ), программа закроется, обновится ` +
+    `и откроется снова. Виджеты и настройки сохранятся.</p>`;
+  const row = document.createElement('div');
+  row.className = 'upd-act';
+  const go = document.createElement('button');
+  go.className = 'btn blue'; go.textContent = 'Обновить сейчас';
+  go.onclick = () => { go.disabled = true; later.disabled = true; updProgress({p: 0}); shell && shell.postMessage({t: 'update'}); };
+  const later = document.createElement('button');
+  later.className = 'btn'; later.textContent = 'Позже';
+  later.onclick = closeDlg;
+  row.append(later, go);
+  body.append(row);
+  dlgBox.append(body);
+  dlg.classList.remove('hidden');
+};
+function updProgress(m) {
+  const bar = dlgBox.querySelector('.upd-box .bar');
+  if (m.err) {
+    toast(m.err, true);
+    dlgBox.querySelectorAll('.upd-act button').forEach(b => b.disabled = false);
+    if (bar) bar.classList.add('hidden');
+    return;
+  }
+  if (!bar) return;
+  bar.classList.remove('hidden');
+  const n = 32, k = Math.round((m.p || 0) * n);
+  bar.textContent = `[${'#'.repeat(k)}${'.'.repeat(n - k)}] ${String(Math.round((m.p || 0) * 100)).padStart(3)}%` +
+    (m.run ? '\n> запускаю установщик — программа перезапустится сама…' : '');
+}

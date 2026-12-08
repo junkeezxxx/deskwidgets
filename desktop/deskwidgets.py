@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import shutil
 import struct
 import subprocess
@@ -40,6 +41,9 @@ sys.path.insert(0, HERE)
 import app as dwserver   # noqa: E402  — сайт (app.py), поднимается внутри программы
 
 APP = "DeskWidgets"
+VERSION = "2.0.0"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
+REPO = "junkeezxxx/deskwidgets"           # релизы: DeskWidgets-Setup.exe — им программа и обновляется
+FROZEN = getattr(sys, "frozen", False)
 STATIC_DIR = os.path.join(HERE, "static")
 OLD_SITE = "http://78.154.103.16:17242"   # прежний сайт на хостинге — оттуда при первом запуске переносятся фото
 CFG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP)
@@ -430,6 +434,54 @@ def autostart_set(on):
                 winreg.DeleteValue(k, APP)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------- обновления (GitHub Releases)
+def vtuple(s):
+    return tuple(int(x) for x in re.findall(r"\d+", str(s))[:3]) or (0,)
+
+
+def check_update():
+    """Последний релиз на GitHub новее этой версии → {version, url, size, digest, notes, page}, иначе None.
+    Только из фоновых потоков."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                 headers={"User-Agent": f"{APP}/{VERSION}", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        d = json.loads(r.read().decode("utf-8"))
+    tag = d.get("tag_name") or ""
+    if d.get("draft") or d.get("prerelease") or vtuple(tag) <= vtuple(VERSION):
+        return None
+    a = next((a for a in d.get("assets") or [] if a.get("name") == "DeskWidgets-Setup.exe"), None)
+    url = (a or {}).get("browser_download_url") or ""
+    if not url.startswith(f"https://github.com/{REPO}/releases/download/"):
+        return None
+    return {"version": tag.lstrip("vV"), "url": url, "size": a.get("size") or 0, "digest": a.get("digest") or "",
+            "notes": (d.get("body") or "").strip()[:4000], "page": d.get("html_url") or ""}
+
+
+def download_update(info, progress):
+    """Скачать установщик во %TEMP% (проверка размера и sha256 из GitHub, если он его дал) → путь к exe."""
+    path = os.path.join(os.environ.get("TEMP") or CFG_DIR, f"DeskWidgets-Setup-{info['version']}.exe")
+    req = urllib.request.Request(info["url"], headers={"User-Agent": f"{APP}/{VERSION}"})
+    h, done = hashlib.sha256(), 0
+    with urllib.request.urlopen(req, timeout=60) as r, open(path + ".part", "wb") as f:
+        total = int(r.headers.get("Content-Length") or info.get("size") or 0)
+        while True:
+            chunk = r.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+            h.update(chunk)
+            done += len(chunk)
+            if total:
+                progress(done / total)
+    if info.get("size") and done != info["size"]:
+        raise OSError("файл скачался не целиком")
+    dg = info.get("digest") or ""
+    if dg.startswith("sha256:") and dg[7:].lower() != h.hexdigest():
+        raise OSError("контрольная сумма не совпала")
+    os.replace(path + ".part", path)
+    return path
 
 
 # ================================================================ WebView2 (движок Edge) через ctypes
@@ -1440,7 +1492,8 @@ class SettingsWindow:
         t = m.get("t")
         a = self.app
         if t == "hello":
-            self.view.post({"t": "state", "token": "local", "login": None, "autostart": autostart_get(), "data": DATA_DIR})
+            self.view.post({"t": "state", "token": "local", "login": None, "autostart": autostart_get(), "data": DATA_DIR,
+                            "version": VERSION, "update": a.update_info})
         elif t == "edit":
             a.edit_desk()
         elif t == "theme" and m.get("bar"):
@@ -1466,6 +1519,8 @@ class SettingsWindow:
             a.quit()
         elif t == "hide":
             self.close()
+        elif t == "update":
+            a.do_update()
 
     def show(self, page=None, select=None):
         """Показать окно (из трея, меню, второй копией). Если оно было спрятано или свёрнуто — заставка «консоли»:
@@ -1624,6 +1679,8 @@ class App:
         self.last_sys = None
         self._prev_cpu = cpu_times()
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
+        self.update_info = None            # новый релиз на GitHub (check_update), если есть
+        self.updating = False
         self.desk = self.read_desk()
         self._prog = None                  # окно рабочего стола (меняется при перезапуске Проводника)
         self._crash_job = None
@@ -1672,6 +1729,7 @@ class App:
             self.open_settings()               # запустили вручную — открыть окно программы
         self.root.after(3000, self.watch_grid)
         self.root.after(5000, self.watch_health)
+        self.root.after(15000, self.check_updates)
 
     # --- файлы
     @staticmethod
@@ -1754,6 +1812,13 @@ class App:
                     self.send_apps()
             if time.time() - self.apps_at > 6 * 3600 and time.time() - self.started_at > 20:
                 self.send_apps()
+        elif tag == "update":
+            self.got_update(res)
+        elif tag == "upd":
+            if self.settings:
+                self.settings.view.post(dict(res, t="upd"))
+            if res.get("err"):
+                self.updating = False
         elif tag == "config":
             self.rev = res.get("rev")
             if res.get("cfg"):
@@ -2170,6 +2235,47 @@ class App:
         """Цвета своего меню: тема окна программы (последняя присланная страницей или из cfg.app_theme)."""
         return getattr(self, "theme_colors", None) or THEME_BAR.get(self.cfg.get("app_theme") or "midnight")             or THEME_BAR["midnight"]
 
+    # --- обновления
+    def check_updates(self):
+        """Раз в 6 часов: есть ли на GitHub версия новее (в фоне)."""
+        def run():
+            try:
+                self.inbox.put(("update", check_update()))
+            except Exception as ex:
+                print("update:", ex, file=sys.stderr)
+        threading.Thread(target=run, daemon=True).start()
+        self.root.after(6 * 3600 * 1000, self.check_updates)
+
+    def got_update(self, info):
+        self.update_info = info
+        if self.settings:
+            self.settings.view.post({"t": "update", "update": info})
+        if info and self.state.get("update_seen") != info["version"] and self.tray:
+            self.state["update_seen"] = info["version"]
+            self._write(STATE_PATH, self.state)
+            self.tray.balloon(f"Доступно обновление {info['version']}",
+                              "Откройте DeskWidgets и нажмите «Обновить» — займёт полминуты.")
+
+    def do_update(self):
+        """Скачать установщик новой версии и запустить его в режиме --update: он закроет программу, заменит exe
+        и запустит новую версию сам."""
+        info = self.update_info
+        if not info or self.updating:
+            return
+        if not FROZEN:
+            self.inbox.put(("upd", {"err": "обновление работает только в собранной программе (exe)"}))
+            return
+        self.updating = True
+
+        def run():
+            try:
+                path = download_update(info, lambda k: self.inbox.put(("upd", {"p": round(k, 3)})))
+                self.inbox.put(("upd", {"p": 1, "run": True}))
+                subprocess.Popen([path, "--update"], close_fds=True)
+            except Exception as ex:
+                self.inbox.put(("upd", {"err": f"не получилось: {ex}"}))
+        threading.Thread(target=run, daemon=True).start()
+
     def menu(self, w=None):
         """Меню виджета (правая кнопка на нём) и значка в трее: сначала то, что про этот виджет, потом программа."""
         items = [("title", "DESK WIDGETS"),
@@ -2180,6 +2286,8 @@ class App:
             items += [None, ("title", "Виджет: " + name.lower()),
                       ("item", "~/", "Настроить этот виджет", lambda: self.open_settings(select=w.get("id"))),
                       ("item", "x", "Убрать со стола", lambda: self.remove_widget(w), "danger")]
+        if self.update_info:
+            items += [None, ("item", "(^)", f"Обновить до {self.update_info['version']}", self.do_update)]
         items += [None,
                   ("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
                   ("item", "(@)", "Перезапустить виджеты", self.rebuild),

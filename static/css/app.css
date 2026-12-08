@@ -444,3 +444,16 @@ input, select { padding: 6px 9px; }
 #intro pre b { color: var(--accent); font-weight: 700; }
 #intro pre .cur { color: var(--text); animation: blink 1s steps(1) infinite; }
 #intro.off { animation: tty-print .2s steps(6, end) reverse forwards; pointer-events: none; }
+
+/* ---------------------------------------------------------------- кнопка «обновить» (новый релиз на GitHub) */
+.upd { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 10px; padding: 7px 10px; cursor: pointer;
+  background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); font: 12px var(--cmd);
+  text-align: left; animation: tty-flick .3s steps(4, end); }
+.upd b { animation: blink 1s steps(1) infinite; }
+.upd:hover { filter: invert(1); }
+.upd-box { padding: 4px 2px 2px; display: flex; flex-direction: column; gap: 12px; }
+.upd-box .notes { margin: 0; padding: 10px 12px; border: 1px solid var(--border-2); max-height: 240px; overflow: auto;
+  white-space: pre-wrap; font: 12px/1.5 var(--cmd); color: var(--text-2); }
+.upd-box .bar { margin: 0; font: 12px/1.5 var(--cmd); color: var(--text); }
+.upd-box .small { font-size: 11px; }
+.upd-act { display: flex; justify-content: flex-end; gap: 8px; }

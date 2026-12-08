@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=22">
-<link rel="stylesheet" href="/css/app.css?v=22">
+<link rel="stylesheet" href="/css/widgets.css?v=23">
+<link rel="stylesheet" href="/css/app.css?v=23">
 </head>
 <body>
 <!-- заставка при входе (js/intro.js) -->
 <div id="intro"><pre></pre></div>
-<script src="/js/intro.js?v=22"></script>
+<script src="/js/intro.js?v=23"></script>
 
 <!-- вход -->
 <section id="auth" class="hidden">
@@ -50,10 +50,11 @@
       <button class="tab" data-p="look"><span class="g">~/</span>Оформление</button>
       <button class="tab" data-p="app"><span class="g">&gt;_</span>Программа</button>
     </nav>
+    <button class="upd hidden" id="upd" title="Доступна новая версия"><b>[^]</b><span>обновить</span></button>
     <div class="side-foot">
       <div class="who" id="who"></div>
       <button class="btn small" id="logout">Выйти</button>
-      <span class="ver muted">v2 · работает на этом ПК</span>
+      <span class="ver muted" id="ver">v2 · работает на этом ПК</span>
     </div>
   </aside>
 
@@ -144,7 +145,7 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=22"></script>
-<script src="/js/app.js?v=22"></script>
+<script src="/js/core.js?v=23"></script>
+<script src="/js/app.js?v=23"></script>
 </body>
 </html>

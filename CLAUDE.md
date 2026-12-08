@@ -116,6 +116,15 @@
   закрывает программу флагом `quit`. Без вложенного DeskWidgets.exe или с `--uninstall` — удаление (копирует себя во
   %TEMP%, `--tmp --dir`; галочка — удалить и `%APPDATA%\DeskWidgets`). Тест без последствий: `DW_SETUP_DRY=1`.
   `installer/build_setup.py` → `DeskWidgets-Setup.exe` (берёт готовый `DeskWidgets.exe` из корня — сначала `build.py`).
+- **Обновления через GitHub Releases** (репозиторий должен быть публичным): `VERSION` и `REPO` в `deskwidgets.py`.
+  Программа (через 15 с после старта и раз в 6 ч) спрашивает `api.github.com/repos/REPO/releases/latest` (`check_update`):
+  тег новее `VERSION` и есть `DeskWidgets-Setup.exe` с github.com → `update_info` → в окне кнопка `#upd` «обновить до vX»
+  (окно с описанием релиза), пункт в меню трея, всплывашка один раз на версию (`shell.json update_seen`). «Обновить» →
+  `{t:'update'}` → `do_update`: скачать во %TEMP% (`download_update`, проверка размера и sha256 `digest`), прогресс
+  `{t:'upd', p}`, запустить установщик с `--update` — он молча ставит в прежнюю папку с прежними ярлыками/автозапуском,
+  закрывает программу флагом `quit` и запускает новую. Выпуск: поднять `VERSION`, закоммитить, `python release.py "что нового; ещё"`
+  (собирает exe и установщик, `gh release create vX.Y.Z`; `--draft` — черновик). Тест установщика: `DW_SETUP_DRY=1`
+  (+ `DW_SETUP_DIR`) — без реестра/ярлыков и не в настоящую папку.
 - `build.py` — PyInstaller `--onefile --noconsole`, иконка рисуется сама; рабочие файлы в `build/`.
 - `Собрать exe.bat` (CRLF, `chcp 65001`) — сборка. Запуск из исходника: `python desktop/deskwidgets.py`.
 - Часы: цифры (`opt.digits`) — matrix ascii/block/tiles/bubbles/dots, текстом thin/sans/serif/plain, а также

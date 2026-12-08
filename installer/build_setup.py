@@ -20,6 +20,13 @@ EXE = os.path.join(ROOT, "DeskWidgets.exe")
 OUT = os.path.join(ROOT, "DeskWidgets-Setup.exe")
 
 
+def version():
+    """VERSION из desktop/deskwidgets.py — одна версия на программу, установщик и релиз."""
+    import re
+    with open(os.path.join(ROOT, "desktop", "deskwidgets.py"), encoding="utf-8") as f:
+        return re.search(r'^VERSION = "([0-9.]+)"', f.read(), re.M).group(1)
+
+
 def pyinstaller(name, extra):
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--noconsole", "--name", name,
            "--icon", os.path.join(WORK, "deskwidgets.ico"), "--distpath", os.path.join(WORK, "dist"),
@@ -40,9 +47,13 @@ def main():
     build.make_ico(os.path.join(WORK, "deskwidgets.ico"))
     print("> uninstall.exe…")
     un = pyinstaller("uninstall", [])
-    print("> DeskWidgets-Setup.exe…")
+    print(f"> DeskWidgets-Setup.exe (версия {version()})…")
+    ver = os.path.join(WORK, "version.txt")
+    with open(ver, "w", encoding="utf-8") as f:
+        f.write(version())
     sep = os.pathsep
-    setup = pyinstaller("DeskWidgets-Setup", ["--add-data", f"{EXE}{sep}payload", "--add-data", f"{un}{sep}payload"])
+    setup = pyinstaller("DeskWidgets-Setup", ["--add-data", f"{EXE}{sep}payload", "--add-data", f"{un}{sep}payload",
+                                              "--add-data", f"{ver}{sep}payload"])
     shutil.copy2(setup, OUT)
     print(f"> готово: {OUT}  ({os.path.getsize(OUT) / 2**20:.1f} МБ)")
 

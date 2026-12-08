@@ -28,10 +28,27 @@ from ctypes import wintypes
 from tkinter import filedialog
 
 APP = "DeskWidgets"
-VERSION = "2.0"
 FROZEN = getattr(sys, "frozen", False)
 SRC_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAYLOAD = os.path.join(sys._MEIPASS, "payload") if FROZEN else SRC_ROOT      # noqa — DeskWidgets.exe, uninstall.exe
+
+
+def _version():
+    """Версия — из payload/version.txt (кладёт build_setup.py), из исходника — VERSION в desktop/deskwidgets.py."""
+    import re
+    for path, rx in ((os.path.join(PAYLOAD, "version.txt"), r"([\d.]+)"),
+                     (os.path.join(SRC_ROOT, "desktop", "deskwidgets.py"), r'^VERSION = "([\d.]+)"')):
+        try:
+            with open(path, encoding="utf-8") as f:
+                m = re.search(rx, f.read(), re.M)
+            if m:
+                return m.group(1)
+        except OSError:
+            pass
+    return "0"
+
+
+VERSION = _version()
 APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
 CFG_DIR = os.path.join(APPDATA, APP)
 DEFAULT_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", APP)
@@ -39,7 +56,10 @@ UNINST_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskWidgets"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 MUTEX = r"Global\DeskWidgetsSingleInstance"
 DRY = bool(os.environ.get("DW_SETUP_DRY"))
+if DRY:                                               # тест: своя папка по умолчанию, не настоящая
+    DEFAULT_DIR = os.environ.get("DW_SETUP_DIR") or os.path.join(os.environ.get("TEMP") or CFG_DIR, "DeskWidgets-dry")
 UNINSTALL = "--uninstall" in sys.argv or not os.path.exists(os.path.join(PAYLOAD, "DeskWidgets.exe"))
+UPDATE = "--update" in sys.argv and not UNINSTALL      # запущен программой: ставит молча с прежними настройками
 NO_WINDOW = 0x08000000
 
 # цвета — как у окна программы в теме CMD
@@ -111,6 +131,17 @@ def shortcut(folder, target):
 def unshortcut(folder):
     powershell(f"$p=Join-Path ([Environment]::GetFolderPath('{folder}')) '{APP}.lnk';"
                f"if(Test-Path -LiteralPath $p){{Remove-Item -LiteralPath $p -Force}}")
+
+
+def shell_folder(csidl):
+    buf = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf)
+    return buf.value
+
+
+def has_shortcut(csidl):
+    """Есть ли уже наш ярлык: 0x10 — рабочий стол, 0x02 — меню «Пуск» (Программы)."""
+    return os.path.exists(os.path.join(shell_folder(csidl), APP + ".lnk"))
 
 
 def installed_dir():
@@ -198,7 +229,8 @@ class Setup(tk.Tk):
         self.f = (self.mono, 9)
         self.fb = (self.mono, 9, "bold")
         self.fs = (self.mono, 8)
-        self.title(f"{APP} — " + ("удаление" if UNINSTALL else "установка"))
+        mode = "удаление" if UNINSTALL else "обновление" if UPDATE else "установка"
+        self.title(f"{APP} — " + mode)
         self.configure(bg=BG)
         self.overrideredirect(True)
         x, y = (self.winfo_screenwidth() - self.W) // 2, (self.winfo_screenheight() - self.H) // 2
@@ -211,7 +243,7 @@ class Setup(tk.Tk):
         self.q = queue.Queue()
         self.jobs = []
         self.busy = False
-        self.prev = installed_dir()
+        self.prev = None if DRY else installed_dir()
         self.dest = tk.StringVar(value=self.prev or DEFAULT_DIR)
         st = read_state()
         self.opt = {"desktop": True, "start": True, "auto": not st.get("autostart_off"), "run": True,
@@ -223,7 +255,7 @@ class Setup(tk.Tk):
         bar = tk.Frame(self.frame, bg=BAR, height=int(22 * s))
         bar.pack(fill="x")
         bar.pack_propagate(False)
-        t = tk.Label(bar, text="> DESK WIDGETS · " + ("удаление" if UNINSTALL else "установка"), bg=BAR, fg=FG2,
+        t = tk.Label(bar, text="> DESK WIDGETS · " + mode, bg=BAR, fg=FG2,
                      font=self.fs, padx=int(8 * s))
         t.pack(side="left")
         x_ = tk.Label(bar, text="✕", bg=BAR, fg=FG2, font=self.fs, width=5)
@@ -246,7 +278,11 @@ class Setup(tk.Tk):
         self.bind("<Escape>", lambda e: self.cancel())
         self.after(10, self._win_setup)
         self.after(30, self.pump)
-        (self.page_bye if UNINSTALL else self.page_hello)()
+        if UPDATE:                                   # обновление: ярлыки и автозапуск — как были
+            self.opt.update(desktop=has_shortcut(0x10), start=has_shortcut(0x02), run=True)
+            self.page_install()
+        else:
+            (self.page_bye if UNINSTALL else self.page_hello)()
 
     # ---- окно без рамки, но с кнопкой на панели задач и скруглением Windows 11
     def _win_setup(self):
@@ -473,7 +509,7 @@ class Setup(tk.Tk):
     def page_install(self):
         dest = os.path.normpath(os.path.expandvars(self.dest.get().strip() or DEFAULT_DIR))
         self.dest.set(dest)
-        self.page_log("C:\\> setup deskwidgets --install")
+        self.page_log(f"C:\\> setup deskwidgets --{'update' if UPDATE else 'install'}   v{VERSION}")
         exe_src = os.path.join(PAYLOAD, "DeskWidgets.exe")
         un_src = os.path.join(PAYLOAD, "uninstall.exe")
         exe = os.path.join(dest, "DeskWidgets.exe")
@@ -487,7 +523,9 @@ class Setup(tk.Tk):
             steps.append((4, "копирую uninstall.exe",
                           lambda r: copy_with_progress(un_src, os.path.join(dest, "uninstall.exe"), r)))
         if not DRY:
-            if o["desktop"]:
+            if UPDATE and not o["desktop"]:
+                pass                                 # ярлыка не было — и не будет
+            elif o["desktop"]:
                 steps.append((2, "ярлык на рабочем столе", lambda r: shortcut("Desktop", exe)))
             else:
                 steps.append((1, "без ярлыка на рабочем столе", lambda r: unshortcut("Desktop")))
@@ -502,6 +540,10 @@ class Setup(tk.Tk):
 
     def page_done(self):
         self.write("", "")
+        if UPDATE:
+            self.write("ok", f"готово. DeskWidgets обновлён до {VERSION} — запускаю…")
+            self.later(900, self.finish)
+            return
         self.write("ok", "готово. DeskWidgets установлен.")
         for w in list(self.foot.children.values()):
             if w is not self.status:
