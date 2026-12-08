@@ -453,7 +453,9 @@ def check_update():
         return None
     a = next((a for a in d.get("assets") or [] if a.get("name") == "DeskWidgets-Setup.exe"), None)
     url = (a or {}).get("browser_download_url") or ""
-    if not url.startswith(f"https://github.com/{REPO}/releases/download/"):
+    # только файл релиза с github.com; имя репозитория не сверяем — после переименования GitHub переадресует
+    # старый адрес API, а ссылка на файл придёт уже с новым именем
+    if not re.match(r"https://github\.com/[\w.-]+/[\w.-]+/releases/download/", url):
         return None
     return {"version": tag.lstrip("vV"), "url": url, "size": a.get("size") or 0, "digest": a.get("digest") or "",
             "notes": (d.get("body") or "").strip()[:4000], "page": d.get("html_url") or ""}
