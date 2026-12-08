@@ -41,7 +41,7 @@ async function api(path, opts = {}) {
 }
 function toast(text, bad) {
   const t = $('#toast');
-  t.textContent = (bad ? '! ' : '> ') + text;
+  t.textContent = text[0].toUpperCase() + text.slice(1);
   t.className = 'on' + (bad ? ' bad' : '');
   clearTimeout(t._j);
   t._j = setTimeout(() => t.className = '', 2200);
@@ -221,13 +221,19 @@ function widgetSub(w) {
   }
   return s;
 }
+/** Кружок-аватар вида виджета (как у чатов): первая буква названия на своём цвете. */
+const KIND_HUE = {clock: 230, weather: 200, system: 160, calendar: 0, notes: 45, web: 270, countdown: 330, world: 190,
+  moon: 250, progress: 140, timer: 20, wround: 210, bigdate: 300, uptime: 175, battery: 100, folder: 35, photo: 285};
+function avatar(kind) {
+  return `<div class="av" style="--h:${KIND_HUE[kind] ?? 220}">${DW.esc(K[kind].title[0])}</div>`;
+}
 function renderList() {
   const L = $('#list');
   L.innerHTML = '';
   for (const w of cfg.widgets) {
     const d = document.createElement('div');
     d.className = 'li' + (w.id === sel ? ' on' : '');
-    d.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
+    d.innerHTML = `${avatar(w.kind)}<div class="tt"><b>${K[w.kind].title}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
     d.dataset.id = w.id;
     d.onclick = () => { sel = w.id; renderList(); renderEditor(); };
@@ -261,13 +267,13 @@ function dlgHead(title, back) {
 function openAdd() {
   killTiles();
   dlgBox.innerHTML = '';
-  dlgBox.append(dlgHead('> Новый виджет'));
+  dlgBox.append(dlgHead('Новый виджет'));
   const g = document.createElement('div');
   g.className = 'kinds';
   for (const [k, kk] of Object.entries(K)) {
     const d = document.createElement('div');
     d.className = 'kind';
-    d.innerHTML = `<div class="g">${DW.esc(kk.icon)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
+    d.innerHTML = `${avatar(k)}<div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
     d.onclick = () => STYLE_STEP[k] ? pickStyle(k) : (closeDlg(), addWidget(k));
     g.append(d);
   }
@@ -279,7 +285,7 @@ function pickStyle(kind) {
   killTiles();
   const key = STYLE_STEP[kind], o = K[kind].options.find(x => x[1] === key);
   dlgBox.innerHTML = '';
-  dlgBox.append(dlgHead('> ' + K[kind].title + ': стиль', openAdd));
+  dlgBox.append(dlgHead(K[kind].title + ': стиль', openAdd));
   const tiles = document.createElement('div');
   tiles.className = 'tiles';
   const base = newWidget(kind);
@@ -619,11 +625,11 @@ function renderEditor() {
   const head = $('#ed-head'), acts = $('#ed-actions');
   head.innerHTML = ''; acts.innerHTML = '';
   if (w) {
-    head.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${DW.esc(K[w.kind].title)}</b>` +
+    head.innerHTML = `${avatar(w.kind)}<div class="tt"><b>${DW.esc(K[w.kind].title)}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><span class="pill">${w.size[0]}×${w.size[1]}</span>`;
   }
   if (!w) {
-    E.innerHTML = '<div class="empty"><p class="muted">На столе пока нет виджетов.</p><button class="btn blue">+ Добавить виджет</button></div>';
+    E.innerHTML = '<div class="empty"><p class="muted">На столе пока нет виджетов.</p><button class="btn blue">Добавить виджет</button></div>';
     E.querySelector('button').onclick = openAdd;
     return;
   }
@@ -664,7 +670,7 @@ function renderEditor() {
   }
 
   // размер
-  const c1 = card('// ' + kind.title.toLowerCase() + ' · размер');
+  const c1 = card('Размер');
   const chips = document.createElement('div');
   chips.className = 'chips';
   const sizes = DW.sizesFor(w, cfg.skin);
@@ -696,7 +702,7 @@ function renderEditor() {
 
   // параметры вида; «визуальные» — плитками с предпросмотром
   if (kind.options.length) {
-    const c2 = card('// параметры');
+    const c2 = card('Параметры');
     const f = document.createElement('div');
     f.className = 'form';
     for (const [type, key, label, def, choices] of kind.options) {
@@ -761,7 +767,7 @@ function renderEditor() {
 
   // оформление: темы — плитками с этим же виджетом
   const st = w.style;
-  const c3 = card('// оформление');
+  const c3 = card('Оформление');
   const themes = document.createElement('div');
   themes.className = 'tiles';
   for (const [k, p] of Object.entries(DW.PRESETS)) {
@@ -919,9 +925,9 @@ function range(min, max, val, fmt, cb) {
 }
 
 // ------------------------------------------------------------------ общие
-const THEMES = {midnight: ['Полночь', '#0a0c10', '#11151c', '#5a86e0'], graphite: ['Графит', '#121214', '#1b1b1e', '#e0a458'],
-  oled: ['OLED', '#000000', '#0c0c0c', '#ee6d75'], forest: ['Лес', '#0b100e', '#121a16', '#4fc48d'],
-  light: ['Светлая', '#f3f4f7', '#ffffff', '#3b6fd8'], sand: ['Песок', '#f4efe7', '#fffaf3', '#c26a3a']};
+const THEMES = {midnight: ['Тёмная', '#1e1f22', '#313338', '#5865f2'], graphite: ['Ночь (синяя)', '#0e1621', '#17212b', '#5288c1'],
+  oled: ['OLED', '#000000', '#141416', '#8774e1'], forest: ['Зелёная', '#111714', '#212b26', '#23a55a'],
+  light: ['Светлая', '#e3e5e8', '#ffffff', '#5865f2'], sand: ['День (голубая)', '#e7ebf0', '#ffffff', '#3390ec']};
 /** Тема окна: переменные CSS (data-theme), шапка окна программы перекрашивается под неё. */
 function setTheme(k, store) {
   document.documentElement.dataset.theme = k;
@@ -929,7 +935,7 @@ function setTheme(k, store) {
   if (store && cfg) { cfg.app_theme = k; save(); }
   if (shell) {
     const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-    shell.postMessage({t: 'theme', bar: v('--side'), fg: v('--text'), accent: v('--accent'), border: v('--border-2'),
+    shell.postMessage({t: 'theme', bar: v('--bg'), fg: v('--text'), accent: v('--accent'), border: v('--border-2'),
                        hover: v('--pill-h'), bg: v('--bg')});
   }
 }

@@ -1028,12 +1028,12 @@ KIND_RU = {"clock": "Часы", "weather": "Погода", "system": "Систе
            "uptime": "Время работы ПК", "battery": "Батарея", "photo": "Фото", "folder": "Папка"}
 
 # Цвета шапки окна под тему приложения (как --side, --text, --accent, --border-2, --pill-h в app.css)
-THEME_BAR = {"midnight": ("#0c0f14", "#e6eaf2", "#5a86e0", "#283040", "#1d2430"),
-             "graphite": ("#151517", "#ececef", "#e0a458", "#35353c", "#2b2b31"),
-             "oled": ("#050505", "#f2f2f2", "#ee6d75", "#262626", "#1c1c1c"),
-             "forest": ("#0d1310", "#e4efe8", "#4fc48d", "#283a30", "#1e2c25"),
-             "light": ("#eceef2", "#1a1d24", "#3b6fd8", "#c9ced8", "#e1e4ea"),
-             "sand": ("#eee7dc", "#2b241b", "#c26a3a", "#d2c3ae", "#e5d9c7")}
+THEME_BAR = {"midnight": ("#1e1f22", "#f2f3f5", "#5865f2", "#4e5058", "#35373c"),     # Discord
+             "graphite": ("#0e1621", "#f5f5f5", "#5288c1", "#3a4d61", "#202f3e"),     # Telegram, ночь
+             "oled": ("#000000", "#f5f5f5", "#8774e1", "#2e2e32", "#17171a"),
+             "forest": ("#111714", "#eef3f0", "#23a55a", "#3c4a43", "#222c27"),
+             "light": ("#e3e5e8", "#060607", "#5865f2", "#b9bbbe", "#d4d7dc"),
+             "sand": ("#e7ebf0", "#000000", "#3390ec", "#c4c9cc", "#dfe3e8")}
 
 
 def _mix(a, b, k):
@@ -1055,55 +1055,72 @@ class PopMenu:
         PopMenu.cur = self
         self.alive, self.t0 = True, time.time()
         bg, fg, acc, border, hover = app.menu_colors()
-        dim, err = _mix(fg, bg, .5), "#e5677a"
+        light = sum(int(bg[i:i + 2], 16) for i in (1, 3, 5)) > 450
+        if light:
+            bg = "#ffffff"
+        text, dim, err = _mix(fg, bg, .12), _mix(fg, bg, .45), "#f23f43"
         s = app.scale
         P = lambda v: max(1, int(v * s + .5))
-        fam = "Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas"
-        f, fb, fs = (fam, 10), (fam, 10, "bold"), (fam, 9)
+        fams = tkfont.families(app.root)
+        fam = next((x for x in ("Segoe UI Variable Text", "Segoe UI") if x in fams), "Arial")
+        f, ft = (fam, 10), (fam, 8, "bold")
         self.win = w = tk.Toplevel(app.root)
         w.withdraw()
         w.overrideredirect(True)
         w.attributes("-topmost", True)
         w.configure(bg=bg)
-        box = tk.Frame(w, bg=bg, padx=P(6), pady=P(6))
+        box = tk.Frame(w, bg=bg, padx=P(8), pady=P(6))
         box.pack(fill="both", expand=True)
         for it in items:
             if it is None:
-                tk.Frame(box, bg=border, height=1).pack(fill="x", padx=P(10), pady=P(5))
+                tk.Frame(box, bg=_mix(bg, fg, .12), height=1).pack(fill="x", padx=P(4), pady=P(4))
                 continue
             if it[0] == "title":
-                row = tk.Frame(box, bg=bg)
-                row.pack(fill="x", padx=P(10), pady=(P(4), P(6)))
-                tk.Label(row, text=">", font=fb, bg=bg, fg=acc).pack(side="left")
-                tk.Label(row, text=" " + it[1], font=fb, bg=bg, fg=fg).pack(side="left")
+                tk.Label(box, text=it[1].upper(), font=ft, bg=bg, fg=dim, anchor="w").pack(fill="x", padx=P(8), pady=(P(5), P(3)))
                 continue
-            kind, glyph, text = it[0], it[1], it[2]
+            kind, label = it[0], it[2]
+            danger = it[-1] == "danger"
+            color = err if danger else text
+            hov = err if danger else acc
             row = tk.Frame(box, bg=bg, cursor="hand2")
             row.pack(fill="x")
-            color = err if it[-1] == "danger" else fg
-            g = tk.Label(row, text=glyph, font=fs, bg=bg, fg=dim, width=4, anchor="w")
-            g.pack(side="left", padx=(P(10), 0), pady=P(6))
-            t = tk.Label(row, text=text, font=f, bg=bg, fg=color, anchor="w")
-            t.pack(side="left", fill="x", expand=True, padx=(0, P(14)))
-            parts = [row, g, t]
+            t = tk.Label(row, text=label, font=f, bg=bg, fg=color, anchor="w")
+            t.pack(side="left", fill="x", expand=True, padx=(P(8), P(24)), pady=P(5))
+            parts, cv = [row, t], None
             if kind == "check":
                 on = it[3]
-                c = tk.Label(row, text="[x]" if on else "[ ]", font=fs, bg=bg, fg=acc if on else dim)
-                c.pack(side="right", padx=(0, P(10)))
-                parts.append(c)
+                n = P(16)
+                cv = tk.Canvas(row, width=n, height=n, bg=bg, highlightthickness=0, bd=0)
+                cv.pack(side="right", padx=(0, P(8)))
+                parts.append(cv)
+
+                def box_draw(c=cv, on=on, sz=n, hl=False):
+                    c.delete("all")
+                    if on:
+                        c.create_rectangle(1, 1, sz - 1, sz - 1, fill="#ffffff" if hl else acc, outline="")
+                        c.create_line(sz * .25, sz * .52, sz * .43, sz * .7, sz * .76, sz * .32,
+                                      fill=acc if hl else "#ffffff", width=max(2, sz // 8))
+                    else:
+                        c.create_rectangle(2, 2, sz - 2, sz - 2, outline="#ffffff" if hl else dim, width=max(1, sz // 10))
+                box_draw()
+                cv.draw = box_draw
                 cmd = (lambda fn=it[4], v=not on: fn(v))
             else:
                 cmd = it[3]
 
-            def enter(_e, ps=parts, gl=g):
+            def enter(_e, ps=parts, lb=t, c=cv, hv=hov):
                 for p in ps:
-                    p.configure(bg=hover)
-                gl.configure(fg=acc)
+                    p.configure(bg=hv)
+                lb.configure(fg="#ffffff")
+                if c:
+                    c.draw(hl=True)
 
-            def leave(_e, ps=parts, gl=g):
+            def leave(_e, ps=parts, lb=t, c=cv, col=color):
                 for p in ps:
                     p.configure(bg=bg)
-                gl.configure(fg=dim)
+                lb.configure(fg=col)
+                if c:
+                    c.draw()
 
             def run(_e, fn=cmd):
                 self.close()
@@ -1127,6 +1144,7 @@ class PopMenu:
             hide_from_alttab(w)
             dwm = ctypes.WinDLL("dwmapi")
             v = ctypes.c_int(3)                                     # DWMWCP_ROUNDSMALL
+            border = _mix(bg, fg, .18)
             dwm.DwmSetWindowAttribute(wintypes.HWND(h), 33, ctypes.byref(v), 4)
             rr, gg, bb = (int(border[i:i + 2], 16) for i in (1, 3, 5))
             v = ctypes.c_uint(rr | gg << 8 | bb << 16)              # DWMWA_BORDER_COLOR
@@ -1170,7 +1188,7 @@ class TitleBar:
     полоса 22 px #141415, слева «> DESK WIDGETS» моноширинным, справа кнопки в стиле Windows 11 (свернуть,
     развернуть, закрыть). Скругление углов и рамка — DWM. Окно двигается за шапку, двойной клик разворачивает,
     размер меняется за края."""
-    BG, H = "#141415", 22
+    BG, H = "#1e1f22", 26
     HOVER, CLOSE_HOVER, BORDER, FG, ACCENT = "#363638", "#c42b1c", "#262628", "#e5e5ea", "#5a86e0"
     GLYPHS = dict(minimize="", maximize="", restore="", close="")
     GLYPHS_PLAIN = dict(minimize="—", maximize="▢", restore="❐", close="✕")
@@ -1186,10 +1204,10 @@ class TitleBar:
         bar.pack_propagate(False)
         lbl = self.lbl = tk.Frame(bar, bg=self.BG)
         lbl.pack(side="left", padx=(self.px(10), 0))
-        mono = next((f for f in ("Cascadia Mono", "Consolas") if f in fams), "Courier New")
-        f = (mono, -self.px(11.5), "bold")
-        parts = [tk.Label(lbl, text=">", font=f, fg=self.ACCENT, bg=self.BG, bd=0, padx=0, pady=0),
-                 tk.Label(lbl, text=" " + title, font=f, fg=self.FG, bg=self.BG, bd=0, padx=0, pady=0)]
+        ui = next((f for f in ("Segoe UI Variable Text", "Segoe UI") if f in fams), "Arial")
+        f = (ui, -self.px(12), "bold")
+        parts = [tk.Label(lbl, text="", font=f, fg=self.ACCENT, bg=self.BG, bd=0, padx=0, pady=0),
+                 tk.Label(lbl, text=title, font=f, fg=self.FG, bg=self.BG, bd=0, padx=0, pady=0)]
         self.parts = parts
         self.buttons, self.edges = [], []
         for p_ in parts:
@@ -1239,7 +1257,7 @@ class TitleBar:
         for w in [self.bar, self.lbl] + self.edges:
             w.configure(bg=bg)
         self.parts[0].configure(bg=bg, fg=accent)
-        self.parts[1].configure(bg=bg, fg=fg)
+        self.parts[1].configure(bg=bg, fg=_mix(fg, bg, .3))
         for frame, cell in self.buttons:
             frame.configure(bg=bg)
             cell.configure(bg=bg, fg=fg)
@@ -1393,7 +1411,7 @@ class SettingsWindow:
             except tk.TclError:
                 pass
         self.win.minsize(int(760 * s), int(480 * s))
-        self.bar = TitleBar(self.win, s, "DESK WIDGETS", self.close, self.BG)
+        self.bar = TitleBar(self.win, s, "DeskWidgets", self.close, self.BG)
         bar = THEME_BAR.get(app.cfg.get("app_theme") or "midnight")
         if bar:
             self.bar.recolor(*bar)
@@ -2147,7 +2165,7 @@ class App:
 
     def menu(self, w=None):
         """Меню виджета (правая кнопка на нём) и значка в трее: сначала то, что про этот виджет, потом программа."""
-        items = [("title", "DESK WIDGETS"),
+        items = [("title", "DeskWidgets"),
                  ("item", "[::]", "Открыть DeskWidgets", self.open_settings),
                  ("item", "<->", "Расставить на столе", self.edit_desk)]
         if w:
