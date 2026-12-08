@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=13">
-<link rel="stylesheet" href="/css/app.css?v=13">
+<link rel="stylesheet" href="/css/widgets.css?v=14">
+<link rel="stylesheet" href="/css/app.css?v=14">
 </head>
 <body>
 
@@ -65,6 +65,10 @@
 
     <!-- Виджеты: две панели, каждая листается сама; шапка и низ панелей на месте -->
     <div class="page" id="p-widgets">
+      <div class="topbar">
+        <div><b>Расстановка</b><span class="muted">двигать и менять размер виджетов прямо на рабочем столе</span></div>
+        <button class="btn blue" id="edit1">:: Расставить на столе</button>
+      </div>
       <div class="cols">
         <section class="panel list-col">
           <div class="ph"><span class="pt">Виджеты · на столе <b id="count"></b></span></div>
@@ -75,7 +79,6 @@
           <div class="pb"><div class="ed-top" id="ed-head"></div><div id="editor"></div></div>
           <div class="pf">
             <div class="row" id="ed-actions"></div>
-            <button class="btn blue" id="edit1" title="Двигать и менять размер прямо на рабочем столе">:: Расставить на столе</button>
           </div>
         </section>
       </div>
@@ -139,7 +142,7 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=13"></script>
-<script src="/js/app.js?v=13"></script>
+<script src="/js/core.js?v=14"></script>
+<script src="/js/app.js?v=14"></script>
 </body>
 </html>

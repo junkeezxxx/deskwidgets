@@ -1943,6 +1943,51 @@ class App:
         if select:
             self.settings.view.post({"t": "select", "id": select})   # дойдёт после загрузки страницы
 
+    def edit_desk(self):
+        """Режим редактирования на рабочем столе: свернуть окна, спрятать виджеты, показать слой-редактор."""
+        if self.editor:
+            return self.editor.focus()
+        self.back_to_settings = False
+        if self.settings:
+            try:
+                self.back_to_settings = bool(self.settings.win.winfo_viewable())
+                if self.back_to_settings:
+                    self.settings.bar.minimize()
+            except tk.TclError:
+                pass
+        self.minimized = minimize_windows()
+        for ww in self.wins.values():
+            h = ww.hwnd()
+            if h:
+                user32.ShowWindow(h, 0)          # SW_HIDE — на слое те же виджеты, их можно тянуть
+        self.desk = self.read_desk()
+        self.editor = DeskEditor(self)
+
+    def end_edit(self):
+        """«Готово» / Esc: убрать слой, вернуть виджеты (уже на новых местах) и свёрнутые окна."""
+        if not self.editor:
+            return
+        self.editor.close()
+        self.editor = None
+        for ww in self.wins.values():
+            h = ww.hwnd()
+            if h:
+                user32.ShowWindow(h, 8)          # SW_SHOWNA
+                send_to_bottom(ww.win)
+                ww.view.unhide()                 # браузер внутри спрятанного окна сам не просыпается
+        self.apply(self.cfg)
+        self.rev = None                          # перечитать настройки — последнее сохранение могло прийти позже
+        restore_windows(self.minimized)
+        self.minimized = []
+        if self.settings:
+            self.settings.view.post({"t": "config"})
+            if getattr(self, "back_to_settings", False):
+                try:
+                    self.settings.bar.restore()
+                    self.settings.win.after(300, self.settings.unhide)
+                except tk.TclError:
+                    pass
+
     def set_autostart(self, on):
         try:
             autostart_set(on)
