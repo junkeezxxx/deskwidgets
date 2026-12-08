@@ -1468,8 +1468,21 @@ class SettingsWindow:
             self.close()
 
     def show(self, page=None, select=None):
+        """Показать окно (из трея, меню, второй копией). Если оно было спрятано или свёрнуто — заставка «консоли»:
+        страница заранее закрывает себя пустой консолью (arm), а когда окно видно — проигрывает её (intro.js)."""
+        try:
+            hidden = getattr(self, "armed", False) or self.win.state() in ("withdrawn", "iconic")
+        except tk.TclError:
+            hidden = False
+        if hidden and not getattr(self, "armed", False):
+            self.view.post({"t": "intro", "arm": True})
+            self.armed = True
+            return self.win.after(90, lambda: self.show(page, select))
         self.bar.restore()
         self.win.after(300, self.unhide)
+        if hidden:
+            self.armed = False
+            self.view.post({"t": "intro"})
         if select:
             self.view.post({"t": "select", "id": select})
 
@@ -1478,6 +1491,8 @@ class SettingsWindow:
         a = self.app
         a._write(STATE_PATH, a.state)
         self.win.withdraw()
+        self.view.post({"t": "intro", "arm": True})     # к следующему показу страница уже закрыта «консолью»
+        self.armed = True
         if not a.state.get("tray_hint") and a.tray:
             a.state["tray_hint"] = True
             a._write(STATE_PATH, a.state)

@@ -127,6 +127,7 @@ if (shell) {
       if (cfg.widgets.some(w => w.id === m.id)) { sel = m.id; closeDlg(); showTab('widgets'); render(); }
       else load().then(() => { sel = m.id; showTab('widgets'); render(); });
     } else if (m.t === 'state') { shellState = Object.assign(shellState || {}, m); renderGeneral(); }
+    else if (m.t === 'intro' && typeof DWIntro !== 'undefined') m.arm ? DWIntro.arm() : DWIntro.play();   // окно из трея
   });
 }
 /** Программа без входа, а здесь вход есть — выдать ей свой (виджеты появятся на рабочем столе). */
