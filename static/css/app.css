@@ -1,16 +1,19 @@
 /* DeskWidgets — настройщик. Палитра и элементы — как у сайта VIBE STORE Helper; интерфейс моноширинный (ASCII). */
 :root {
-  --bg: #0a0c10; --side: #0c0f14; --card: #11151c; --card-2: #161b24; --field: #0d1016;
-  --border: #1d232e; --border-2: #283040; --pill: #161b24; --pill-h: #1d2430;
-  --text: #e6eaf2; --text-2: #c3cad8; --muted: #8590a3; --dim: #586174;
-  --accent: #5a86e0; --accent-h: #6b95ec; --chk1: #131821; --chk2: #0f131a; --knob: #c3cad8; --shadow: rgba(0, 0, 0, .8);
-  --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+  /* по умолчанию — как окно cmd: чёрный фон, серый текст, без скруглений; выделение — инверсией */
+  --bg: #0c0c0c; --side: #0c0c0c; --card: #0c0c0c; --card-2: #151515; --field: #000000;
+  --border: #2e2e2e; --border-2: #4a4a4a; --pill: #1a1a1a; --pill-h: #262626;
+  --text: #f2f2f2; --text-2: #cccccc; --muted: #8a8a8a; --dim: #5c5c5c;
+  --accent: #cccccc; --accent-h: #ffffff; --on-accent: #0c0c0c; --chk1: #141414; --chk2: #0e0e0e; --knob: #0c0c0c;
+  --shadow: rgba(0, 0, 0, .8);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
-  --ok: #4fc48d; --err: #ee6d75; --r-sm: 10px; --radius: 14px;
+  --ok: #16c60c; --err: #e74856; --r-sm: 0px; --radius: 0px;
   --mono: "Geist Mono", "Cascadia Mono", ui-monospace, Consolas, monospace;
+  --cmd: "Cascadia Mono", Consolas, "Lucida Console", monospace;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.5 var(--mono);
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 12px/1.45 var(--cmd);
   -webkit-font-smoothing: antialiased; }
 .hidden { display: none !important; }
 /* программа на ПК (локальный сайт): входа и аккаунта нет */
@@ -338,3 +341,60 @@ html[data-theme=sand] { --bg: #f4efe7; --side: #eee7dc; --card: #fffaf3; --card-
 #cmenu .cm-i:hover .g, #cmenu .cm-i.on .g { color: var(--accent); }
 #cmenu .cm-i.on .tx::after { content: '  ·'; color: var(--accent); }
 #cmenu .cm-i.danger { color: var(--err); }
+
+/* ===== стиль окна cmd: моноширинный мелкий текст, прямые углы, рамки линиями, выделение инверсией ===== */
+html[data-theme] { --on-accent: #fff; }
+html:not([data-theme]), html[data-theme=midnight] { --on-accent: #0c0c0c; }
+.btn, .card, .panel, .topbar, .li, .chip, .tile, .tile .tp, .skin, .theme, .theme .tv i, .kind, .dlg-box, #cmenu, #cmenu .cm-i,
+#toast, input, select, .pv, .pill, .li .g, .ed-top .g, .panel .ph .g, .kind .g, .menu, .menu div, .ap-chip, .ap-app,
+.ap-chosen, .szgrid i, .empty, .photo-pick, .auth-box, .link-box, .link-hint, .tab, .sw, .sw::after { border-radius: 0 !important; }
+h1 { font-size: 15px; font-weight: 700; margin-bottom: 14px; }
+h1::before { content: "C:\DeskWidgets"; color: var(--muted); font-weight: 400; }
+.cap { font-size: 11.5px; }
+.btn { font-size: 12px; padding: 6px 12px; font-weight: 600; }
+.btn.blue, .sw.on::after { color: var(--on-accent); }
+.btn.blue { color: var(--on-accent); }
+.btn.small { font-size: 11px; padding: 3px 8px; }
+input, select { padding: 6px 9px; }
+.card { padding: 14px 16px; margin-bottom: 10px; }
+.panel { border-color: var(--border-2); }
+.panel .ph { min-height: 0; padding: 0 12px; height: 34px; background: var(--card-2); border-bottom-color: var(--border-2); }
+.panel .pt { font-size: 11px; }
+.panel .pb { padding: 10px; }
+.panel .pf { padding: 8px 10px; background: var(--card-2); border-top-color: var(--border-2); }
+.topbar { padding: 8px 10px 8px 14px; border-color: var(--border-2); }
+.topbar b { font-size: 11px; } .topbar .muted { font-size: 11.5px; }
+.ed-top .g, .panel .ph .g, .li .g { width: 34px; height: 34px; font-size: 11px; background: transparent;
+  border: 1px solid var(--border-2); }
+.ed-top .tt b { font-size: 13px; } .ed-top .tt span, .li .tt span, .li .sz { font-size: 11px; }
+.li { padding: 6px 8px; background: transparent; border: 1px solid transparent; }
+.li:hover { border-color: var(--border-2); }
+.li.on { background: var(--accent); border-color: var(--accent); box-shadow: none; }
+.li.on, .li.on .tt b, .li.on .tt span, .li.on .sz, .li.on .g { color: var(--on-accent); }
+.li.on .g { border-color: var(--on-accent); }
+.tab { padding: 6px 10px; font-size: 12px; }
+.tab.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.tab.on .g { color: var(--on-accent); }
+.side { padding: 16px 12px; border-right-color: var(--border-2); }
+.brand .word { font-size: 13px; }
+.chip { font-size: 11.5px; padding: 4px 9px; }
+.chip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.pill { font-size: 11px; }
+.form { gap: 8px 14px; }
+.sw { height: 18px; width: 34px; } .sw::after { width: 12px; height: 12px; }
+.sw.on::after { transform: translateX(16px); background: var(--on-accent); }
+.tile.on, .skin.on, .theme.on { box-shadow: none; border-color: var(--accent); outline: 1px solid var(--accent); }
+.tile > span, .theme > span { font-size: 11px; } .skin .st span, .kind span { font-size: 11px; }
+.dlg { backdrop-filter: none; background: rgba(0, 0, 0, .75); }
+.dlg-box { border-color: var(--border-2); box-shadow: none; animation: none; }
+.dlg-head h2 { font-size: 14px; }
+#toast { border-color: var(--border-2); font-size: 12px; }
+#cmenu { border-color: var(--border-2); font-size: 12px; box-shadow: 0 0 0 1px #000; animation: none; }
+#cmenu .cm-i:hover { background: var(--accent); color: var(--on-accent); }
+#cmenu .cm-i:hover .g, #cmenu .cm-i:hover .k { color: var(--on-accent); }
+#cmenu .cm-i.danger:hover { background: var(--err); color: #fff; }
+::selection { background: var(--text-2); color: var(--bg); }
+* { scrollbar-color: var(--border-2) var(--bg); }
+html[data-theme=midnight] .brand .mark rect:first-child { fill: #0c0c0c; stroke: #4a4a4a; }
+html[data-theme=midnight] .brand .t1 { fill: #cccccc; } html[data-theme=midnight] .brand .t2 { fill: #8a8a8a; }
+html[data-theme=midnight] .brand .t3 { stroke: #cccccc; }

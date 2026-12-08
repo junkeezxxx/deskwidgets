@@ -1028,7 +1028,7 @@ KIND_RU = {"clock": "Часы", "weather": "Погода", "system": "Систе
            "uptime": "Время работы ПК", "battery": "Батарея", "photo": "Фото", "folder": "Папка"}
 
 # Цвета шапки окна под тему приложения (как --side, --text, --accent, --border-2, --pill-h в app.css)
-THEME_BAR = {"midnight": ("#0c0f14", "#e6eaf2", "#5a86e0", "#283040", "#1d2430"),
+THEME_BAR = {"midnight": ("#0c0c0c", "#cccccc", "#cccccc", "#4a4a4a", "#262626"),
              "graphite": ("#151517", "#ececef", "#e0a458", "#35353c", "#2b2b31"),
              "oled": ("#050505", "#f2f2f2", "#ee6d75", "#262626", "#1c1c1c"),
              "forest": ("#0d1310", "#e4efe8", "#4fc48d", "#283a30", "#1e2c25"),
@@ -1126,7 +1126,7 @@ class PopMenu:
             h = hwnd_of(w)
             hide_from_alttab(w)
             dwm = ctypes.WinDLL("dwmapi")
-            v = ctypes.c_int(3)                                     # DWMWCP_ROUNDSMALL
+            v = ctypes.c_int(1)                                     # DWMWCP_DONOTROUND — как cmd
             dwm.DwmSetWindowAttribute(wintypes.HWND(h), 33, ctypes.byref(v), 4)
             rr, gg, bb = (int(border[i:i + 2], 16) for i in (1, 3, 5))
             v = ctypes.c_uint(rr | gg << 8 | bb << 16)              # DWMWA_BORDER_COLOR
@@ -1170,8 +1170,8 @@ class TitleBar:
     полоса 22 px #141415, слева «> DESK WIDGETS» моноширинным, справа кнопки в стиле Windows 11 (свернуть,
     развернуть, закрыть). Скругление углов и рамка — DWM. Окно двигается за шапку, двойной клик разворачивает,
     размер меняется за края."""
-    BG, H = "#141415", 22
-    HOVER, CLOSE_HOVER, BORDER, FG, ACCENT = "#363638", "#c42b1c", "#262628", "#e5e5ea", "#5a86e0"
+    BG, H = "#0c0c0c", 22
+    HOVER, CLOSE_HOVER, BORDER, FG, ACCENT = "#262626", "#c42b1c", "#4a4a4a", "#cccccc", "#cccccc"
     GLYPHS = dict(minimize="", maximize="", restore="", close="")
     GLYPHS_PLAIN = dict(minimize="—", maximize="▢", restore="❐", close="✕")
 
