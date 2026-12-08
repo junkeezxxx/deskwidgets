@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=16">
-<link rel="stylesheet" href="/css/app.css?v=16">
+<link rel="stylesheet" href="/css/widgets.css?v=15">
+<link rel="stylesheet" href="/css/app.css?v=15">
 </head>
 <body>
 
@@ -41,12 +41,12 @@
         <rect class="t2" x="8" y="21.5" width="10.5" height="10.5" rx="3.2" fill="#e6eaf2"/>
         <rect class="t3" x="21.5" y="21.5" width="10.5" height="10.5" rx="5.25" fill="none" stroke="#5a86e0" stroke-width="2"/>
       </svg>
-      <span class="word">DeskWidgets</span>
+      <span class="word"><b>desk</b><i>/</i>widgets<span class="cur">_</span></span>
     </a>
     <nav>
-      <button class="tab on" data-p="widgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Виджеты</button>
-      <button class="tab" data-p="look"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a6 6 0 0 0 6-6c0-4.9-4.5-8.6-10-8.6z"/></svg>Оформление</button>
-      <button class="tab" data-p="app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Программа</button>
+      <button class="tab on" data-p="widgets"><span class="g">[::]</span>Виджеты</button>
+      <button class="tab" data-p="look"><span class="g">~/</span>Оформление</button>
+      <button class="tab" data-p="app"><span class="g">&gt;_</span>Программа</button>
     </nav>
     <div class="side-foot">
       <div class="who" id="who"></div>
@@ -66,14 +66,14 @@
     <!-- Виджеты: две панели, каждая листается сама; шапка и низ панелей на месте -->
     <div class="page" id="p-widgets">
       <div class="topbar">
-        <div><b>Расстановка</b><span class="muted">Двигайте виджеты и меняйте их размер прямо на рабочем столе</span></div>
-        <button class="btn blue" id="edit1">Расставить на столе</button>
+        <div><b>Расстановка</b><span class="muted">двигать и менять размер виджетов прямо на рабочем столе</span></div>
+        <button class="btn blue" id="edit1">:: Расставить на столе</button>
       </div>
       <div class="cols">
         <section class="panel list-col">
-          <div class="ph"><span class="pt">Виджеты <b id="count"></b></span></div>
+          <div class="ph"><span class="pt">Виджеты · на столе <b id="count"></b></span></div>
           <div class="pb" id="list"></div>
-          <div class="pf"><button class="btn blue wide" id="add">Добавить виджет</button></div>
+          <div class="pf"><button class="btn blue wide" id="add">+ Добавить виджет</button></div>
         </section>
         <section class="panel ed-col">
           <div class="pb"><div class="ed-top" id="ed-head"></div><div id="editor"></div></div>
@@ -86,15 +86,15 @@
 
     <!-- Оформление: стиль всех виджетов и тема этого окна -->
     <div class="page hidden" id="p-look">
-      <div class="head"><h1>Оформление</h1></div>
+      <div class="head"><h1>&gt; Оформление<span class="cur">_</span></h1></div>
       <div class="card">
-        <div class="cap">Стиль всех виджетов</div>
+        <div class="cap">// стиль всех виджетов</div>
         <p class="muted">Меняет вид всех виджетов сразу: цвета, шрифты, скругление, вид цифр и полос. Отдельный виджет
           потом можно перекрасить в его настройках.</p>
         <div class="skins" id="skins"></div>
       </div>
       <div class="card">
-        <div class="cap">Тема приложения</div>
+        <div class="cap">// тема приложения</div>
         <p class="muted">Цвета этого окна (виджеты на столе не меняются).</p>
         <div class="themes" id="themes"></div>
       </div>
@@ -102,16 +102,16 @@
 
     <!-- Программа: сетка, запуск, данные -->
     <div class="page hidden" id="p-app">
-      <div class="head"><h1>Программа</h1></div>
+      <div class="head"><h1>&gt; Программа<span class="cur">_</span></h1></div>
       <div class="card">
-        <div class="cap">Расположение</div>
+        <div class="cap">// расположение</div>
         <p class="muted">Виджеты стоят на своей сетке на весь экран; соседние прилипают друг к другу. Двигать и менять
           размер — прямо на рабочем столе: тяни виджет за середину или за уголок.</p>
         <div class="line"><span>Ячейка сетки</span><input type="range" id="unit" min="40" max="200" step="4"><b id="unit-v"></b></div>
-        <button class="btn blue" id="edit2">Расставить на столе</button>
+        <button class="btn blue" id="edit2">:: Расставить на столе</button>
       </div>
       <div class="card shell-only">
-        <div class="cap">Запуск</div>
+        <div class="cap">// запуск</div>
         <div class="sw-line"><span id="auto-sw"></span><div><b>Запускать вместе с Windows</b>
           <div class="muted">виджеты появляются на столе сразу после входа</div></div></div>
         <p class="muted">Крестик окна прячет программу в трей (значок у часов). Оттуда же — меню и полный выход.</p>
@@ -121,13 +121,13 @@
         </div>
       </div>
       <div class="card">
-        <div class="cap">Данные</div>
+        <div class="cap">// данные</div>
         <p class="muted" id="desk-info"></p>
         <p class="muted shell-only">Настройки, фото и значки хранятся только на этом ПК: <b id="data-path"></b></p>
         <button class="btn shell-only" id="open-data">Открыть папку с данными</button>
       </div>
       <div class="card acc-card">
-        <div class="cap">Аккаунт</div>
+        <div class="cap">// аккаунт</div>
         <div class="line">
           <input type="password" id="pw-old" placeholder="старый пароль">
           <input type="password" id="pw-new" placeholder="новый пароль">
@@ -142,7 +142,7 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=16"></script>
-<script src="/js/app.js?v=16"></script>
+<script src="/js/core.js?v=15"></script>
+<script src="/js/app.js?v=15"></script>
 </body>
 </html>
