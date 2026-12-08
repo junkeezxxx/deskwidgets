@@ -1283,6 +1283,15 @@ class SettingsWindow:
         self.hold.bind("<Configure>", lambda e: self.view.resize(e.width, e.height))
         self.win.bind("<Configure>", self.remember, add="+")
         self.win.after(80, self.bar.restore)
+        for d in (1500, 4000, 8000):         # шапка пересоздаёт окно (withdraw/deiconify) — браузер внутри может
+            self.win.after(d, self.unhide)   # остаться скрытым: в окне пусто, хотя страница загружена
+
+    def unhide(self):
+        try:
+            if self.win.winfo_viewable() and self.view.unhide():
+                print("settings: браузер был скрыт — показал", file=sys.stderr)
+        except (tk.TclError, OSError):
+            pass
 
     def remember(self, e):
         if e.widget is self.win and not self.bar.maximized and self.win.state() == "normal":
@@ -1315,6 +1324,7 @@ class SettingsWindow:
 
     def show(self, page=None, select=None):
         self.bar.restore()
+        self.win.after(300, self.unhide)
         if select:
             self.view.post({"t": "select", "id": select})
 
@@ -1846,6 +1856,8 @@ class App:
                     self.desk = self.read_desk()
                 self._prog = prog
                 now = time.time()
+                if self.settings:
+                    self.settings.unhide()
                 for wid, ww in list(self.wins.items()):
                     why = ww.problem(now)
                     if why:
