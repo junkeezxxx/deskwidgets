@@ -17,6 +17,7 @@ const PRESETS = {
   amoled:   {name: 'AMOLED',    card: '#000000', fg: '#f2f2f2', sub: '#7c7c80', accent: '#5a86e0', note: '#8fb0f0'},
   light:    {name: 'Светлый',   card: '#f1f2f4', fg: '#16181d', sub: '#6b707a', accent: '#3d63b8', note: '#3d63b8'},
   paper:    {name: 'Бумага',    card: '#ece8df', fg: '#2a2722', sub: '#7a7368', accent: '#8a6a3a', note: '#8a6a3a'},
+  cmd:      {name: 'CMD',       card: '#0c0c0c', fg: '#cccccc', sub: '#767676', accent: '#f2f2f2', note: '#cccccc'},
   nothing:  {name: 'Nothing',   card: '#161616', fg: '#ffffff', sub: '#8a8a8a', accent: '#d71921', note: '#ffffff', red: '#d71921'},
   nothing_light: {name: 'Nothing светл.', card: '#f2f2f2', fg: '#111111', sub: '#7a7a7a', accent: '#d71921', note: '#111111', red: '#d71921'},
   ios:      {name: 'iOS',       card: '#1c1c1e', fg: '#ffffff', sub: '#8e8e93', accent: '#0a84ff', note: '#ffd60a', red: '#ff453a'},
@@ -32,6 +33,9 @@ const PRESETS = {
 const SKINS = {
   ascii:   {name: 'VIBE · ASCII', hint: 'терминал, символы, уголки',
             style: {preset: 'vibe', font: null, radius: 20, frame: true}, kind_preset: {}, opt: {}},
+  cmd:     {name: 'CMD', hint: 'окно консоли: чёрный, серый, прямые углы',
+            style: {preset: 'cmd', font: 'Cascadia Mono', radius: 0, frame: false}, kind_preset: {},
+            opt: {'clock.digits': 'block'}},
   nothing: {name: 'Nothing OS', hint: 'тонкие цифры, красный акцент',
             style: {preset: 'nothing', font: null, radius: 30, frame: false}, kind_preset: {},
             opt: {'clock.digits': 'thin', 'system.bars': 'pill', 'calendar.past': false}},
@@ -621,6 +625,7 @@ function header(W, title, right = '', accent = false) {
   const l = el('span', 'l'), r = el('span', 'r');
   if (W.skin === 'nothing') l.innerHTML = '<i class="dot"></i>' + esc(title.toUpperCase());
   else if (W.skin === 'ios') { l.textContent = W.dtext(title); if (accent) l.classList.add('note'); }
+  else if (W.skinKey === 'cmd') l.innerHTML = '<i class="dim">C:\\&gt;</i>' + esc(title) + '<i class="cur">_</i>';
   else l.innerHTML = '<i class="dim">//</i> ' + esc(title);
   r.textContent = right;
   row.append(l, r);
@@ -763,7 +768,8 @@ R.clock = W => {
     const k = Math.min(mid.clientWidth * 0.97 / Math.max(1, tm.scrollWidth), mid.clientHeight * 0.95 / Math.max(1, tm.offsetHeight));
     tm.style.fontSize = (100 * k) + 'px';
   };
-  const pre = () => W.skin === 'nothing' ? '<i class="dot"></i>' : W.skin === 'ascii' && !modern ? '<i class="dim">// </i>' : '';
+  const pre = () => W.skin === 'nothing' ? '<i class="dot"></i>' : W.skinKey === 'cmd' && !modern ? '<i class="dim">&gt; </i>' :
+    W.skin === 'ascii' && !modern ? '<i class="dim">// </i>' : '';
   const setDate = n => {               // true — дата поменялась (место под время другое)
     if (!dt || n.toDateString() === lastDay && !unfit) return false;
     lastDay = n.toDateString();
@@ -1560,7 +1566,8 @@ R.web = W => {
 
 // ------------------------------------------------------------------ монтирование
 function mount(host, w, ctx = {}) {
-  const skinKey = SKINS[ctx.skin] ? ctx.skin : 'ascii', skin = skinKey === 'glass' ? 'ios' : skinKey;
+  // glass рисуется как ios, cmd — как ascii (плюс свой класс .cmd)
+  const skinKey = SKINS[ctx.skin] ? ctx.skin : 'ascii', skin = {glass: 'ios', cmd: 'ascii'}[skinKey] || skinKey;
   const K = KINDS[w.kind] || KINDS.notes;
   const st = Object.assign({}, DEFAULT_STYLE, w.style || {});
   const t = resolve(st);
@@ -1581,7 +1588,7 @@ function mount(host, w, ctx = {}) {
   const mono = isMono(font) ? `'${font}',${MONO}` : skin === 'ios' ? SANS : MONO;
   const radius = K.round ? Math.min(cw, ch) / 2 : Math.min(st.radius, cw / 2, ch / 2);
 
-  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''} k-${w.kind}`);
+  const card = el('div', `dw ${skin}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''}${skinKey === 'cmd' ? ' cmd' : ''} k-${w.kind}`);
   const css = {'--f': f, '--card': transparent || glass ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
     '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--line': t.line, '--note': t.note,
     '--art': t.art, '--track': mix(t.solid || t.card, t.fg, 0.14), '--font': fontCss, '--mono': mono,

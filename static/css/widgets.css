@@ -303,3 +303,10 @@
   25%{transform:translateY(-10%) scale(1.14) rotate(-4deg)}75%{transform:translateY(-10%) scale(1.14) rotate(4deg)}}
 @keyframes fa-go{0%{transform:scale(1)}35%{transform:scale(.8)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes fo-in{from{opacity:0;transform:scale(.88)}}
+
+/* стиль CMD — окно консоли Windows: прямые углы, рамка линией, приглашение и мигающий курсор в заголовке */
+.dw.cmd{border-radius:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 28%,transparent)}
+.dw.cmd .hd .l{letter-spacing:0} .dw.cmd .hd .cur{font-style:normal;color:var(--fg);animation:dw-cur 1.06s steps(1) infinite}
+@keyframes dw-cur{50%{opacity:0}}
+.dw.cmd .cal .today{border-radius:0}
+.dw.cmd .sbar i,.dw.cmd .sbar{border-radius:0}
