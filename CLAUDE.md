@@ -110,6 +110,12 @@
   значки `app_icon_png` (IShellItemImageFactory из `shell:AppsFolder\id`, premultiplied BGRA → PNG), `scan_apps`,
   `App.send_apps` (в фоне: при старте через 20 с, раз в 6 ч, по просьбе редактора — если старше 10 мин),
   запуск `launch_app` — `explorer.exe shell:AppsFolder\id` (или `os.startfile` для `steam://…`).
+- `installer/setup.py` — свой установщик в стиле программы (Tk без рамки, шапка 22 px, `[x]`-галочки, лог `[ ok ]`,
+  полоса `[####..]`): ставит для пользователя в `%LOCALAPPDATA%\Programs\DeskWidgets` (exe + uninstall.exe), ярлыки
+  (PowerShell WScript.Shell), `HKCU\…\Uninstall\DeskWidgets`, автозапуск (Run + `shell.json autostart_off`); перед заменой
+  закрывает программу флагом `quit`. Без вложенного DeskWidgets.exe или с `--uninstall` — удаление (копирует себя во
+  %TEMP%, `--tmp --dir`; галочка — удалить и `%APPDATA%\DeskWidgets`). Тест без последствий: `DW_SETUP_DRY=1`.
+  `installer/build_setup.py` → `DeskWidgets-Setup.exe` (берёт готовый `DeskWidgets.exe` из корня — сначала `build.py`).
 - `build.py` — PyInstaller `--onefile --noconsole`, иконка рисуется сама; рабочие файлы в `build/`.
 - `Собрать exe.bat` (CRLF, `chcp 65001`) — сборка. Запуск из исходника: `python desktop/deskwidgets.py`.
 - Часы: цифры (`opt.digits`) — matrix ascii/block/tiles/bubbles/dots, текстом thin/sans/serif/plain, а также
