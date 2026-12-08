@@ -959,7 +959,7 @@ def app_icon():
         if not os.path.exists(path):
             import build                       # noqa — build.py лежит рядом с app.py
             os.makedirs(CFG_DIR, exist_ok=True)
-            build.make_ico(path, sizes=(16, 20, 24, 32, 48))
+            build.make_ico(path, sizes=(16, 20, 24, 32, 40, 48))
         h = user32.LoadImageW(None, path, 1, 0, 0, 0x10 | 0x40)    # IMAGE_ICON, LR_LOADFROMFILE | LR_DEFAULTSIZE
         if h:
             return h

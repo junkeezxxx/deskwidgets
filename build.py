@@ -96,34 +96,57 @@ GLYPH = [
     ".#.........#....#.....#.",
     "..#########......#####..",
 ]
+# для 16–24 px — свой рисунок 14×13 (у большого линии там превращались в мыло)
+GLYPH_S = [
+    ".############.",
+    "#............#",
+    "#...#.....#..#",
+    "#..#.#..#....#",
+    "#.#...##.#...#",
+    ".############.",
+    "..............",
+    ".######...###.",
+    "#......#.#...#",
+    "#..#...#.#.#.#",
+    "#..##..#.#.#.#",
+    "#......#.#...#",
+    ".######...###.",
+]
 TILE, BORDER, INK = _hex("#050505"), _hex("#3c3c3c"), _hex("#f2f2f2")
 
 
-def _pixel(u, v, size=256):
+def _tile(u, v, size):
     if not _in_rrect(u, v, 0.03, 0.03, 0.97, 0.97, 0.2):
         return (0, 0, 0, 0)
-    big = size >= 48
-    gw = 0.56 if big else 0.84                       # доля ширины под рисунок
-    cell = gw / len(GLYPH[0])
-    x0, y0 = (1 - gw) / 2, (1 - cell * len(GLYPH)) / 2
-    gx, gy = int((u - x0) // cell), int((v - y0) // cell)
-    if 0 <= gy < len(GLYPH) and 0 <= gx < len(GLYPH[0]) and u >= x0 and v >= y0 and GLYPH[gy][gx] == "#":
-        return INK + (255,)
     bw = max(0.012, 1.0 / size)
-    if big and not _in_rrect(u, v, 0.03 + bw, 0.03 + bw, 0.97 - bw, 0.97 - bw, 0.2 - bw):
+    if size >= 48 and not _in_rrect(u, v, 0.03 + bw, 0.03 + bw, 0.97 - bw, 0.97 - bw, 0.2 - bw):
         return BORDER + (255,)
     return TILE + (255,)
 
 
+def _glyph_mask(size):
+    """Пиксели рисунка — ровно по сетке экрана, без сглаживания (иначе в трее мыло)."""
+    g, cell = (GLYPH_S, 1) if size < 32 else (GLYPH, max(1, round(0.6 * size / 24)))
+    w, h = len(g[0]) * cell, len(g) * cell
+    x0, y0 = (size - w) // 2, (size - h) // 2
+    return {(x0 + gx * cell + i, y0 + gy * cell + j)
+            for gy, row in enumerate(g) for gx, c in enumerate(row) if c == "#"
+            for i in range(cell) for j in range(cell)}
+
+
 def icon_png(size, ss=4):
+    mask = _glyph_mask(size)
     rows = []
     for y in range(size):
         row = bytearray(b"\x00")  # фильтр PNG «None»
         for x in range(size):
+            if (x, y) in mask:
+                row += bytes(INK + (255,))
+                continue
             acc = [0, 0, 0, 0]
             for sy in range(ss):
                 for sx in range(ss):
-                    p = _pixel((x + (sx + 0.5) / ss) / size, (y + (sy + 0.5) / ss) / size, size)
+                    p = _tile((x + (sx + 0.5) / ss) / size, (y + (sy + 0.5) / ss) / size, size)
                     a = p[3]
                     acc[0] += p[0] * a
                     acc[1] += p[1] * a
@@ -141,7 +164,7 @@ def icon_png(size, ss=4):
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
 
 
-def make_ico(path, sizes=(16, 24, 32, 48, 64, 128, 256)):
+def make_ico(path, sizes=(16, 20, 24, 32, 40, 48, 64, 128, 256)):
     """ICO с PNG внутри (так умеет Windows Vista+)."""
     images = [icon_png(s) for s in sizes]
     head = struct.pack("<HHH", 0, 1, len(images))
