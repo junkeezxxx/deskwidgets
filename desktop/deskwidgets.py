@@ -41,7 +41,7 @@ sys.path.insert(0, HERE)
 import app as dwserver   # noqa: E402  — сайт (app.py), поднимается внутри программы
 
 APP = "DeskWidgets"
-VERSION = "2.0.4"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
+VERSION = "2.0.5"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
 REPO = "junkeezxxx/deskwidgets"           # релизы: DeskWidgets-Setup.exe — им программа и обновляется
 FROZEN = getattr(sys, "frozen", False)
 STATIC_DIR = os.path.join(HERE, "static")
