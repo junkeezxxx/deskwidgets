@@ -41,10 +41,51 @@ async function api(path, opts = {}) {
 }
 function toast(text, bad) {
   const t = $('#toast');
-  t.textContent = (bad ? '! ' : '> ') + text;
+  t.className = '';
+  void t.offsetWidth;                                   // заново запустить анимацию появления
   t.className = 'on' + (bad ? ' bad' : '');
+  typeIn(t, (bad ? '! ' : '> ') + text, 9);
   clearTimeout(t._j);
-  t._j = setTimeout(() => t.className = '', 2200);
+  t._j = setTimeout(() => t.className = '', 2200 + text.length * 9);
+}
+// ------------------------------------------------------------------ анимации в духе консоли
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Печатает текст в элемент посимвольно, с курсором в конце, пока печатает. */
+function typeIn(el, text, ms = 22, caret = true) {
+  clearInterval(el._ty);
+  if (calm.matches || !text) { el.textContent = text; return; }
+  let n = 0;
+  el.textContent = '';
+  const cur = document.createElement('span');
+  cur.className = 'cur';
+  cur.textContent = '█';
+  el._ty = setInterval(() => {
+    n = Math.min(text.length, n + Math.max(1, text.length / 40 | 0));
+    el.textContent = text.slice(0, n);
+    if (n < text.length) { if (caret) el.append(cur); } else clearInterval(el._ty);
+  }, ms);
+}
+/** Раздел «выводится» построчно: карточки и строки списка появляются по очереди, заголовок печатается. */
+function bootPage(pg) {
+  if (!pg) return;
+  pg.querySelectorAll('.card').forEach((c, i) => c.style.setProperty('--i', i * 2));
+  pg.classList.remove('boot');
+  void pg.offsetWidth;
+  pg.classList.add('boot');
+  clearTimeout(pg._boot);
+  pg._boot = setTimeout(() => pg.classList.remove('boot'), 1200);
+  const h = pg.querySelector('h1');
+  if (h && h.firstChild && h.firstChild.nodeType === 3) {
+    const node = h.firstChild, full = node._full || (node._full = node.textContent);
+    let n = 0;
+    clearInterval(h._ty);
+    if (calm.matches) return;
+    h._ty = setInterval(() => { node.textContent = full.slice(0, ++n); if (n >= full.length) clearInterval(h._ty); }, 24);
+  }
+}
+function bootBrand() {
+  const el = $('#brand-tt');
+  if (el) typeIn(el, el._full || (el._full = el.textContent), 45, false);
 }
 function save(now) {
   clearTimeout(saveJob);
@@ -135,6 +176,8 @@ function showAuth() {
 async function start(me) {
   $('#auth').classList.add('hidden');
   $('#main').classList.remove('hidden');
+  bootBrand();
+  setTimeout(() => bootPage($('#p-widgets')), 0);
   $('#who').textContent = '@' + me.login;
   local = !!me.local;
   document.documentElement.classList.toggle('local', local);
@@ -196,6 +239,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'p-' + b.dataset.p));
   if (b.dataset.p !== 'widgets') renderGeneral();
+  bootPage($('#p-' + b.dataset.p));
 });
 function render() { renderList(); renderEditor(); renderGeneral(); }
 function showTab(p) { document.querySelector(`.tab[data-p="${p}"]`).click(); }
@@ -262,18 +306,21 @@ function kindIcon(kind) {
     `<rect class="pi-bg" x=".5" y=".5" width="23" height="23" rx="5.5" shape-rendering="geometricPrecision"/>` +
     `<path class="pi-fg" d="${d}"/></svg>`);
 }
+let pickId = null;   // выбранный щелчком — мигнёт один раз (а не при каждой правке)
 function renderList() {
   const L = $('#list');
   L.innerHTML = '';
   for (const w of cfg.widgets) {
     const d = document.createElement('div');
-    d.className = 'li' + (w.id === sel ? ' on' : '');
+    d.className = 'li' + (w.id === sel ? ' on' : '') + (w.id === pickId ? ' pick' : '');
+    d.style.setProperty('--i', L.children.length);
     d.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
     d.dataset.id = w.id;
-    d.onclick = () => { sel = w.id; renderList(); renderEditor(); };
+    d.onclick = () => { sel = pickId = w.id; renderList(); renderEditor(); };
     L.append(d);
   }
+  pickId = null;
   $('#count').textContent = cfg.widgets.length;
 }
 // ------------------------------------------------------------------ добавление: вид → стиль (для часов и полос)
@@ -308,6 +355,7 @@ function openAdd() {
   for (const [k, kk] of Object.entries(K)) {
     const d = document.createElement('div');
     d.className = 'kind';
+    d.style.setProperty('--i', g.children.length);
     d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
     d.onclick = () => STYLE_STEP[k] ? pickStyle(k) : (closeDlg(), addWidget(k));
     g.append(d);

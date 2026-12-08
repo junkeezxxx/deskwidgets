@@ -197,9 +197,6 @@ html:not(.in-app) .shell-only { display: none !important; }
 /* логотип в сайдбаре */
 .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text); padding: 2px 4px; }
 .brand .mark { width: 36px; height: 36px; flex: none; }
-.brand .mark rect { transition: transform .35s cubic-bezier(.3, .8, .3, 1); transform-box: fill-box; transform-origin: center; }
-.brand:hover .t1 { transform: translateY(-1.5px); } .brand:hover .t2 { transform: translate(-1.5px, 1.5px); }
-.brand:hover .t3 { transform: translate(1.5px, 1.5px) rotate(90deg); }
 .brand .word { font-size: 15px; letter-spacing: -.02em; white-space: nowrap; }
 .brand .word b { font-weight: 700; } .brand .word i { color: var(--accent); font-style: normal; margin: 0 1px; }
 .brand .word .cur { font-weight: 700; }
@@ -395,9 +392,6 @@ input, select { padding: 6px 9px; }
 #cmenu .cm-i.danger:hover { background: var(--err); color: #fff; }
 ::selection { background: var(--text-2); color: var(--bg); }
 * { scrollbar-color: var(--border-2) var(--bg); }
-html[data-theme=midnight] .brand .mark rect:first-child { fill: #0c0c0c; stroke: #4a4a4a; }
-html[data-theme=midnight] .brand .t1 { fill: #cccccc; } html[data-theme=midnight] .brand .t2 { fill: #8a8a8a; }
-html[data-theme=midnight] .brand .t3 { stroke: #cccccc; }
 
 /* Пиксельные значки видов (kindIcon) — плитка нарисована в самом SVG */
 .li .g, .ed-top .g, .panel .ph .g, .kind .g { width: 38px; height: 38px; padding: 0; border: 0 !important;
@@ -407,3 +401,38 @@ html[data-theme=midnight] .brand .t3 { stroke: #cccccc; }
 .pi .pi-fg { fill: #e8e8e8; }
 .li:hover .pi .pi-bg, .kind:hover .pi .pi-bg { stroke: #4a4a4a; }
 .li.on .pi .pi-bg { stroke: var(--on-accent); }
+
+/* ---------------------------------------------------------------- логотип: пиксельная плитка + приглашение консоли */
+.brand .mark { width: 34px; height: 34px; }
+.brand .mk-bg { fill: var(--bg); stroke: var(--border-2); }
+.brand .mk-fg, .brand .mk-fill { fill: var(--text); }
+.brand .mk-fill { transform: translate(14px, 0); }
+.brand:hover .mk-fill { animation: mk-walk 1.6s steps(1) infinite; }
+@keyframes mk-walk { 0% { transform: translate(14px, 0); } 25% { transform: translate(14px, 14px); }
+  50% { transform: translate(0, 14px); } 75% { transform: translate(0, 0); } }
+.brand .word { font: 13px/1 var(--cmd); letter-spacing: 0; color: var(--text); }
+.brand .word .pr { white-space: pre; }
+.brand .word .cur { font-weight: 400; margin-left: 1px; }
+
+/* ---------------------------------------------------------------- анимации в духе консоли: всё «печатается»
+   ступенчато (steps), без плавных переездов; при prefers-reduced-motion — выключены */
+@keyframes tty-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes tty-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes tty-line { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes tty-flick { 0% { opacity: 0; } 30% { opacity: 1; } 45% { opacity: .35; } 60%, 100% { opacity: 1; } }
+@keyframes tty-blink2 { 0%, 50% { opacity: 1; } 25%, 75% { opacity: 0; } }
+.page { animation: tty-print .3s steps(12, end); }
+.dlg { animation: tty-flick .16s steps(4, end); }
+.dlg-box { animation: tty-print .24s steps(10, end); }
+#cmenu { animation: tty-print .12s steps(6, end); }
+.kinds .kind, .page.boot .li, .page.boot .card { animation: tty-line .01s calc(var(--i, 0) * 28ms) both; }
+.tab.on .g { animation: tty-blink2 .32s steps(1); }
+.btn:active, .chip:active, .tab:active, .li:active { filter: invert(1); }
+.li.pick { animation: tty-flick .14s steps(3, end); }
+#toast { transition: none; transform: none; }
+#toast.on { animation: tty-wipe .16s steps(8, end); }
+#toast .cur { margin-left: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .page, .dlg, .dlg-box, #cmenu, .kinds .kind, .page.boot .li, .page.boot .card, .tab.on .g,
+  .li.pick, #toast.on, .brand:hover .mk-fill { animation: none !important; }
+}
