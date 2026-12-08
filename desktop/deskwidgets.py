@@ -1036,6 +1036,135 @@ THEME_BAR = {"midnight": ("#0c0f14", "#e6eaf2", "#5a86e0", "#283040", "#1d2430")
              "sand": ("#eee7dc", "#2b241b", "#c26a3a", "#d2c3ae", "#e5d9c7")}
 
 
+def _mix(a, b, k):
+    """Цвет между a и b (#rrggbb): k = 0 → a, 1 → b."""
+    a, b = [int(a[i:i + 2], 16) for i in (1, 3, 5)], [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{int(x + (y - x) * k):02x}" for x, y in zip(a, b))
+
+
+class PopMenu:
+    """Своё меню (правая кнопка на значке в трее и на виджете) в цветах темы приложения: окно без рамки поверх
+    всех, скругление и рамка DWM, моноширинный шрифт. Пункты: ("item", значок, текст, команда[, "danger"]),
+    ("check", значок, текст, вкл, команда(on)), ("title", текст), None — черта.
+    Закрывается щелчком мимо, Esc или выбором пункта."""
+    cur = None
+
+    def __init__(self, app, items, x, y):
+        if PopMenu.cur:
+            PopMenu.cur.close()
+        PopMenu.cur = self
+        self.alive, self.t0 = True, time.time()
+        bg, fg, acc, border, hover = app.menu_colors()
+        dim, err = _mix(fg, bg, .5), "#e5677a"
+        s = app.scale
+        P = lambda v: max(1, int(v * s + .5))
+        fam = "Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas"
+        f, fb, fs = (fam, 10), (fam, 10, "bold"), (fam, 9)
+        self.win = w = tk.Toplevel(app.root)
+        w.withdraw()
+        w.overrideredirect(True)
+        w.attributes("-topmost", True)
+        w.configure(bg=bg)
+        box = tk.Frame(w, bg=bg, padx=P(6), pady=P(6))
+        box.pack(fill="both", expand=True)
+        for it in items:
+            if it is None:
+                tk.Frame(box, bg=border, height=1).pack(fill="x", padx=P(10), pady=P(5))
+                continue
+            if it[0] == "title":
+                row = tk.Frame(box, bg=bg)
+                row.pack(fill="x", padx=P(10), pady=(P(4), P(6)))
+                tk.Label(row, text=">", font=fb, bg=bg, fg=acc).pack(side="left")
+                tk.Label(row, text=" " + it[1], font=fb, bg=bg, fg=fg).pack(side="left")
+                continue
+            kind, glyph, text = it[0], it[1], it[2]
+            row = tk.Frame(box, bg=bg, cursor="hand2")
+            row.pack(fill="x")
+            color = err if it[-1] == "danger" else fg
+            g = tk.Label(row, text=glyph, font=fs, bg=bg, fg=dim, width=4, anchor="w")
+            g.pack(side="left", padx=(P(10), 0), pady=P(6))
+            t = tk.Label(row, text=text, font=f, bg=bg, fg=color, anchor="w")
+            t.pack(side="left", fill="x", expand=True, padx=(0, P(14)))
+            parts = [row, g, t]
+            if kind == "check":
+                on = it[3]
+                c = tk.Label(row, text="[x]" if on else "[ ]", font=fs, bg=bg, fg=acc if on else dim)
+                c.pack(side="right", padx=(0, P(10)))
+                parts.append(c)
+                cmd = (lambda fn=it[4], v=not on: fn(v))
+            else:
+                cmd = it[3]
+
+            def enter(_e, ps=parts, gl=g):
+                for p in ps:
+                    p.configure(bg=hover)
+                gl.configure(fg=acc)
+
+            def leave(_e, ps=parts, gl=g):
+                for p in ps:
+                    p.configure(bg=bg)
+                gl.configure(fg=dim)
+
+            def run(_e, fn=cmd):
+                self.close()
+                app.root.after(1, fn)
+            for p in parts:
+                p.bind("<Enter>", enter)
+                p.bind("<Leave>", leave)
+                p.bind("<ButtonRelease-1>", run)
+        w.update_idletasks()
+        W, H = w.winfo_reqwidth(), w.winfo_reqheight()
+        l, t, r, b = work_area(user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+        if x + W > r:
+            x = max(l, x - W)
+        if y + H > b:
+            y = max(t, y - H)
+        w.geometry(f"{W}x{H}+{x}+{y}")
+        w.deiconify()
+        w.update_idletasks()
+        try:
+            h = hwnd_of(w)
+            hide_from_alttab(w)
+            dwm = ctypes.WinDLL("dwmapi")
+            v = ctypes.c_int(3)                                     # DWMWCP_ROUNDSMALL
+            dwm.DwmSetWindowAttribute(wintypes.HWND(h), 33, ctypes.byref(v), 4)
+            rr, gg, bb = (int(border[i:i + 2], 16) for i in (1, 3, 5))
+            v = ctypes.c_uint(rr | gg << 8 | bb << 16)              # DWMWA_BORDER_COLOR
+            dwm.DwmSetWindowAttribute(wintypes.HWND(h), 34, ctypes.byref(v), 4)
+            user32.SetForegroundWindow(h)
+        except Exception:
+            pass
+        w.focus_force()
+        w.bind("<Escape>", lambda e: self.close())
+        self.poll()
+
+    def poll(self):
+        """Щелчок мимо меню (в любом окне, на столе, на панели задач) — закрыть."""
+        if not self.alive:
+            return
+        try:
+            if time.time() - self.t0 > .2 and any(user32.GetAsyncKeyState(k) & 0x8000 for k in (1, 2, 4)):
+                p = wintypes.POINT()
+                user32.GetCursorPos(ctypes.byref(p))
+                x, y = self.win.winfo_rootx(), self.win.winfo_rooty()
+                if not (x <= p.x < x + self.win.winfo_width() and y <= p.y < y + self.win.winfo_height()):
+                    return self.close()
+            self.win.after(30, self.poll)
+        except tk.TclError:
+            self.alive = False
+
+    def close(self):
+        if not self.alive:
+            return
+        self.alive = False
+        if PopMenu.cur is self:
+            PopMenu.cur = None
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
+
+
 class TitleBar:
     """Своя шапка окна, как у прежней программы (по образцу «VIBE STORE · Helper»): окно без системной рамки,
     полоса 22 px #141415, слева «> DESK WIDGETS» моноширинным, справа кнопки в стиле Windows 11 (свернуть,
@@ -1306,6 +1435,10 @@ class SettingsWindow:
             a.edit_desk()
         elif t == "theme" and m.get("bar"):
             try:
+                a.theme_colors = (m["bar"], m.get("fg") or "#e6eaf2", m.get("accent") or "#5a86e0",
+                                  m.get("border") or "#283040", m.get("hover") or "#1d2430")
+                if not all(len(c) == 7 and c[0] == "#" for c in a.theme_colors):
+                    a.theme_colors = None
                 self.bar.recolor(m["bar"], m.get("fg") or "#e6eaf2", m.get("accent") or "#5a86e0",
                                  m.get("border") or "#283040", m.get("hover") or "#1d2430")
                 self.win.configure(bg=m.get("bg") or self.BG)
@@ -1321,6 +1454,8 @@ class SettingsWindow:
             os.startfile(DATA_DIR)
         elif t == "quit":
             a.quit()
+        elif t == "hide":
+            self.close()
 
     def show(self, page=None, select=None):
         self.bar.restore()
@@ -2006,28 +2141,27 @@ class App:
         if self.settings:
             self.settings.view.post({"t": "config"})
 
+    def menu_colors(self):
+        """Цвета своего меню: тема окна программы (последняя присланная страницей или из cfg.app_theme)."""
+        return getattr(self, "theme_colors", None) or THEME_BAR.get(self.cfg.get("app_theme") or "midnight")             or THEME_BAR["midnight"]
+
     def menu(self, w=None):
         """Меню виджета (правая кнопка на нём) и значка в трее: сначала то, что про этот виджет, потом программа."""
-        m = tk.Menu(self.root, tearoff=0)
-        m.add_command(label="Открыть DeskWidgets", command=self.open_settings, font=("Segoe UI", 9, "bold"))
-        m.add_command(label="Расставить виджеты на столе", command=self.edit_desk)
+        items = [("title", "DESK WIDGETS"),
+                 ("item", "[::]", "Открыть DeskWidgets", self.open_settings),
+                 ("item", "<->", "Расставить на столе", self.edit_desk)]
         if w:
-            m.add_separator()
-            m.add_command(label="Настроить этот виджет", command=lambda: self.open_settings(select=w.get("id")))
-            m.add_command(label="Убрать этот виджет", command=lambda: self.remove_widget(w))
-        m.add_separator()
-        auto = tk.BooleanVar(self.root, value=autostart_get())
-        m.add_checkbutton(label="Запускать вместе с Windows", variable=auto, command=lambda: self.set_autostart(auto.get()))
-        m.add_command(label="Перезапустить виджеты", command=self.rebuild)
-        m.add_separator()
-        m.add_command(label="Выход", command=self.quit)
+            name = KIND_RU.get(w.get("kind"), w.get("kind"))
+            items += [None, ("title", "Виджет: " + name.lower()),
+                      ("item", "~/", "Настроить этот виджет", lambda: self.open_settings(select=w.get("id"))),
+                      ("item", "x", "Убрать со стола", lambda: self.remove_widget(w), "danger")]
+        items += [None,
+                  ("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
+                  ("item", "(@)", "Перезапустить виджеты", self.rebuild),
+                  None,
+                  ("item", "[x]", "Выход", self.quit, "danger")]
         x, y = self.root.winfo_pointerxy()
-        if not w and self.tray:
-            user32.SetForegroundWindow(self.tray.hwnd)    # иначе меню из трея не закрывается щелчком мимо
-        try:
-            m.tk_popup(x, y)
-        finally:
-            m.grab_release()
+        PopMenu(self, items, x + 2, y + 2)
 
     def watch_flag(self):
         for path, act in ((FLAG_PATH, self.open_settings), (QUIT_PATH, self.quit)):

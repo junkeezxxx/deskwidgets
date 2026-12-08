@@ -229,6 +229,7 @@ function renderList() {
     d.className = 'li' + (w.id === sel ? ' on' : '');
     d.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
+    d.dataset.id = w.id;
     d.onclick = () => { sel = w.id; renderList(); renderEditor(); };
     L.append(d);
   }
@@ -1001,3 +1002,86 @@ $('#pw-btn').onclick = async () => {
 addEventListener('resize', () => { if (cfg) renderEditor(); });
 
 boot();
+
+// ------------------------------------------------------------------ своё меню по правой кнопке
+// Вместо меню браузера (Назад/Обновить/Проверить): то, что про виджет под курсором, переходы и программа.
+// В полях ввода остаётся обычное меню (вырезать/вставить).
+const cmenu = document.createElement('div');
+cmenu.id = 'cmenu';
+cmenu.className = 'hidden';
+document.body.append(cmenu);
+function closeMenu() { cmenu.classList.add('hidden'); cmenu.innerHTML = ''; }
+function delWidget(w) {
+  if (cfg.widgets.length <= 1) return toast('это последний виджет', true);
+  if (!confirm('Удалить «' + K[w.kind].title + '»?')) return;
+  cfg.widgets = cfg.widgets.filter(x => x !== w);
+  if (sel === w.id) sel = cfg.widgets[0].id;
+  save(); render();
+}
+function dupWidget(w) {
+  const c = JSON.parse(JSON.stringify(w));
+  c.id = Math.random().toString(16).slice(2, 10);
+  [c.gx, c.gy] = freeSpot(...c.size);
+  cfg.widgets.splice(cfg.widgets.indexOf(w) + 1, 0, c);
+  sel = c.id;
+  save(); render();
+  toast('копия: ' + K[w.kind].title.toLowerCase());
+}
+function openMenu(x, y, items) {
+  cmenu.innerHTML = '';
+  for (const it of items) {
+    if (!it) { cmenu.append(Object.assign(document.createElement('hr'))); continue; }
+    if (it.title) {
+      const t = document.createElement('div');
+      t.className = 'cm-t';
+      t.innerHTML = '<i>&gt;</i> ' + DW.esc(it.title);
+      cmenu.append(t);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.className = 'cm-i' + (it.danger ? ' danger' : '') + (it.on ? ' on' : '');
+    b.innerHTML = `<span class="g">${DW.esc(it.g || '')}</span><span class="tx">${DW.esc(it.text)}</span>` +
+      (it.key ? `<span class="k">${DW.esc(it.key)}</span>` : '');
+    b.onclick = () => { closeMenu(); it.fn(); };
+    cmenu.append(b);
+  }
+  cmenu.classList.remove('hidden');
+  const r = cmenu.getBoundingClientRect();
+  cmenu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
+  cmenu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
+}
+addEventListener('contextmenu', e => {
+  const t = e.target;
+  if (t.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault();
+  if (!cfg || $('#main').classList.contains('hidden')) return;
+  const items = [];
+  const text = String(getSelection() || '').trim();
+  if (text) items.push({g: '[c]', text: 'Копировать', key: 'Ctrl+C', fn: () => navigator.clipboard.writeText(text)}, null);
+  const li = t.closest('.li[data-id]');
+  const w = li ? cfg.widgets.find(x => x.id === li.dataset.id)
+    : (t.closest('#p-widgets .ed-col') && cfg.widgets.find(x => x.id === sel));
+  if (w) {
+    items.push({title: 'Виджет: ' + K[w.kind].title.toLowerCase()});
+    if (w.id !== sel) items.push({g: '~/', text: 'Настроить', fn: () => { showTab('widgets'); sel = w.id; render(); }});
+    items.push({g: '++', text: 'Дублировать', fn: () => dupWidget(w)},
+               {g: 'x', text: 'Удалить', danger: true, fn: () => delWidget(w)}, null);
+  }
+  items.push({g: '+', text: 'Добавить виджет', fn: () => { showTab('widgets'); openAdd(); }},
+             {g: '<->', text: 'Расставить на столе', fn: editMode}, null,
+             {g: '[::]', text: 'Виджеты', on: !$('#p-widgets').classList.contains('hidden'), fn: () => showTab('widgets')},
+             {g: '~/', text: 'Оформление', on: !$('#p-look').classList.contains('hidden'), fn: () => showTab('look')},
+             {g: '>_', text: 'Программа', on: !$('#p-app').classList.contains('hidden'), fn: () => showTab('app')}, null);
+  if (shell && local) {
+    items.push({g: '(@)', text: 'Перезапустить виджеты', fn: () => { shell.postMessage({t: 'rebuild'}); toast('виджеты перезапускаются'); }},
+               {g: '_', text: 'Свернуть в трей', fn: () => shell.postMessage({t: 'hide'})},
+               {g: '[x]', text: 'Выход', danger: true,
+                fn: () => { if (confirm('Закрыть программу? Виджеты пропадут со стола до следующего запуска.')) shell.postMessage({t: 'quit'}); }});
+  } else items.push({g: '(@)', text: 'Обновить страницу', key: 'F5', fn: () => location.reload()});
+  openMenu(e.clientX, e.clientY, items);
+});
+addEventListener('mousedown', e => { if (!cmenu.contains(e.target)) closeMenu(); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+addEventListener('blur', closeMenu);
+addEventListener('resize', closeMenu);
+addEventListener('scroll', closeMenu, true);
