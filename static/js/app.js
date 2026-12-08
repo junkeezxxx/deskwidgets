@@ -221,13 +221,37 @@ function widgetSub(w) {
   }
   return s;
 }
+/** ASCII-значки видов виджетов (3 строки × 7 символов) — в списке, в шапке настроек и в окне добавления. */
+const ASCII_IC = {
+  clock:     [' .---. ', '(  |  )', " '-+-' "],
+  weather:   ['  .-.  ', ' (   ).', '(___(__'],
+  system:    ['    #  ', ' #  ## ', '#######'],
+  calendar:  ['+-+-+-+', '|1|2|3|', '+-+-+-+'],
+  notes:     ['.----. ', '|~~~~| ', "|~~__/ "],
+  web:       ['.-----.', '|o    |', '| </> |'],
+  countdown: [' \\:::/ ', '  ):(  ', ' /:::\\ '],
+  world:     [' .-.-. ', '(-+-+-)', " '-'-' "],
+  moon:      ['  _.._ ', ' (  (  ', "  '--' "],
+  progress:  ['[###--]', '[#----]', '[####-]'],
+  timer:     ['  _|_  ', ' / | \\ ', ' \\___/ '],
+  wround:    [' \\ | / ', '-( o )-', ' / | \\ '],
+  bigdate:   ['+-----+', '| 0 8 |', '+-----+'],
+  uptime:    ['    /\\ ', '/\\_/  \\', '-------'],
+  battery:   ['+----+ ', '|### |=', '+----+ '],
+  folder:    [' __    ', '|  \\___', '|_____|'],
+  photo:     ['.-----.', '| /\\  |', '|/  \\_|'],
+};
+function kindIcon(kind) {
+  const a = ASCII_IC[kind];
+  return a ? `<pre class="ai">${DW.esc(a.join('\n'))}</pre>` : DW.esc((K[kind] || {}).icon || '?');
+}
 function renderList() {
   const L = $('#list');
   L.innerHTML = '';
   for (const w of cfg.widgets) {
     const d = document.createElement('div');
     d.className = 'li' + (w.id === sel ? ' on' : '');
-    d.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
+    d.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
     d.dataset.id = w.id;
     d.onclick = () => { sel = w.id; renderList(); renderEditor(); };
@@ -267,7 +291,7 @@ function openAdd() {
   for (const [k, kk] of Object.entries(K)) {
     const d = document.createElement('div');
     d.className = 'kind';
-    d.innerHTML = `<div class="g">${DW.esc(kk.icon)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
+    d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
     d.onclick = () => STYLE_STEP[k] ? pickStyle(k) : (closeDlg(), addWidget(k));
     g.append(d);
   }
@@ -619,7 +643,7 @@ function renderEditor() {
   const head = $('#ed-head'), acts = $('#ed-actions');
   head.innerHTML = ''; acts.innerHTML = '';
   if (w) {
-    head.innerHTML = `<div class="g">${DW.esc(K[w.kind].icon)}</div><div class="tt"><b>${DW.esc(K[w.kind].title)}</b>` +
+    head.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b>${DW.esc(K[w.kind].title)}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><span class="pill">${w.size[0]}×${w.size[1]}</span>`;
   }
   if (!w) {
