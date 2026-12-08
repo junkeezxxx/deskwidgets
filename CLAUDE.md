@@ -49,6 +49,8 @@
 - ПКМ на виджете — меню: настроить, редактирование, автозапуск, обновить, выход.
 - Старый `widgets.py` (всё на Tk) удалён; в нём были те же стили/циферблаты — логика перенесена в `core.js`.
 
+- Значки видов в списке/шапке/окне добавления — пиксельные 16×16 (`PIX_IC` в `app.js`, hex-строки, `kindIcon` → SVG на скруглённой плитке).
+
 ## Файлы
 - `app.py` — сервер на `ThreadingHTTPServer` (только стандартная библиотека). SQLite `data/deskwidgets.sqlite`
   (таблицы `users` — pbkdf2, `sessions`, `configs` — JSON + `rev`). Вход: cookie `dw_s` или `Authorization: Bearer`.
