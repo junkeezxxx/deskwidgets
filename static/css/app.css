@@ -437,9 +437,10 @@ input, select { padding: 6px 9px; }
   .li.pick, #toast.on, .brand:hover .mk-fill { animation: none !important; }
 }
 
-/* ---------------------------------------------------------------- заставка при входе (js/intro.js) */
-#intro { position: fixed; inset: 0; z-index: 1000; background: var(--bg); cursor: pointer; }
-#intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#intro .skip { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font: 11px var(--cmd);
-  color: var(--muted); opacity: .6; animation: blink 1.6s steps(1) infinite; }
-#intro.off { animation: tty-flick .25s steps(4, end) reverse forwards; pointer-events: none; }
+/* ---------------------------------------------------------------- заставка при входе (js/intro.js): ввод команды в консоли */
+#intro { position: fixed; inset: 0; z-index: 1000; background: var(--bg); cursor: default; padding: 14px 18px; }
+#intro pre { margin: 0; font: 12px/1.5 var(--cmd); color: var(--text-2); white-space: pre-wrap; }
+#intro pre .pr { color: var(--muted); }
+#intro pre b { color: var(--accent); font-weight: 700; }
+#intro pre .cur { color: var(--text); animation: blink 1s steps(1) infinite; }
+#intro.off { animation: tty-print .2s steps(6, end) reverse forwards; pointer-events: none; }
