@@ -117,7 +117,7 @@
   %TEMP%, `--tmp --dir`; галочка — удалить и `%APPDATA%\DeskWidgets`). Тест без последствий: `DW_SETUP_DRY=1`.
   `installer/build_setup.py` → `DeskWidgets-Setup.exe` (берёт готовый `DeskWidgets.exe` из корня — сначала `build.py`).
 - **Обновления через GitHub Releases** (репозиторий должен быть публичным): `VERSION` и `REPO` в `deskwidgets.py`.
-  Программа (через 15 с после старта и раз в 6 ч) спрашивает `api.github.com/repos/REPO/releases/latest` (`check_update`):
+  Программа (сразу при запуске, раз в час и при открытии окна — не чаще раза в минуту) спрашивает `api.github.com/repos/REPO/releases/latest` (`check_update`):
   тег новее `VERSION` и есть `DeskWidgets-Setup.exe` с github.com → `update_info` → в окне кнопка `#upd` «обновить до vX»
   (окно с описанием релиза), пункт в меню трея, всплывашка один раз на версию (`shell.json update_seen`). «Обновить» →
   `{t:'update'}` → `do_update`: скачать во %TEMP% (`download_update`, проверка размера и sha256 `digest`), прогресс

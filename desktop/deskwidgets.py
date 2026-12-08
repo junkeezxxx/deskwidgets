@@ -41,7 +41,7 @@ sys.path.insert(0, HERE)
 import app as dwserver   # noqa: E402  — сайт (app.py), поднимается внутри программы
 
 APP = "DeskWidgets"
-VERSION = "2.0.1"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
+VERSION = "2.0.2"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
 REPO = "junkeezxxx/deskwidgets"           # релизы: DeskWidgets-Setup.exe — им программа и обновляется
 FROZEN = getattr(sys, "frozen", False)
 STATIC_DIR = os.path.join(HERE, "static")
@@ -1494,6 +1494,7 @@ class SettingsWindow:
         t = m.get("t")
         a = self.app
         if t == "hello":
+            a.check_updates(repeat=False)
             self.view.post({"t": "state", "token": "local", "login": None, "autostart": autostart_get(), "data": DATA_DIR,
                             "version": VERSION, "update": a.update_info})
         elif t == "edit":
@@ -1537,6 +1538,7 @@ class SettingsWindow:
             return self.win.after(90, lambda: self.show(page, select))
         self.bar.restore()
         self.win.after(300, self.unhide)
+        self.app.check_updates(repeat=False)
         if hidden:
             self.armed = False
             self.view.post({"t": "intro"})
@@ -1683,6 +1685,7 @@ class App:
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.update_info = None            # новый релиз на GitHub (check_update), если есть
         self.updating = False
+        self.update_at = 0                 # когда последний раз спрашивали GitHub
         self.desk = self.read_desk()
         self._prog = None                  # окно рабочего стола (меняется при перезапуске Проводника)
         self._crash_job = None
@@ -1731,7 +1734,7 @@ class App:
             self.open_settings()               # запустили вручную — открыть окно программы
         self.root.after(3000, self.watch_grid)
         self.root.after(5000, self.watch_health)
-        self.root.after(15000, self.check_updates)
+        self.check_updates()
 
     # --- файлы
     @staticmethod
@@ -2238,15 +2241,21 @@ class App:
         return getattr(self, "theme_colors", None) or THEME_BAR.get(self.cfg.get("app_theme") or "midnight")             or THEME_BAR["midnight"]
 
     # --- обновления
-    def check_updates(self):
-        """Раз в 6 часов: есть ли на GitHub версия новее (в фоне)."""
+    def check_updates(self, repeat=True):
+        """Есть ли на GitHub версия новее (в фоне): сразу при запуске, раз в час и при каждом открытии окна
+        (не чаще раза в минуту — у GitHub лимит 60 запросов в час без входа)."""
+        if repeat:
+            self.root.after(3600 * 1000, self.check_updates)
+        if time.time() - self.update_at < 60:
+            return
+        self.update_at = time.time()
+
         def run():
             try:
                 self.inbox.put(("update", check_update()))
             except Exception as ex:
                 print("update:", ex, file=sys.stderr)
         threading.Thread(target=run, daemon=True).start()
-        self.root.after(6 * 3600 * 1000, self.check_updates)
 
     def got_update(self, info):
         self.update_info = info
