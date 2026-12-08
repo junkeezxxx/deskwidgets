@@ -129,6 +129,7 @@ if (shell) {
     } else if (m.t === 'state') { shellState = Object.assign(shellState || {}, m); renderGeneral(); showUpdate(m.update, m.version); }
     else if (m.t === 'update') showUpdate(m.update);
     else if (m.t === 'upd') updProgress(m);
+    else if (m.t === 'upd_check') updChecked(m);
     else if (m.t === 'intro' && typeof DWIntro !== 'undefined') m.arm ? DWIntro.arm() : DWIntro.play();   // окно из трея
   });
 }
@@ -1226,4 +1227,16 @@ function updProgress(m) {
   const n = 32, k = Math.round((m.p || 0) * n);
   bar.textContent = `[${'#'.repeat(k)}${'.'.repeat(n - k)}] ${String(Math.round((m.p || 0) * 100)).padStart(3)}%` +
     (m.run ? '\n> запускаю установщик — программа перезапустится сама…' : '');
+}
+$('#upd-check').onclick = () => {
+  if (!shell) return;
+  $('#upd-status').textContent = 'спрашиваю GitHub…';
+  shell.postMessage({t: 'check_update'});
+};
+function updChecked(m) {
+  const st = $('#upd-status');
+  if (!m.ok) { st.textContent = '! не удалось проверить: ' + (m.err || 'нет связи с GitHub'); return; }
+  showUpdate(m.update);
+  st.textContent = m.update ? `есть версия v${m.update.version} — кнопка «обновить» слева` :
+    `у вас последняя версия v${m.version}`;
 }

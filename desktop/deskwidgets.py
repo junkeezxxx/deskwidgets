@@ -41,7 +41,7 @@ sys.path.insert(0, HERE)
 import app as dwserver   # noqa: E402  — сайт (app.py), поднимается внутри программы
 
 APP = "DeskWidgets"
-VERSION = "2.0.3"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
+VERSION = "2.0.4"                         # версия программы: release.py публикует её на GitHub как релиз vX.Y.Z
 REPO = "junkeezxxx/deskwidgets"           # релизы: DeskWidgets-Setup.exe — им программа и обновляется
 FROZEN = getattr(sys, "frozen", False)
 STATIC_DIR = os.path.join(HERE, "static")
@@ -1524,6 +1524,8 @@ class SettingsWindow:
             self.close()
         elif t == "update":
             a.do_update()
+        elif t == "check_update":
+            a.check_updates(repeat=False, report=True)
 
     def show(self, page=None, select=None):
         """Показать окно (из трея, меню, второй копией). Если оно было спрятано или свёрнуто — заставка «консоли»:
@@ -1819,6 +1821,9 @@ class App:
                 self.send_apps()
         elif tag == "update":
             self.got_update(res)
+        elif tag == "upd_check":
+            if self.settings:
+                self.settings.view.post(dict(res, t="upd_check", version=VERSION))
         elif tag == "upd":
             if self.settings:
                 self.settings.view.post(dict(res, t="upd"))
@@ -2241,20 +2246,25 @@ class App:
         return getattr(self, "theme_colors", None) or THEME_BAR.get(self.cfg.get("app_theme") or "midnight")             or THEME_BAR["midnight"]
 
     # --- обновления
-    def check_updates(self, repeat=True):
+    def check_updates(self, repeat=True, report=False):
         """Есть ли на GitHub версия новее (в фоне): сразу при запуске, раз в час и при каждом открытии окна
         (не чаще раза в минуту — у GitHub лимит 60 запросов в час без входа)."""
         if repeat:
             self.root.after(3600 * 1000, self.check_updates)
-        if time.time() - self.update_at < 60:
+        if time.time() - self.update_at < 60 and not report:
             return
         self.update_at = time.time()
 
         def run():
             try:
-                self.inbox.put(("update", check_update()))
+                info = check_update()
+                self.inbox.put(("update", info))
+                if report:
+                    self.inbox.put(("upd_check", {"ok": True, "update": info}))
             except Exception as ex:
                 print("update:", ex, file=sys.stderr)
+                if report:
+                    self.inbox.put(("upd_check", {"ok": False, "err": str(ex)[:200]}))
         threading.Thread(target=run, daemon=True).start()
 
     def got_update(self, info):
