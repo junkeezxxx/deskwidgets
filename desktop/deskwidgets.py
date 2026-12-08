@@ -948,9 +948,19 @@ _shell32.ExtractIconW.restype = wintypes.HICON
 _shell32.ExtractIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT]
 
 
+user32.PrivateExtractIconsW.restype = wintypes.UINT
+user32.PrivateExtractIconsW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                        ctypes.POINTER(wintypes.HICON), ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+
+
 def app_icon():
-    """Значок программы: из exe, а при запуске из исходника — нарисованный build.py (кэш в CFG_DIR)."""
+    """Значок программы для трея — ровно размера SM_CXSMICON (16/20/24 px по масштабу экрана): ExtractIconW
+    давал 32 px, и Windows ужимала его до 16 — получалось мыло. Из exe, а из исходника — нарисованный build.py."""
+    cx = user32.GetSystemMetrics(49) or 16                         # SM_CXSMICON
     if getattr(sys, "frozen", False):
+        h = wintypes.HICON()
+        if user32.PrivateExtractIconsW(sys.executable, 0, cx, cx, ctypes.byref(h), None, 1, 0) == 1 and h.value:
+            return h.value
         h = _shell32.ExtractIconW(None, sys.executable, 0)
         if h and h != 1:
             return h
@@ -960,7 +970,7 @@ def app_icon():
             import build                       # noqa — build.py лежит рядом с app.py
             os.makedirs(CFG_DIR, exist_ok=True)
             build.make_ico(path, sizes=(16, 20, 24, 32, 40, 48))
-        h = user32.LoadImageW(None, path, 1, 0, 0, 0x10 | 0x40)    # IMAGE_ICON, LR_LOADFROMFILE | LR_DEFAULTSIZE
+        h = user32.LoadImageW(None, path, 1, cx, cx, 0x10)         # IMAGE_ICON, LR_LOADFROMFILE
         if h:
             return h
     except Exception as ex:
