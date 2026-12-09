@@ -78,6 +78,7 @@
 - Значки видов в списке/шапке/окне добавления — пиксельные 16×16 (`PIX_IC` в `app.js`, hex-строки, `kindIcon` → SVG на скруглённой плитке).
 
 ## Файлы
+- `pcdata.py` — данные ПК для виджетов (Steam, лимиты Claude/Codex), только когда сайт поднят программой (`LOCAL`).
 - `app.py` — сервер на `ThreadingHTTPServer` (только стандартная библиотека). SQLite `data/deskwidgets.sqlite`
   (таблицы `users` — pbkdf2, `sessions`, `configs` — JSON + `rev`). Вход: cookie `dw_s` или `Authorization: Bearer`.
   API: `register`, `login`, `logout`, `me`, `rev` (+ `snap` — номер просьбы о снимке), `config` (GET/PUT, PUT увеличивает
@@ -167,7 +168,26 @@
   за сутки), CoinGecko (крипта `CRYPTO`, 24h, график 7 дней), Frankfurter (график валют ЕЦБ `ECB`); кэш `cachedJson`.
 - **Игровой режим**: `watch_game` раз в 2 с — `fullscreen_app()` (QUNS 3 или окно на весь монитор); виджетам `{t:'sleep', on}`
   (страница уничтожает карточку), опросы останавливаются; `cfg.game_mode` (по умолчанию вкл), в настройщике `{t:'gaming'}`.
-- **Раскладка в файл**: экспорт/импорт в «Программе» (`deskwidgets-layout`, фото внутри data URL); сохранение — `{t:'save_file'}` → Tk-диалог.
+- **Конфиги** (раздел «Конфиги», `#p-cfgs`): несколько своих наборов виджетов. Сервер — таблица `profiles` и `/api/profiles`
+  (GET список с мини-картой `boxes`, POST `{name, cfg | from:'current'|'empty'}`, GET/PUT/DELETE `/<id>`, POST `/<id>/apply`,
+  `/<id>/save`); в конфиге — `PROFILE_KEYS` (skin, default_style, unit, accent, follow_system, version) + widgets; на столе —
+  `cfg.profile`. `profile_apply` сначала сохраняет стол в активный конфиг (или в новый «Мой стол»). `pics_gc` не трогает фото
+  сохранённых конфигов. Поделиться: **код** `DW1-` + base64url(deflate-raw JSON) — без фото и текста заметок; **файл**
+  `deskwidgets-config` v2 — с фото (data URL) и localStorage виджетов (`store` по id; при импорте id новые). Старые файлы
+  `deskwidgets-layout` тоже читаются. Импорт: на стол / в список / добавить к столу. В трее (≥2 конфигов) — переключение
+  (`App.profiles` обновляется по `/api/rev`, `switch_profile`). Окна вопросов — свои (`ask`), не prompt/confirm.
+- **Будильник** (`alarm`): `opt.alarms [{id, t, days 0..6 (пн…вс; пусто — каждый день), on, label}]`, `sound`, `snooze`.
+  Звонит программа (`watch_alarms` раз в секунду, работает и в игровом режиме): `AlarmPopup` — topmost без фокуса,
+  звук `alarm_wav` (WAV рисуется кодом, `winsound` по кругу), «Стоп» / «Отложить» (`App.snoozes`), сам замолкает через 5 мин.
+  Вкл/выкл на виджете → `{t:'opt', id, o:{alarms}}` → PATCH `/api/widget/<id>` (`opt` сливается) → окну `{t:'config'}`.
+- **Живой фон** (`ambient`): холст на всю карточку, 24 к/с, эффекты `AMB` (matrix, rain, stars, snow, life, plasma, fire), цвета темы.
+- **Лимиты ИИ** (`ai`): `/api/ai` → `pcdata.ai_usage()` (вне блокировки базы). Codex — последний `rate_limits` из
+  `~/.codex/sessions/**/rollout-*.jsonl(.zst)` (zstd — `compression.zstd`, Python 3.14+). Claude — точно через
+  `api.anthropic.com/api/oauth/usage`, если есть `~/.claude/.credentials.json` (Claude Code CLI), иначе оценка по журналам
+  `~/.claude/projects/**/*.jsonl` (токены без чтения кэша в 5-часовом окне от часа первого ответа; полоса — от пика за 8 дней).
+- **Игры Steam** (`games`): `pcdata.steam_games()` — реестр `SteamPath`, `libraryfolders.vdf`, `appmanifest_*.acf`,
+  наиграно/последний запуск из `userdata/*/config/localconfig.vdf`; картинки `/api/gameimg/<id>/<cover|header|hero|logo|icon>`
+  прямо из `appcache/librarycache`. Запуск: `{t:'game', id}` → `App.launch_game` (только установленные) → `steam://rungameid/`.
 - **Журнал**: `install_log` — `%APPDATA%\DeskWidgets\log.txt` (512 КБ, потом log.1.txt), stderr/исключения/ошибки страниц `{t:'err'}`;
   в «Программе» — показать/копировать/открыть и «отправить» (`report_url` — issue на GitHub, путь пользователя скрыт `private`).
 - **Несколько мониторов**: `w.mon` (id монитора `\\.\DISPLAYn`; нет или такого монитора нет — основной). `monitors()` — основной первым, номер

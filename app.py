@@ -24,6 +24,8 @@ import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
+import pcdata      # данные ПК для виджетов: игры Steam, лимиты Claude/Codex (только в программе на ПК)
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
 DATA = os.path.join(ROOT, "data")
@@ -66,6 +68,9 @@ def init_db():
             user_id INTEGER PRIMARY KEY, info TEXT, req INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS pics(
             key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS profiles(
+            id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, cfg TEXT NOT NULL,
+            created REAL NOT NULL, updated REAL NOT NULL);
         """)
         try:     # ключ ссылки на обои (для «жидкого стекла» в окнах программы — там нет cookie входа)
             c.execute("ALTER TABLE desks ADD COLUMN wkey TEXT")
@@ -107,7 +112,8 @@ def sniff(data):
 def pics_gc(c, uid, cfg):
     """Удалить фото пользователя, на которые больше не ссылается ни один виджет (кроме совсем свежих —
     их могли загрузить, а конфиг ещё не сохранить)."""
-    text = json.dumps(cfg, ensure_ascii=False)
+    text = json.dumps(cfg, ensure_ascii=False) + "".join(
+        r["cfg"] for r in c.execute("SELECT cfg FROM profiles WHERE user_id=?", (uid,)))   # и фото сохранённых конфигов
     for r in c.execute("SELECT key FROM pics WHERE user_id=? AND created<?", (uid, time.time() - 600)).fetchall():
         if r["key"] not in text:
             c.execute("DELETE FROM pics WHERE key=?", (r["key"],))
@@ -129,6 +135,65 @@ def put_config(c, uid, cfg):
               "ON CONFLICT(user_id) DO UPDATE SET cfg=excluded.cfg, rev=excluded.rev, updated=excluded.updated",
               (uid, json.dumps(cfg, ensure_ascii=False), rev, time.time()))
     return rev
+
+
+# --- конфиги (наборы виджетов): у каждого свои виджеты, стиль, сетка и акцент; на столе — один из них (cfg.profile)
+PROFILE_KEYS = ("skin", "default_style", "unit", "accent", "follow_system", "version")
+
+
+def layout_of(cfg):
+    out = {k: cfg[k] for k in PROFILE_KEYS if k in cfg}
+    out["widgets"] = cfg.get("widgets") or []
+    return out
+
+
+def profile_list(c, uid, cur=None):
+    """Список конфигов с мини-картой (где стоят виджеты); активный — как сейчас на столе."""
+    out = []
+    for r in c.execute("SELECT id, name, cfg, created, updated FROM profiles WHERE user_id=? ORDER BY created", (uid,)):
+        p = cur if cur and cur.get("profile") == r["id"] else json.loads(r["cfg"])
+        ws = p.get("widgets") or []
+        boxes = [[w.get("gx", 0), w.get("gy", 0)] + list((w.get("size") or [1, 1])[:2]) for w in ws if "gx" in w]
+        out.append({"id": r["id"], "name": r["name"], "created": r["created"], "updated": r["updated"],
+                    "n": len(ws), "skin": p.get("skin") or "", "boxes": boxes[:60]})
+    return out
+
+
+def profile_save(c, uid, pid, name=None, cfg=None):
+    now = time.time()
+    if c.execute("SELECT 1 FROM profiles WHERE id=? AND user_id=?", (pid, uid)).fetchone():
+        if name is not None:
+            c.execute("UPDATE profiles SET name=?, updated=? WHERE id=?", (name, now, pid))
+        if cfg is not None:
+            c.execute("UPDATE profiles SET cfg=?, updated=? WHERE id=?", (json.dumps(layout_of(cfg), ensure_ascii=False), now, pid))
+        return pid
+    c.execute("INSERT INTO profiles(id,user_id,name,cfg,created,updated) VALUES(?,?,?,?,?,?)",
+              (pid, uid, name or "Конфиг", json.dumps(layout_of(cfg or {}), ensure_ascii=False), now, now))
+    return pid
+
+
+def profile_apply(c, uid, pid):
+    """Поставить конфиг на стол. Нынешний стол сначала сохраняется в свой конфиг (или в новый «Мой стол»)."""
+    r = c.execute("SELECT cfg FROM profiles WHERE id=? AND user_id=?", (pid, uid)).fetchone()
+    if not r:
+        return None
+    cfg, _ = get_config(c, uid)
+    cfg = cfg or {"widgets": []}
+    act = cfg.get("profile")
+    if act != pid:
+        if act and c.execute("SELECT 1 FROM profiles WHERE id=? AND user_id=?", (act, uid)).fetchone():
+            profile_save(c, uid, act, cfg=cfg)
+        elif cfg.get("widgets"):
+            profile_save(c, uid, secrets.token_hex(4), "Мой стол", cfg)
+    new = json.loads(r["cfg"])
+    for k in PROFILE_KEYS:
+        if k in new:
+            cfg[k] = new[k]
+        elif k in ("accent", "follow_system"):
+            cfg.pop(k, None)
+    cfg["widgets"] = new.get("widgets") or []
+    cfg["profile"] = pid
+    return cfg, put_config(c, uid, cfg)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -237,6 +302,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.api("PATCH", urlparse(self.path).path)
 
+    def do_DELETE(self):
+        if self.foreign():
+            return
+        self.api("DELETE", urlparse(self.path).path)
+
     def static(self, path):
         if path in ("", "/"):
             path = "/index.html"
@@ -252,6 +322,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, data, ctype, {"Cache-Control": cache})
 
     def api(self, method, path):
+        if LOCAL and method == "GET" and path in ("/api/games", "/api/ai"):
+            # данные ПК — без общей блокировки базы (чтение файлов и запрос лимитов могут идти секунды)
+            try:
+                if path == "/api/games":
+                    return self.send(200, {"games": pcdata.steam_games(), "steam": bool(pcdata.steam_root())})
+                return self.send(200, pcdata.ai_usage())
+            except Exception as ex:
+                print("api error:", repr(ex), file=sys.stderr)
+                return self.err(500, "ошибка сервера")
         try:
             with _lock, db() as c:
                 self.route(c, method, path)
@@ -318,6 +397,16 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 data = f.read()
             return self.send(200, data, "image/png", {"Cache-Control": "public, max-age=31536000, immutable"})
+        if path.startswith("/api/gameimg/") and method in ("GET", "HEAD") and LOCAL:
+            # картинки игр прямо из кэша Steam: /api/gameimg/<appid>/<cover|header|hero|logo|icon>
+            parts = path.split("/")
+            f = pcdata.steam_image(parts[3], parts[4]) if len(parts) == 5 else None
+            if not f:
+                return self.err(404, "нет картинки")
+            with open(f, "rb") as fh:
+                data = fh.read()
+            return self.send(200, data, sniff(data) if not f.endswith(".svg") else "image/svg+xml",
+                             {"Cache-Control": "max-age=3600"})
         if path.startswith("/api/link/") and method == "GET":
             code = path.rsplit("/", 1)[1].upper()
             r = c.execute("SELECT token, login, created FROM links WHERE code=?", (code,)).fetchone()
@@ -389,8 +478,12 @@ class Handler(BaseHTTPRequestHandler):
                     for k in ("text", "gx", "gy", "size"):
                         if k in b:
                             w[k] = b[k]
+                    if isinstance(b.get("opt"), dict):     # будильник: включить/выключить прямо на виджете
+                        w["opt"] = dict(w.get("opt") or {}, **b["opt"])
                     return self.send(200, {"rev": put_config(c, u["id"], cfg)})
             return self.err(404, "нет такого виджета")
+        if path.startswith("/api/profiles"):
+            return self.profiles_api(c, u["id"], method, path)
         if path == "/api/password" and method == "POST":
             b = self.body()
             r = c.execute("SELECT salt, hash FROM users WHERE id=?", (u["id"],)).fetchone()
@@ -403,6 +496,61 @@ class Handler(BaseHTTPRequestHandler):
             c.execute("UPDATE users SET salt=?, hash=? WHERE id=?", (salt, pw_hash(new, salt), u["id"]))
             return self.send(200, {"ok": True})
         self.err(404, "нет такого метода")
+
+    def profiles_api(self, c, uid, method, path):
+        """Конфиги: GET — список, POST {name, cfg | from:'current'|'empty'} — новый, GET/PUT/DELETE /<id>,
+        POST /<id>/apply — поставить на стол, POST /<id>/save — записать в него то, что сейчас на столе."""
+        parts = path.split("/")[3:]
+        cur, _ = get_config(c, uid)
+        cur = cur or {"widgets": []}
+        if not parts:
+            if method == "GET":
+                return self.send(200, {"list": profile_list(c, uid, cur), "active": cur.get("profile")})
+            if method == "POST":
+                b = self.body()
+                name = str(b.get("name") or "Конфиг").strip()[:60] or "Конфиг"
+                cfg = b.get("cfg")
+                if b.get("from") == "current":
+                    cfg = cur
+                elif b.get("from") == "empty":
+                    cfg = {k: cur[k] for k in PROFILE_KEYS if k in cur}
+                    cfg["widgets"] = []
+                if not isinstance(cfg, dict) or not isinstance(cfg.get("widgets"), list):
+                    return self.err(400, "неверный конфиг")
+                pid = profile_save(c, uid, secrets.token_hex(4), name, cfg)
+                if b.get("from") == "current" and not cur.get("profile"):
+                    cur["profile"] = pid         # стол и есть этот конфиг
+                    put_config(c, uid, cur)
+                return self.send(200, {"id": pid})
+        pid = parts[0]
+        row = c.execute("SELECT name, cfg FROM profiles WHERE id=? AND user_id=?", (pid, uid)).fetchone()
+        if not row:
+            return self.err(404, "нет такого конфига")
+        if len(parts) == 1:
+            if method == "GET":
+                cfg = cur if cur.get("profile") == pid else json.loads(row["cfg"])   # активный — как сейчас на столе
+                return self.send(200, {"id": pid, "name": row["name"], "cfg": layout_of(cfg)})
+            if method == "PUT":
+                b = self.body()
+                name = str(b["name"]).strip()[:60] if b.get("name") else None
+                cfg = b.get("cfg") if isinstance(b.get("cfg"), dict) else None
+                profile_save(c, uid, pid, name, cfg)
+                return self.send(200, {"ok": True})
+            if method == "DELETE":
+                c.execute("DELETE FROM profiles WHERE id=?", (pid,))
+                if cur.get("profile") == pid:
+                    cur.pop("profile", None)
+                    put_config(c, uid, cur)
+                pics_gc(c, uid, cur)
+                return self.send(200, {"ok": True})
+        if parts[1:] == ["apply"] and method == "POST":
+            cfg, rev = profile_apply(c, uid, pid)
+            pics_gc(c, uid, cfg)
+            return self.send(200, {"cfg": cfg, "rev": rev})
+        if parts[1:] == ["save"] and method == "POST":
+            profile_save(c, uid, pid, cfg=cur)
+            return self.send(200, {"ok": True})
+        return self.err(404, "нет такого метода")
 
     def desk_api(self, c, uid, method, path):
         """Рабочий стол ПК: сетка значков и экран (info), снимок значков и обои — для редактора на сайте."""

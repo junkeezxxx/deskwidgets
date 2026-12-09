@@ -187,6 +187,31 @@ KINDS.rates = {title: 'Курсы', icon: 'cur', def: [4, 2], ref: [270, 130], r
   sizes: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [3, 3], [4, 3], [6, 2]],
   options: [['entry', 'pairs', 'Пары через запятую (USD/UAH, BTC/USD, ETH/EUR…)', 'USD/UAH, EUR/UAH, BTC/USD'],
     ['check', 'chart', 'График за 7 дней', true]]};
+// Будильник: opt.alarms = [{id, t:'ЧЧ:ММ', days:[0..6 — пн…вс, пусто — каждый день], on, label}]; звонит программа на ПК.
+KINDS.alarm = {title: 'Будильник', icon: 'alm', def: [2, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3]],
+  options: [['alarms', 'alarms', 'Будильники', []],
+    ['choice', 'sound', 'Звук', 'beep', [['beep', 'пищалка (как в консоли)'], ['soft', 'мягкий'], ['chime', 'колокольчик'], ['siren', 'настойчивый']]],
+    ['entry', 'snooze', 'Отложить на, мин', '5'], ['check', 'list', 'Показывать все будильники', true]]};
+// Живой фон: анимация на всю карточку — декор для пустого места на столе.
+KINDS.ambient = {title: 'Живой фон', icon: 'amb', def: [3, 3], ref: [270, 130], refc: [140, 140],
+  sizes: Array.from({length: 81}, (_, i) => [i % 9 + 1, Math.floor(i / 9) + 1]),
+  options: [['choice', 'fx', 'Эффект', 'matrix', [['matrix', 'матрица'], ['rain', 'дождь'], ['stars', 'звёзды'], ['snow', 'снег'],
+      ['life', 'игра «Жизнь»'], ['plasma', 'плазма из символов'], ['fire', 'огонь из символов']], 'tiles'],
+    ['choice', 'speed', 'Скорость', 'normal', [['slow', 'медленно'], ['normal', 'обычно'], ['fast', 'быстро']]],
+    ['choice', 'density', 'Плотность', 'mid', [['low', 'редко'], ['mid', 'средне'], ['high', 'густо']]],
+    ['entry', 'text', 'Надпись поверх', '']]};
+// Лимиты ИИ: Claude (точно — при входе Claude Code, иначе оценка по журналам) и Codex (из его сессий) — /api/ai.
+KINDS.ai = {title: 'Лимиты ИИ', icon: 'ai', def: [4, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [4, 3]],
+  options: [['check', 'claude', 'Claude', true], ['check', 'codex', 'Codex', true], ['check', 'week', 'Недельный лимит', true],
+    ['check', 'reset', 'Когда сброс', true]]};
+// Игры Steam: установленные игры (последние запущенные или выбранные), запуск одним нажатием.
+KINDS.games = {title: 'Игры Steam', icon: 'gam', def: [4, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [6, 1], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]],
+  options: [['games', 'games', 'Игры', []],
+    ['choice', 'look', 'Вид', 'cover', [['cover', 'обложки'], ['header', 'баннеры'], ['list', 'списком']], 'tiles'],
+    ['check', 'time', 'Наиграно и когда запускал', true]]};
 // «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
 const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
@@ -1513,6 +1538,7 @@ const QI = {
   theme: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', power: 'M13 2 4 14h7l-1 8 9-12h-7z',
   icons: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', lock: 'M6 11h12v10H6z M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
   snip: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5', bin: 'M4 7h16 M9.5 7V4h5v3 M6.5 7l1 13h9l1-13',
+  alarm: 'M12 7.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M12 10.5v3.5l2.2 1.4 M3.5 5.5 7 3 M20.5 5.5 17 3 M7 21.5l1.5-2 M17 21.5l-1.5-2',
   taskmgr: 'M3 20h18 M6 20v-7 M11 20V5 M16 20v-10', settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1 7 17 M17 7l2.1-2.1'};
 const qIc = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${QI[k]}"/></svg>`;
 /** Ползунок громкости: отправка не чаще раза в 60 мс, колесо мыши — по 5 %. */
@@ -1745,6 +1771,422 @@ R.rates = W => {
   };
   load();
   job = setInterval(load, 600e3);
+  return {destroy() { alive = false; clearInterval(job); }};
+};
+
+// ------------------------------------------------------------------ будильник, живой фон, лимиты ИИ, игры Steam
+/** Ближайший звонок будильника a = {t:'ЧЧ:ММ', days:[0..6 — пн…вс], on}; пустые days — каждый день. */
+function alarmNext(a, now) {
+  if (!a || a.on === false) return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(a.t || ''));
+  if (!m) return null;
+  const days = Array.isArray(a.days) ? a.days : [];
+  for (let d = 0; d < 8; d++) {
+    const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, +m[1], +m[2], 0, 0);
+    if (x > now && (!days.length || days.includes((x.getDay() + 6) % 7))) return x;
+  }
+  return null;
+}
+const ALARM_DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+function alarmDays(days) {
+  const d = (Array.isArray(days) ? days : []).slice().sort();
+  if (!d.length || d.length === 7) return 'каждый день';
+  if (d.join() === '0,1,2,3,4') return 'по будням';
+  if (d.join() === '5,6') return 'по выходным';
+  return d.map(i => ALARM_DAYS[i]).join(' ');
+}
+const fmtIn = ms => {
+  const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return d ? d + ' д ' + (h % 24) + ' ч' : h ? h + ' ч ' + (m % 60) + ' мин' : m + ' мин';
+};
+R.alarm = W => {
+  const list = () => (Array.isArray(W.opt('alarms')) ? W.opt('alarms') : []).filter(a => a && a.t);
+  const one = W.rows < 2, showList = W.opt('list') !== false && !one && W.rows >= 3 || W.opt('list') !== false && W.cols >= 4 && !one;
+  const box = el('div', 'al' + (one ? ' one' : ''));
+  W.body.append(box);
+  const toggle = (a, on) => {
+    if (!W.ctx.onOpt) return;
+    const all = list().map(x => x === a ? Object.assign({}, x, {on}) : x);
+    W.w.opt.alarms = all;
+    W.ctx.onOpt(W.w.id, {alarms: all});
+    key = '';
+    tick();
+  };
+  let key = '';
+  const tick = () => {
+    const n = W.now(), al = list();
+    const nx = al.map(a => ({a, at: alarmNext(a, n)})).filter(x => x.at).sort((x, y) => x.at - y.at);
+    const k = (nx[0] ? +nx[0].at : 0) + '|' + Math.floor(n / 60000) + '|' + al.map(a => a.on !== false).join();
+    if (k === key) return;
+    key = k;
+    if (!al.length) { box.innerHTML = `<div class="empty">${esc(W.dtext('добавь будильник в настройках'))}</div>`; return; }
+    const top = nx[0];
+    const big = top ? top.a.t : '--:--';
+    const sub = top ? W.dtext('через ' + fmtIn(top.at - n)) : W.dtext('все выключены');
+    const lab = top ? W.dtext((top.a.label ? top.a.label + ' · ' : '') + alarmDays(top.a.days)) : '';
+    if (one) {
+      box.innerHTML = `<span class="al-ic">${qIc('alarm')}</span><b class="al-t">${esc(big)}</b><span class="al-s">${esc(sub)}</span>`;
+      return;
+    }
+    box.innerHTML = `<div class="al-top"><span class="al-ic">${qIc('alarm')}</span><b class="al-t">${esc(big)}</b></div>` +
+      `<div class="al-s">${esc(sub)}</div><div class="al-l">${esc(lab)}</div>`;
+    if (showList && al.length > 1) {
+      const ul = el('div', 'al-list');
+      for (const a of al) {
+        const r = el('div', 'al-r' + (a.on === false ? ' off' : ''),
+          `<b>${esc(a.t)}</b><span>${esc(W.dtext(a.label || alarmDays(a.days)))}</span><i class="al-sw"></i>`);
+        r.querySelector('.al-sw').onclick = e => { e.stopPropagation(); toggle(a, a.on === false); };
+        ul.append(r);
+      }
+      box.append(ul);
+    }
+  };
+  return {tick};
+};
+
+/** Живой фон: анимация на холсте во всю карточку (матрица, дождь, звёзды, снег, «жизнь», плазма и огонь из символов). */
+const AMB_CH = ' .:-=+*#%@';
+const AMB = {
+  matrix(c, w, h, col, k) {
+    const fs = Math.max(9, 14 * k.f), cols = Math.ceil(w / fs), y = Array.from({length: cols}, () => Math.random() * -h / fs);
+    const glyph = () => String.fromCharCode(Math.random() < 0.7 ? 0x30a0 + Math.random() * 96 : 48 + Math.random() * 10);
+    c.font = fs + 'px ' + k.mono;
+    return dt => {
+      k.fade(0.09 * dt);
+      for (let i = 0; i < cols; i++) {
+        if (Math.random() > k.dens * 0.9 && y[i] < 0) continue;
+        c.fillStyle = Math.random() < 0.08 ? col.fg : col.accent;
+        c.fillText(glyph(), i * fs, y[i] * fs);
+        y[i] += dt * k.speed;
+        if (y[i] * fs > h && Math.random() > 0.975) y[i] = Math.random() * -8;
+      }
+    };
+  },
+  rain(c, w, h, col, k) {
+    const n = Math.round(w * h / 1400 * k.dens), drops = Array.from({length: n}, () => ({x: Math.random() * w, y: Math.random() * h, v: 0.6 + Math.random()}));
+    const splash = [];
+    return dt => {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = col.accent;
+      c.lineWidth = Math.max(1, k.f);
+      c.globalAlpha = 0.75;
+      c.beginPath();
+      for (const d of drops) {
+        const L = 9 * k.f * d.v;
+        c.moveTo(d.x, d.y); c.lineTo(d.x - L * 0.18, d.y + L);
+        d.y += dt * k.speed * 7 * k.f * d.v; d.x -= dt * k.speed * 1.2 * k.f * d.v;
+        if (d.y > h) { if (splash.length < 60) splash.push({x: d.x, y: h - 2, r: 0}); d.y = -10 - Math.random() * 30; d.x = Math.random() * (w + 40); }
+      }
+      c.stroke();
+      c.globalAlpha = 0.4;
+      for (let i = splash.length - 1; i >= 0; i--) {
+        const s = splash[i];
+        c.beginPath(); c.ellipse(s.x, s.y, s.r * 2.2, s.r * 0.6, 0, Math.PI, 0); c.stroke();
+        s.r += dt * 0.7 * k.f;
+        if (s.r > 4 * k.f) splash.splice(i, 1);
+      }
+      c.globalAlpha = 1;
+    };
+  },
+  stars(c, w, h, col, k) {
+    const n = Math.round(260 * k.dens * Math.sqrt(w * h) / 300), S = () => ({x: (Math.random() - 0.5) * w, y: (Math.random() - 0.5) * h, z: Math.random() * w});
+    const st = Array.from({length: n}, S);
+    return dt => {
+      c.clearRect(0, 0, w, h);
+      for (const s of st) {
+        const pz = s.z;
+        s.z -= dt * k.speed * w * 0.012;
+        if (s.z < 1) { Object.assign(s, S(), {z: w}); continue; }
+        const sx = w / 2 + s.x / s.z * w * 0.5, sy = h / 2 + s.y / s.z * w * 0.5;
+        const px = w / 2 + s.x / pz * w * 0.5, py = h / 2 + s.y / pz * w * 0.5;
+        if (sx < 0 || sx > w || sy < 0 || sy > h) { Object.assign(s, S(), {z: w}); continue; }
+        const b = 1 - s.z / w;
+        c.strokeStyle = b > 0.7 ? col.fg : col.accent;
+        c.globalAlpha = Math.min(1, b * 1.4);
+        c.lineWidth = Math.max(0.7, b * 2.4 * k.f);
+        c.beginPath(); c.moveTo(px, py); c.lineTo(sx, sy); c.stroke();
+      }
+      c.globalAlpha = 1;
+    };
+  },
+  snow(c, w, h, col, k) {
+    const n = Math.round(w * h / 900 * k.dens), fl = Array.from({length: n}, () => ({x: Math.random() * w, y: Math.random() * h, r: 0.6 + Math.random() * 2.2, p: Math.random() * 6}));
+    let t = 0;
+    return dt => {
+      t += dt * 0.03;
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = col.fg;
+      for (const s of fl) {
+        s.y += dt * k.speed * s.r * 0.45 * k.f;
+        s.x += Math.sin(t + s.p) * 0.35 * dt;
+        if (s.y > h + 4) { s.y = -4; s.x = Math.random() * w; }
+        c.globalAlpha = 0.35 + s.r / 4;
+        c.beginPath(); c.arc(s.x, s.y, s.r * k.f, 0, 7); c.fill();
+      }
+      c.globalAlpha = 1;
+    };
+  },
+  life(c, w, h, col, k) {
+    const cs = Math.max(4, Math.round(8 * k.f / Math.sqrt(k.dens))), cols = Math.ceil(w / cs), rows = Math.ceil(h / cs);
+    let g = new Uint8Array(cols * rows), age = new Uint16Array(cols * rows), gen = 0, acc = 0, hist = [];
+    const seed = () => { for (let i = 0; i < g.length; i++) { g[i] = Math.random() < 0.28 ? 1 : 0; age[i] = 0; } gen = 0; hist = []; };
+    seed();
+    return dt => {
+      acc += dt * k.speed;
+      if (acc >= 2.2) {
+        acc = 0;
+        const n = new Uint8Array(g.length);
+        let pop = 0;
+        for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+          let s = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) s += g[((y + dy + rows) % rows) * cols + (x + dx + cols) % cols];
+          const i = y * cols + x, v = s === 3 || (s === 2 && g[i]) ? 1 : 0;
+          n[i] = v; age[i] = v ? Math.min(age[i] + 1, 999) : 0; pop += v;
+        }
+        g = n; gen++;
+        hist.push(pop); if (hist.length > 30) hist.shift();
+        if (pop < cols * rows * 0.02 || gen > 600 || (hist.length === 30 && Math.max(...hist) - Math.min(...hist) < 3)) seed();
+      }
+      c.clearRect(0, 0, w, h);
+      for (let i = 0; i < g.length; i++) {
+        if (!g[i]) continue;
+        c.fillStyle = age[i] < 2 ? col.fg : col.accent;
+        c.globalAlpha = age[i] < 2 ? 1 : 0.55 + 0.45 / Math.min(age[i], 8);
+        c.fillRect((i % cols) * cs + 1, Math.floor(i / cols) * cs + 1, cs - 2, cs - 2);
+      }
+      c.globalAlpha = 1;
+    };
+  },
+  plasma(c, w, h, col, k) {
+    const fs = Math.max(8, 12 * k.f / Math.sqrt(k.dens)), cw = fs * 0.62, cols = Math.ceil(w / cw), rows = Math.ceil(h / fs);
+    let t = 0;
+    c.font = fs + 'px ' + k.mono;
+    c.textBaseline = 'top';
+    return dt => {
+      t += dt * 0.045 * k.speed;
+      c.clearRect(0, 0, w, h);
+      for (let y = 0; y < rows; y++) {
+        let line = '';
+        for (let x = 0; x < cols; x++) {
+          const v = Math.sin(x * 0.16 + t) + Math.sin(y * 0.21 - t * 1.3) + Math.sin((x + y) * 0.11 + t * 0.7) + Math.sin(Math.hypot(x - cols / 2, y - rows / 2) * 0.22 - t * 1.8);
+          line += AMB_CH[Math.max(0, Math.min(9, Math.floor((v + 4) / 8 * 10)))];
+        }
+        c.fillStyle = y % 2 ? col.accent : col.fg;
+        c.globalAlpha = 0.85;
+        c.fillText(line, 0, y * fs);
+      }
+      c.globalAlpha = 1;
+    };
+  },
+  fire(c, w, h, col, k) {
+    const fs = Math.max(8, 12 * k.f / Math.sqrt(k.dens)), cw = fs * 0.62, cols = Math.ceil(w / cw), rows = Math.ceil(h / fs) + 1;
+    const f = new Float32Array(cols * rows);
+    c.font = fs + 'px ' + k.mono;
+    c.textBaseline = 'top';
+    let acc = 0;
+    return dt => {
+      acc += dt * k.speed;
+      while (acc >= 1) {
+        acc -= 1;
+        for (let x = 0; x < cols; x++) f[(rows - 1) * cols + x] = Math.random() < 0.6 ? 1 : f[(rows - 1) * cols + x] * 0.6;
+        for (let y = 0; y < rows - 1; y++) for (let x = 0; x < cols; x++) {
+          const sx = Math.min(cols - 1, Math.max(0, x + Math.round(Math.random() * 2 - 1)));
+          f[y * cols + x] = Math.max(0, f[(y + 1) * cols + sx] - Math.random() * 2.4 / (rows * 0.6));   // огонь — до середины карточки
+        }
+      }
+      c.clearRect(0, 0, w, h);
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const v = f[y * cols + x];
+        if (v < 0.14) continue;
+        c.fillStyle = v > 0.75 ? col.fg : v > 0.4 ? col.accent : col.sub;
+        c.fillText(AMB_CH[Math.min(9, Math.ceil(v * 9))], x * cw, y * fs);
+      }
+    };
+  },
+};
+const AMB_FX = [['matrix', 'матрица'], ['rain', 'дождь'], ['stars', 'звёзды'], ['snow', 'снег'], ['life', 'игра «Жизнь»'],
+  ['plasma', 'плазма из символов'], ['fire', 'огонь из символов']];
+R.ambient = W => {
+  const fx = AMB[W.opt('fx')] ? W.opt('fx') : 'matrix';
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = W.w0, h = W.h0;
+  const cv = el('canvas', 'amb');
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  W.card.insertBefore(cv, W.body);
+  const c = cv.getContext('2d');
+  c.scale(dpr, dpr);
+  const cs = getComputedStyle(W.card), v = n => cs.getPropertyValue(n).trim();
+  const col = {fg: v('--fg') || '#ccc', accent: v('--accent') || '#fff', sub: v('--sub') || '#777'};
+  const k = {f: W.f, mono: v('--mono') || 'monospace', speed: {slow: 0.5, normal: 1, fast: 1.8}[W.opt('speed')] || 1,
+    dens: {low: 0.55, mid: 1, high: 1.7}[W.opt('density')] || 1,
+    fade: a => { c.globalCompositeOperation = 'destination-out'; c.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; }};
+  const step = AMB[fx](c, w, h, col, k);
+  const txt = String(W.opt('text') || '').trim();
+  if (txt) W.body.append(el('div', 'amb-t', esc(W.dtext(txt))));
+  const fps = W.ctx.demo ? 30 : 24;
+  let last = performance.now(), alive = true;
+  const it = setInterval(() => {
+    if (!alive) return;
+    const n = performance.now(), dt = Math.min(4, (n - last) / (1000 / 30));
+    last = n;
+    try { step(dt); } catch (e) { clearInterval(it); }
+  }, 1000 / fps);
+  return {destroy() { alive = false; clearInterval(it); }};
+};
+
+/** Лимиты Claude и Codex: программа читает их на ПК (/api/ai). */
+const AI_DEMO = {claude: {ok: true, exact: true, plan: 'max', w5: {p: 42, reset: Date.now() / 1000 + 7800}, week: {p: 17, reset: Date.now() / 1000 + 3.2 * 86400}},
+  codex: {ok: true, plan: 'plus', w5: {p: 34, reset: Date.now() / 1000 + 9500, mins: 300}, week: {p: 5, reset: Date.now() / 1000 + 5.5 * 86400, mins: 10080}}};
+const fmtTok = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n || 0);
+const winName = m => !m ? '' : m === 300 ? '5 ч' : m === 10080 ? 'неделя' : m % 1440 === 0 ? m / 1440 + ' дн' : m % 60 === 0 ? m / 60 + ' ч' : m + ' мин';
+R.ai = W => {
+  const one = W.rows < 2, showWeek = W.opt('week') !== false, showReset = W.opt('reset') !== false;
+  const who = [['claude', 'Claude'], ['codex', 'Codex']].filter(([k]) => W.opt(k) !== false);
+  const box = el('div', 'ai' + (one ? ' one' : ''));
+  W.body.append(box);
+  if (!who.length) { box.innerHTML = `<div class="empty">${esc(W.dtext('включи Claude или Codex в настройках'))}</div>`; return {}; }
+  let data = W.ctx.demo ? AI_DEMO : null, alive = true;
+  const bar = (p, cls = '') => `<div class="ai-b${cls}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
+  const draw = () => {
+    if (!data) { box.innerHTML = `<div class="empty">${esc(W.dtext('читаю лимиты…'))}</div>`; return; }
+    const now = Date.now() / 1000;
+    const rows = who.map(([k, name]) => {
+      const d = data[k] || {};
+      if (!d.ok) return {k, name, err: d.err || 'нет данных'};
+      const fix = x => x && Object.assign({}, x, x.reset && x.reset < now ? {p: 0, stale: true} : {});
+      return {k, name, d, w5: fix(d.w5), wk: fix(d.week)};
+    });
+    if (one) {
+      box.innerHTML = rows.map(r => r.err ? `<span class="ai-o"><b>${esc(r.name)}</b><em>—</em></span>` :
+        `<span class="ai-o${r.w5 && r.w5.p >= 80 ? ' hot' : ''}"><b>${esc(r.name)}</b>${r.d.exact === false ?
+          `<em>${fmtTok(r.w5.tok)}</em>` : `<em>${Math.round(r.w5 ? r.w5.p : 0)}%</em>`}${bar(r.w5 ? r.w5.p : 0)}</span>`).join('');
+      return;
+    }
+    box.innerHTML = rows.map(r => {
+      if (r.err) return `<div class="ai-p"><div class="ai-h"><b>${esc(r.name)}</b></div><div class="ai-e">${esc(W.dtext(r.err))}</div></div>`;
+      const plan = r.d.plan ? `<small>${esc(String(r.d.plan).toUpperCase())}</small>` : '';
+      const line = (lab, x, extra) => {
+        if (!x) return '';
+        const left = x.stale ? 'окно сброшено' : x.reset ? 'сброс через ' + fmtIn((x.reset - now) * 1000) : '';
+        return `<div class="ai-w${x.p >= 80 ? ' hot' : ''}"><span class="ai-l">${esc(W.dtext(lab))}</span>${bar(x.p)}` +
+          `<b>${extra != null ? esc(extra) : Math.round(x.p) + '%'}</b>${showReset && left ? `<em>${esc(W.dtext(left))}</em>` : ''}</div>`;
+      };
+      let body = '';
+      if (r.d.exact === false) {        // Claude без входа Claude Code — оценка по журналам: токены, а полоса — от пика за неделю
+        body = line('5 ч', r.w5, '≈' + fmtTok(r.w5.tok)) +
+          (showWeek ? `<div class="ai-w"><span class="ai-l">${esc(W.dtext('7 дн'))}</span><b class="ai-wk">≈${fmtTok(r.wk.tok)} ${esc(W.dtext('токенов'))} · ${r.wk.n} ${esc(W.dtext('ответов'))}</b></div>` : '');
+      } else {
+        body = line(winName(r.w5 && r.w5.mins) || '5 ч', r.w5) + (showWeek ? line(winName(r.wk && r.wk.mins) || 'неделя', r.wk) : '');
+      }
+      return `<div class="ai-p ai-${r.k}"><div class="ai-h"><b>${esc(r.name)}</b>${plan}${r.d.exact === false ? `<small class="est">${esc(W.dtext('оценка'))}</small>` : ''}</div>${body}</div>`;
+    }).join('');
+  };
+  const load = async () => {
+    try { const r = await fetch('/api/ai'); if (r.ok) data = await r.json(); } catch (e) {}
+    if (alive) draw();
+  };
+  draw();
+  let job = 0, redraw = 0;
+  if (!W.ctx.demo) { load(); job = setInterval(load, 60e3); }
+  redraw = setInterval(draw, 30e3);
+  return {destroy() { alive = false; clearInterval(job); clearInterval(redraw); }};
+};
+
+/** Игры Steam: обложки из кэша Steam (/api/gameimg), запуск — сообщением программе (steam://rungameid). */
+let GAMES = null;
+function loadGames() {
+  if (GAMES && Date.now() - GAMES.t < 60e3) return GAMES.p;
+  const p = fetch('/api/games').then(r => r.ok ? r.json() : {games: [], steam: false}).catch(() => ({games: [], steam: false, off: true}));
+  GAMES = {t: Date.now(), p};
+  return p;
+}
+const agoText = t => {
+  if (!t) return 'не запускалась';
+  const d = Math.floor((Date.now() / 1000 - t) / 86400);
+  return d <= 0 ? 'сегодня' : d === 1 ? 'вчера' : d < 30 ? d + ' ' + ruPlural(d, 'день', 'дня', 'дней') + ' назад' : Math.floor(d / 30) + ' мес назад';
+};
+const hoursText = m => !m ? '' : m < 60 ? m + ' мин' : Math.round(m / 60).toLocaleString('ru') + ' ч';
+R.games = W => {
+  const look = W.opt('look') || 'cover', showTime = W.opt('time') !== false;
+  const flat = W.rows < 2;
+  const box = el('div', 'gm gm-' + (flat ? 'flat' : look));
+  W.body.append(box);
+  let alive = true;
+  const img = (g, kinds, cls) => {
+    const im = new Image();
+    im.className = cls; im.alt = ''; im.draggable = false;
+    let i = 0;
+    const next = () => {
+      if (i >= kinds.length) { im.replaceWith(el('div', cls + ' gm-x', `<span>${esc(g.name)}</span>`)); return; }
+      im.src = '/api/gameimg/' + g.id + '/' + kinds[i++];
+    };
+    im.onerror = next;
+    next();
+    return im;
+  };
+  const launch = (g, t) => {
+    if (W.ctx.editing || !W.ctx.onGame) return;
+    t.classList.remove('go'); void t.offsetWidth; t.classList.add('go');
+    W.ctx.onGame(g.id);
+  };
+  const draw = d => {
+    if (!alive) return;
+    const all = d.games || [];
+    const pick = (Array.isArray(W.opt('games')) ? W.opt('games') : []).map(String);
+    let list = pick.length ? pick.map(id => all.find(g => g.id === id)).filter(Boolean) : all.filter(g => g.last).concat(all.filter(g => !g.last));
+    if (!list.length) {
+      box.innerHTML = `<div class="empty">${esc(W.dtext(d.off ? 'игры видны только в программе на ПК' : !d.steam ? 'Steam не найден на этом ПК' : 'нет установленных игр'))}</div>`;
+      return;
+    }
+    box.innerHTML = '';
+    const gap = Math.max(4, Math.round(6 * W.f));
+    let n, mk;
+    if (flat) {                         // в одну строку — значки
+      const s = W.ih;
+      n = Math.max(1, Math.floor((W.iw + gap) / (s + gap)));
+      mk = g => { const t = el('button', 'gm-t'); t.style.width = t.style.height = s + 'px'; t.append(img(g, ['icon', 'logo', 'header'], 'gm-i')); return t; };
+    } else if (look === 'list') {
+      const rh = Math.max(22, 30 * W.f);
+      n = Math.max(1, Math.floor((W.ih + gap) / (rh + gap)));
+      mk = g => {
+        const t = el('button', 'gm-t gm-row');
+        t.style.height = rh + 'px';
+        t.append(img(g, ['icon', 'logo', 'header'], 'gm-i'));
+        t.insertAdjacentHTML('beforeend', `<span class="gm-n">${esc(g.name)}</span>` +
+          (showTime ? `<em>${esc(W.dtext([hoursText(g.mins), agoText(g.last)].filter(Boolean).join(' · ')))}</em>` : ''));
+        return t;
+      };
+    } else {
+      const ratio = look === 'header' ? 460 / 215 : 2 / 3;
+      // сколько плиток влезает: рядами, плитка — максимально крупная
+      let best = null;
+      for (let r = 1; r <= 4; r++) {
+        const th = (W.ih - gap * (r - 1)) / r, tw = th * ratio, c = Math.floor((W.iw + gap) / (tw + gap));
+        if (c < 1) { const tw2 = W.iw, th2 = tw2 / ratio; if (th2 * r + gap * (r - 1) <= W.ih) best = best || {r, c: 1, tw: tw2, th: th2}; continue; }
+        const cand = {r, c, tw, th};
+        if (!best || cand.tw * cand.th * Math.min(list.length, r * c) > best.tw * best.th * Math.min(list.length, best.r * best.c)) best = cand;
+      }
+      best = best || {r: 1, c: 1, tw: W.iw, th: W.iw / ratio};
+      n = best.r * best.c;
+      box.style.gridTemplateColumns = `repeat(${best.c}, ${best.tw}px)`;
+      box.style.gridAutoRows = best.th + 'px';
+      box.style.gap = gap + 'px';
+      mk = g => {
+        const t = el('button', 'gm-t gm-card');
+        t.append(img(g, look === 'header' ? ['header', 'hero', 'cover'] : ['cover', 'header'], 'gm-c'));
+        if (showTime && (g.mins || g.last)) t.insertAdjacentHTML('beforeend', `<em>${esc(W.dtext(hoursText(g.mins) || agoText(g.last)))}</em>`);
+        return t;
+      };
+    }
+    if (look !== 'list' || flat) box.style.gap = gap + 'px';
+    for (const g of list.slice(0, n)) {
+      const t = mk(g);
+      t.title = g.name + (g.mins ? ' · ' + hoursText(g.mins) : '') + (g.last ? ' · ' + agoText(g.last) : '');
+      t.onclick = e => { e.stopPropagation(); launch(g, t); };
+      box.append(t);
+    }
+  };
+  loadGames().then(draw);
+  const job = setInterval(() => loadGames().then(draw), 5 * 60e3);
   return {destroy() { alive = false; clearInterval(job); }};
 };
 
@@ -2046,7 +2488,7 @@ function mount(host, w, ctx = {}) {
       card.style.fontSize = base * k + 'px';
     }
   };
-  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1, net: 1, gpu: 1, mixer: 1, toggles: 1, rates: 1}[w.kind] && !(set && set.noFit)) {
+  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1, net: 1, gpu: 1, mixer: 1, toggles: 1, rates: 1, ambient: 1, games: 1}[w.kind] && !(set && set.noFit)) {
     requestAnimationFrame(autofit);
     fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
   }
@@ -2307,12 +2749,12 @@ function nearestSize(sizes, [c, r]) {
 
 /** Категории видов — для окна добавления. Вид, которого нет ни в одной, попадает в «Другое». */
 const CATS = [
-  ['time', 'Время и дата', ['clock', 'world', 'bigdate', 'calendar', 'countdown', 'timer', 'progress']],
-  ['stats', 'Статистика ПК', ['system', 'gpu', 'net', 'uptime', 'battery']],
-  ['control', 'Управление', ['toggles', 'mixer', 'player', 'folder']],
+  ['time', 'Время и дата', ['clock', 'world', 'bigdate', 'calendar', 'countdown', 'timer', 'alarm', 'progress']],
+  ['stats', 'Статистика ПК', ['system', 'gpu', 'net', 'uptime', 'battery', 'ai']],
+  ['control', 'Управление', ['toggles', 'mixer', 'player', 'folder', 'games']],
   ['weather', 'Погода и небо', ['weather', 'wround', 'moon']],
   ['info', 'Информация', ['rates', 'web']],
-  ['decor', 'Декор и заметки', ['photo', 'notes']],
+  ['decor', 'Декор и заметки', ['photo', 'ambient', 'notes']],
 ];
 function kindCats() {
   const seen = new Set(CATS.flatMap(c => c[2])), rest = Object.keys(KINDS).filter(k => !seen.has(k));
@@ -2321,8 +2763,8 @@ function kindCats() {
 }
 return {PRESETS, SKINS, KINDS, kindCats, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
         mount, resolve, mix, lum, opt, esc, setSkin, migrate, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
-        sizesFor, searchPlaces, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
+        sizesFor, searchPlaces, alarmNext, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
         // для наборов стилей (sets.js)
-        _: {R, el, esc, p2, clamp, parsePairs, fetchRates, fmtRateNum, fmtRate, fmtGB, series, playerCore, playerName, mediaPos, fmtT, plIc, MEDIA_ART, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
+        _: {R, el, esc, p2, clamp, alarmNext, alarmDays, fmtIn, fmtTok, winName, loadGames, hoursText, agoText, AI_DEMO, parsePairs, fetchRates, fmtRateNum, fmtRate, fmtGB, series, playerCore, playerName, mediaPos, fmtT, plIc, MEDIA_ART, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
             DAYS_SHORT, MONTHS, MONTHS_GEN, MONTHS_SHORT, DOT, SYNODIC, NEW_MOON, PHASES}};
 })();

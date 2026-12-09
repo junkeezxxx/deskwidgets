@@ -1741,6 +1741,12 @@ class WidgetWindow:
         elif t == "launch":
             self.app.launch(m.get("id"))
             self.win.after(400, lambda: send_to_bottom(self.win))   # нажатие активировало виджет — обратно под окна
+        elif t == "game" and self.w.get("kind") == "games":
+            self.app.launch_game(m.get("id"))
+            self.win.after(400, lambda: send_to_bottom(self.win))
+        elif t == "opt" and self.w.get("kind") == "alarm" and isinstance((m.get("o") or {}).get("alarms"), list):
+            self.w.setdefault("opt", {})["alarms"] = m["o"]["alarms"]
+            self.app.request("PATCH", f"/api/widget/{self.w.get('id')}", {"opt": {"alarms": m["o"]["alarms"]}}, tag="changed")
         elif t == "err":
             print(f"виджет {self.w.get('kind')}:", str(m.get("msg"))[:500], file=sys.stderr)
         elif t == "text":
@@ -1921,7 +1927,9 @@ class Tray:
 KIND_RU = {"clock": "Часы", "weather": "Погода", "system": "Система", "calendar": "Календарь", "notes": "Заметки",
            "web": "Сайт", "countdown": "Обратный отсчёт", "world": "Мировое время", "moon": "Луна",
            "progress": "Прогресс", "timer": "Таймер", "wround": "Погода · круг", "bigdate": "Дата",
-           "uptime": "Время работы ПК", "battery": "Батарея", "photo": "Фото", "folder": "Папка"}
+           "uptime": "Время работы ПК", "battery": "Батарея", "photo": "Фото", "folder": "Папка",
+           "player": "Плеер", "net": "Сеть", "gpu": "Видеокарта", "mixer": "Микшер", "toggles": "Переключатели",
+           "rates": "Курсы", "alarm": "Будильник", "ambient": "Живой фон", "ai": "Лимиты ИИ", "games": "Игры Steam"}
 
 # Цвета шапки окна под тему приложения (как --side, --text, --accent, --border-2, --pill-h в app.css)
 THEME_BAR = {"midnight": ("#0c0c0c", "#cccccc", "#cccccc", "#4a4a4a", "#262626"),
@@ -1936,6 +1944,152 @@ def _mix(a, b, k):
     """Цвет между a и b (#rrggbb): k = 0 → a, 1 → b."""
     a, b = [int(a[i:i + 2], 16) for i in (1, 3, 5)], [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{int(x + (y - x) * k):02x}" for x, y in zip(a, b))
+
+
+# ---------------------------------------------------------------- будильник: звук и окно «Стоп / Отложить»
+def alarm_wav(kind):
+    """Звук будильника — WAV, нарисованный кодом (один повтор ≈1,5–2 с, играет по кругу). Кэш в CFG_DIR."""
+    import math
+    import wave
+    kind = kind if kind in ("beep", "soft", "chime", "siren") else "beep"
+    path = os.path.join(CFG_DIR, f"alarm_{kind}_1.wav")
+    if os.path.exists(path):
+        return path
+    sr, out = 22050, []
+
+    def tone(f, dur, vol=.45, shape="sin", decay=0.0, f2=None):
+        n = int(sr * dur)
+        for i in range(n):
+            t = i / sr
+            fr = f if f2 is None else f + (f2 - f) * i / n
+            ph = 2 * math.pi * fr * t
+            v = math.sin(ph) if shape == "sin" else (1 if math.sin(ph) >= 0 else -1) * .6
+            if shape == "bell":
+                v = math.sin(ph) + .4 * math.sin(2 * ph) + .2 * math.sin(3 * ph)
+            env = min(1, i / (sr * .005), (n - i) / (sr * .01)) * (math.exp(-decay * t) if decay else 1)
+            out.append(v * vol * env)
+
+    def rest(dur):
+        out.extend([0.0] * int(sr * dur))
+    if kind == "beep":                      # «пи-пи-пи-пи» как у будильника-коробочки
+        for _ in range(4):
+            tone(1760, .09, .35, "sq")
+            rest(.07)
+        rest(.7)
+    elif kind == "soft":
+        tone(523, .5, .5, "sin", 2.2)
+        tone(659, .5, .5, "sin", 2.2)
+        tone(784, .9, .5, "sin", 2.0)
+        rest(.4)
+    elif kind == "chime":
+        for f in (1318, 1047, 784):
+            tone(f, .6, .3, "bell", 4)
+        rest(.6)
+    else:                                    # настойчивый — две ноты попеременно
+        for _ in range(4):
+            tone(740, .22, .4, "sq", 0, 760)
+            tone(988, .22, .4, "sq", 0, 1000)
+    os.makedirs(CFG_DIR, exist_ok=True)
+    with wave.open(path, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(sr)
+        f.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, v)) * 32000)) for v in out))
+    return path
+
+
+class AlarmPopup:
+    """Будильник звонит: окно поверх всех (без фокуса — не сворачивает игру), звук по кругу; «Стоп», «Отложить».
+    Само замолкает через 5 мин."""
+
+    def __init__(self, app, w, a):
+        import winsound
+        self.app, self.w, self.a, self.alive = app, w, a, True
+        opt = w.get("opt") or {}
+        try:
+            self.snooze = max(1, min(120, int(str(opt.get("snooze") or 5))))
+        except ValueError:
+            self.snooze = 5
+        bg, fg, acc, border, hover = app.menu_colors()
+        dim = _mix(fg, bg, .5)
+        s = app.scale
+        P = lambda v: max(1, int(v * s + .5))
+        fam = "Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas"
+        self.win = win = tk.Toplevel(app.root)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.configure(bg=border)
+        box = tk.Frame(win, bg=bg, padx=P(18), pady=P(14))
+        box.pack(fill="both", expand=True, padx=1, pady=1)
+        tk.Label(box, text=r"C:\> alarm --ring", font=(fam, 9), bg=bg, fg=dim, anchor="w").pack(fill="x")
+        self.big = tk.Label(box, text="[!] " + str(a.get("t") or ""), font=(fam, 30, "bold"), bg=bg, fg=fg, anchor="w")
+        self.big.pack(fill="x", pady=(P(4), 0))
+        label = str(a.get("label") or "").strip() or "Будильник"
+        tk.Label(box, text=label[:60], font=(fam, 11), bg=bg, fg=acc, anchor="w").pack(fill="x")
+        row = tk.Frame(box, bg=bg)
+        row.pack(fill="x", pady=(P(14), 0))
+
+        def btn(text, fn, main=False):
+            b = tk.Label(row, text=f" {text} ", font=(fam, 10, "bold" if main else "normal"), cursor="hand2",
+                         bg=fg if main else bg, fg=bg if main else fg, padx=P(10), pady=P(5),
+                         highlightthickness=1, highlightbackground=fg if main else border)
+            b.pack(side="left", padx=(0, P(8)))
+            b.bind("<ButtonRelease-1>", lambda e: fn())
+            if not main:
+                b.bind("<Enter>", lambda e: b.configure(bg=hover))
+                b.bind("<Leave>", lambda e: b.configure(bg=bg))
+        btn("[ Стоп ]", self.close, True)
+        btn(f"Отложить {self.snooze} мин", self.later)
+        win.update_idletasks()
+        W, H = win.winfo_reqwidth(), win.winfo_reqheight()
+        l, t, r, b = work_area(user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+        win.geometry(f"{W}x{H}+{(l + r - W) // 2}+{t + P(60)}")
+        win.deiconify()
+        try:
+            hide_from_alttab(win)
+            no_activate(win, True)
+        except Exception:
+            pass
+        try:
+            winsound.PlaySound(alarm_wav(opt.get("sound")), winsound.SND_FILENAME | winsound.SND_ASYNC |
+                               winsound.SND_LOOP | winsound.SND_NODEFAULT)
+        except Exception as ex:
+            print("alarm sound:", ex, file=sys.stderr)
+        self.t0 = time.time()
+        self.blink()
+
+    def blink(self):
+        if not self.alive:
+            return
+        try:
+            on = int((time.time() - self.t0) * 2) % 2 == 0
+            self.big.configure(text=("[!] " if on else "[ ] ") + str(self.a.get("t") or ""))
+            if time.time() - self.t0 > 300:
+                return self.close()
+            self.win.after(500, self.blink)
+        except tk.TclError:
+            self.alive = False
+
+    def later(self):
+        self.app.snoozes.append((time.time() + self.snooze * 60, self.w, self.a))
+        self.close()
+
+    def close(self, silent=False):
+        import winsound
+        if not self.alive:
+            return
+        self.alive = False
+        try:
+            winsound.PlaySound(None, 0)
+        except Exception:
+            pass
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
+        if self.app.ringing is self:
+            self.app.ringing = None
 
 
 class PopMenu:
@@ -2372,10 +2526,10 @@ class SettingsWindow:
             print("окно программы:", str(m.get("msg"))[:500], file=sys.stderr)
 
     def save_file(self, name, text):
-        """Экспорт раскладки: обычное окно «Сохранить как» (страница сама скачивать файлы не умеет)."""
+        """Экспорт конфига: обычное окно «Сохранить как» (страница сама скачивать файлы не умеет)."""
         from tkinter import filedialog
-        path = filedialog.asksaveasfilename(parent=self.win, title="Сохранить раскладку", initialfile=name,
-                                            defaultextension=".json", filetypes=[("Раскладка DeskWidgets", "*.json")],
+        path = filedialog.asksaveasfilename(parent=self.win, title="Сохранить конфиг", initialfile=name,
+                                            defaultextension=".json", filetypes=[("Конфиг DeskWidgets", "*.json")],
                                             initialdir=os.path.join(os.path.expanduser("~"), "Desktop"))
         if not path:
             return self.view.post({"t": "saved", "path": None})
@@ -2578,6 +2732,8 @@ class App:
         self.sampler = Sampler()               # сеть и видеокарта
         self.audio = Audio()                   # микшер и переключатели
         self.gaming = False                    # игровой режим: что-то на весь экран — виджеты спят
+        self.profiles = {}                     # конфиги (для меню в трее): {list, active}
+        self.alarm_min, self.snoozes, self.ringing = "", [], None
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.update_info = None            # новый релиз на GitHub (check_update), если есть
         self.look = sys_look()             # тема и акцентный цвет Windows (для «как в Windows»)
@@ -2648,6 +2804,7 @@ class App:
         self.root.after(5000, self.watch_health)
         self.root.after(4000, self.watch_game)
         self.root.after(30000, self.watch_memory)
+        self.root.after(1000, self.watch_alarms)
         self.check_updates()
 
     def watch_game(self):
@@ -2741,6 +2898,7 @@ class App:
         if tag == "rev":
             if res.get("rev") != self.rev:
                 self.request("GET", "/api/config", tag="config")
+                self.request("GET", "/api/profiles", tag="profiles")
             snap = res.get("snap") or 0
             if snap > self.state.get("answered", 0) and not self.snapping:
                 self.snapshot(snap)
@@ -2748,6 +2906,11 @@ class App:
                     self.send_apps()
             if time.time() - self.apps_at > 6 * 3600 and time.time() - self.started_at > 20:
                 self.send_apps()
+        elif tag == "profiles":
+            self.profiles = res
+        elif tag == "changed":               # конфиг поменяли не из окна программы — окну перечитать
+            if self.settings:
+                self.settings.view.post({"t": "config"})
         elif tag == "update":
             self.got_update(res)
         elif tag == "upd_check":
@@ -2931,6 +3094,53 @@ class App:
                 print("apps:", ex, file=sys.stderr)
                 self.apps_at = time.time() - 6 * 3600 + 600       # повтор через 10 минут
         threading.Thread(target=run, daemon=True).start()
+
+    def launch_game(self, gid):
+        """Плитка в «Играх Steam»: запустить, только если такая игра установлена (список — из библиотек Steam)."""
+        gid = str(gid or "")
+        if not gid.isdigit():
+            return
+
+        def run():
+            try:
+                if any(g["id"] == gid for g in dwserver.pcdata.steam_games(600)):
+                    os.startfile("steam://rungameid/" + gid)
+            except Exception as ex:
+                print("game:", ex, file=sys.stderr)
+        threading.Thread(target=run, daemon=True).start()
+
+    # --- будильник: звонит программа (страница виджета может спать в игровом режиме)
+    def watch_alarms(self):
+        try:
+            now = time.time()
+            minute = time.strftime("%Y-%m-%d %H:%M")
+            due = []
+            if minute != self.alarm_min:
+                self.alarm_min = minute
+                lt = time.localtime()
+                for w in self.cfg.get("widgets", []):
+                    if w.get("kind") != "alarm":
+                        continue
+                    for a in (w.get("opt") or {}).get("alarms") or []:
+                        m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(a.get("t") or ""))
+                        days = a.get("days") or []
+                        if a.get("on", True) and m and (int(m[1]), int(m[2])) == (lt.tm_hour, lt.tm_min) and \
+                                (not days or lt.tm_wday in days):
+                            due.append((w, a))
+            for s in [x for x in self.snoozes if x[0] <= now]:
+                self.snoozes.remove(s)
+                due.append(s[1:])
+            for w, a in due:
+                self.ring(w, a)
+        except Exception as ex:
+            print("alarm:", ex, file=sys.stderr)
+        self.root.after(1000, self.watch_alarms)
+
+    def ring(self, w, a):
+        print("будильник:", a.get("t"), a.get("label") or "", file=sys.stderr)
+        if self.ringing:
+            self.ringing.close(silent=True)
+        self.ringing = AlarmPopup(self, w, a)
 
     def launch(self, aid):
         """Значок в папке нажат: запустить, только если это приложение действительно лежит в папке."""
@@ -3331,6 +3541,12 @@ class App:
                       ("item", "x", "Убрать со стола", lambda: self.remove_widget(w), "danger")]
         if self.update_info:
             items += [None, ("item", "(^)", f"Обновить до {self.update_info['version']}", self.do_update)]
+        plist = (self.profiles or {}).get("list") or []
+        if len(plist) > 1:                     # конфиги: переключить одним нажатием
+            act = (self.profiles or {}).get("active")
+            items += [None, ("title", "Конфиги")] + [
+                ("item", "(*)" if p["id"] == act else "( )", p["name"][:32], lambda pid=p["id"]: self.switch_profile(pid))
+                for p in plist[:9]]
         items += [None,
                   ("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
                   ("item", "(@)", "Перезапустить виджеты", self.rebuild),
@@ -3338,6 +3554,9 @@ class App:
                   ("item", "[x]", "Выход", self.quit, "danger")]
         x, y = self.root.winfo_pointerxy()
         PopMenu(self, items, x + 2, y + 2)
+
+    def switch_profile(self, pid):
+        self.request("POST", f"/api/profiles/{pid}/apply", {}, tag="changed")
 
     def watch_flag(self):
         for path, act in ((FLAG_PATH, self.open_settings), (QUIT_PATH, self.quit)):

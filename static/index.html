@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=44">
-<link rel="stylesheet" href="/css/app.css?v=44">
+<link rel="stylesheet" href="/css/widgets.css?v=45">
+<link rel="stylesheet" href="/css/app.css?v=45">
 </head>
 <body>
 <!-- заставка при входе (js/intro.js) -->
 <div id="intro"><pre></pre></div>
-<script src="/js/intro.js?v=44"></script>
+<script src="/js/intro.js?v=45"></script>
 
 <!-- вход -->
 <section id="auth" class="hidden">
@@ -48,6 +48,7 @@
     </a>
     <nav>
       <button class="tab on" data-p="widgets"><span class="g">[::]</span>Виджеты</button>
+      <button class="tab" data-p="cfgs"><span class="g">[#]</span>Конфиги</button>
       <button class="tab" data-p="look"><span class="g">~/</span>Оформление</button>
       <button class="tab" data-p="app"><span class="g">&gt;_</span>Программа</button>
     </nav>
@@ -85,6 +86,33 @@
             <div class="row" id="ed-actions"></div>
           </div>
         </section>
+      </div>
+    </div>
+
+    <!-- Конфиги: несколько своих наборов виджетов, поделиться кодом или файлом -->
+    <div class="page hidden" id="p-cfgs">
+      <div class="head"><h1>&gt; Конфиги<span class="cur">_</span></h1></div>
+      <div class="card">
+        <div class="cap">// мои конфиги</div>
+        <p class="muted">Конфиг — набор виджетов со своими настройками, местами, стилем и сеткой. На столе всегда один;
+          переключать — здесь (двойной щелчок по строке) или в меню значка в трее. Перед переключением то, что на столе,
+          само сохраняется в свой конфиг.</p>
+        <div class="cfg-list" id="cfg-list"></div>
+        <div class="row">
+          <button class="btn blue" id="cfg-new">+ Сохранить стол как новый</button>
+          <button class="btn" id="cfg-empty">+ Пустой конфиг</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cap">// импорт</div>
+        <p class="muted"><b>Код</b> — виджеты, их настройки и места (без фото и текста заметок): удобно скинуть в чат.
+          <b>Файл</b> — всё целиком: фото, заметки, состояние таймеров. Кнопки «Код» и «Файл» — у каждого конфига выше.</p>
+        <div class="line"><input id="cfg-code" placeholder="вставь код конфига: DW1-…" spellcheck="false">
+          <button class="btn blue" id="cfg-code-go">Импорт по коду</button></div>
+        <div class="row">
+          <button class="btn" id="cfg-file-go">⇧ Импорт из файла…</button>
+          <input type="file" id="cfg-file" accept=".json,application/json" hidden>
+        </div>
       </div>
     </div>
 
@@ -149,16 +177,6 @@
           <span class="muted" id="upd-status"></span>
         </div>
       </div>
-      <div class="card">
-        <div class="cap">// раскладка в файл</div>
-        <p class="muted">Все виджеты с настройками, стилем, сеткой и фото — одним файлом: сохранить на будущее, перенести
-          на другой ПК или поделиться с друзьями.</p>
-        <div class="row">
-          <button class="btn" id="lay-export">⇩ Экспорт в файл</button>
-          <button class="btn" id="lay-import">⇧ Импорт из файла…</button>
-          <input type="file" id="lay-file" accept=".json,application/json" hidden>
-        </div>
-      </div>
       <div class="card shell-only">
         <div class="cap">// журнал и отчёт о проблеме</div>
         <p class="muted">Программа записывает свои события и ошибки (свои и виджетов). Если что-то сломалось — открой
@@ -196,8 +214,8 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=44"></script>
-<script src="/js/sets.js?v=44"></script>
-<script src="/js/app.js?v=44"></script>
+<script src="/js/core.js?v=45"></script>
+<script src="/js/sets.js?v=45"></script>
+<script src="/js/app.js?v=45"></script>
 </body>
 </html>

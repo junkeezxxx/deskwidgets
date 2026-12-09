@@ -171,7 +171,7 @@ def main():
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--noconsole",
            "--name", "DeskWidgets", "--icon", ico,
            "--distpath", os.path.join(BUILD, "dist"), "--workpath", os.path.join(BUILD, "work"),
-           "--specpath", BUILD, "--paths", ROOT, "--hidden-import", "app",
+           "--specpath", BUILD, "--paths", ROOT, "--hidden-import", "app", "--hidden-import", "pcdata", "--hidden-import", "compression.zstd",
            "--add-data", os.path.join(ROOT, "static") + os.pathsep + "static", src]
     r = subprocess.run(cmd, cwd=ROOT)
     if r.returncode:

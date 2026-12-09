@@ -255,6 +255,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'p-' + b.dataset.p));
   if (b.dataset.p !== 'widgets') renderGeneral();
+  if (b.dataset.p === 'cfgs') renderConfigs();
   else if (cfg) renderEditor();      // предпросмотр, перерисованный на скрытой вкладке, был без размеров
   bootPage($('#p-' + b.dataset.p));
 });
@@ -307,6 +308,10 @@ const PIX_IC = {
   uptime: '0000 ffff 8001 8001 8081 8081 8081 8581 8761 fb7f 8061 8041 8041 8001 ffff 0000',
   battery: '0000 0000 0000 0000 fffc 8004 bb87 bb87 bb87 bb87 8004 fffc 0000 0000 0000 0000',
   rates: '0000 0180 07e0 0db0 0d80 0d80 07e0 01b0 01b0 0db0 07e0 0180 0000 6db6 0000 0000',
+  alarm: '0000 6006 c003 87e1 0810 1108 2104 2104 21e4 2004 2004 1008 0810 07e0 0810 1008',
+  ambient: '0000 4108 490a 480a 0942 4148 494a 484a 0942 4948 410a 494a 0948 4842 414a 0000',
+  ai: '0000 0180 0180 0240 0420 381c 4002 381c 0420 0240 0180 0180 0000 776e 0000 0000',
+  games: '0000 0000 0000 3ff0 4008 8824 9c54 8824 8004 8784 8844 7038 0000 0000 0000 0000',
   mixer: '0000 30cc 30cc 30cc 33fc 33f6 30c6 78c6 78c6 30cf 30cf 30c6 30c6 30c6 0000 0000',
   toggles: '0000 7e7e 427e 427e 427e 7e7e 0000 0000 7e7e 7e42 7e42 7e42 7e7e 0000 0000 0000',
   net: '0000 0180 03c0 07e0 0180 0180 0180 0000 0000 0180 0180 0180 07e0 03c0 0180 0000',
@@ -417,7 +422,9 @@ const KIND_DESC = {clock: 'время и дата, десятки стилей �
   rates: 'курсы валют и крипты, изменение за сутки, график',
   mixer: 'громкость каждой программы отдельно', toggles: 'звук, тема, питание, значки, блокировка — в одно нажатие',
   net: 'скорость интернета ↓↑, пинг и график', gpu: 'загрузка видеокарты, видеопамять, график',
-  folder: 'приложения ПК значками, как на телефоне'};
+  folder: 'приложения ПК значками, как на телефоне', alarm: 'будильники по дням недели — звонит программа на ПК',
+  ambient: 'живая анимация: матрица, дождь, звёзды, огонь из символов', ai: 'сколько осталось лимитов Claude и Codex',
+  games: 'игры Steam: обложки, наиграно, запуск одним нажатием'};
 const dlg = $('#dlg'), dlgBox = $('#dlg-box');
 function closeDlg() { killTiles(); dlg.classList.add('hidden'); dlgBox.innerHTML = ''; if (cfg) renderEditor(); }
 dlg.addEventListener('pointerdown', e => { if (e.target === dlg) closeDlg(); });
@@ -1011,6 +1018,8 @@ function buildEditor(E, w, ed) {
         ctl.onchange = () => { w.opt[key] = ctl.value; fixSize(w); changed(true); };
       } else if (type === 'place') ctl = placePicker(w, () => changed(true));
       else if (type === 'apps') ctl = appsPicker(w, () => changed());
+      else if (type === 'alarms') ctl = alarmsPicker(w, () => changed());
+      else if (type === 'games') ctl = gamesPicker(w, () => changed());
       else if (type === 'photo') {
         const P = photoPicker(w, () => changed(true), () => preview);
         ctl = P.el;
@@ -1025,7 +1034,7 @@ function buildEditor(E, w, ed) {
       }
       const box = document.createElement('div');
       box.append(ctl);
-      if (type === 'photo' || type === 'apps') { l.classList.add('full'); box.classList.add('full'); }
+      if (['photo', 'apps', 'alarms', 'games'].includes(type)) { l.classList.add('full'); box.classList.add('full'); }
       f.append(l, box);
     }
     c2.append(f);
@@ -1121,6 +1130,123 @@ function buildEditor(E, w, ed) {
   requestAnimationFrame(drawPreview);
 }
 /** Место для прогноза погоды: поиск городов (Open-Meteo) и «моё местоположение». */
+/** Будильники: время, дни недели (ничего не выбрано — каждый день), подпись, вкл/выкл. Звонит программа на ПК. */
+function alarmsPicker(w, done) {
+  const wrap = document.createElement('div');
+  wrap.className = 'al-pick';
+  const list = () => (Array.isArray(w.opt.alarms) ? w.opt.alarms : (w.opt.alarms = []));
+  const DN = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const draw = () => {
+    wrap.innerHTML = '';
+    list().forEach((a, i) => {
+      const r = document.createElement('div');
+      r.className = 'alp-r' + (a.on === false ? ' off' : '');
+      const t = document.createElement('input');
+      t.type = 'time'; t.value = a.t || '07:00';
+      t.onchange = () => { a.t = t.value || '07:00'; done(); };
+      const days = document.createElement('div');
+      days.className = 'alp-d';
+      DN.forEach((n, d) => {
+        const b = document.createElement('button');
+        const on = Array.isArray(a.days) && a.days.includes(d);
+        b.className = 'alp-day' + (on ? ' on' : '') + (d > 4 ? ' we' : '');
+        b.textContent = n;
+        b.title = 'ничего не выбрано — каждый день';
+        b.onclick = () => {
+          const s = new Set(a.days || []);
+          s.has(d) ? s.delete(d) : s.add(d);
+          a.days = [...s].sort();
+          draw(); done();
+        };
+        days.append(b);
+      });
+      const lab = document.createElement('input');
+      lab.placeholder = 'подпись (по желанию)'; lab.value = a.label || ''; lab.maxLength = 40;
+      lab.onchange = () => { a.label = lab.value.trim(); done(); };
+      const x = document.createElement('button');
+      x.className = 'btn small'; x.textContent = '×'; x.title = 'удалить будильник';
+      x.onclick = () => { list().splice(i, 1); draw(); done(); };
+      r.append(sw(a.on !== false, v => { a.on = v; r.classList.toggle('off', !v); done(); }), t, days, lab, x);
+      wrap.append(r);
+    });
+    const add = document.createElement('button');
+    add.className = 'btn small';
+    add.textContent = '+ Будильник';
+    add.onclick = () => {
+      list().push({id: Math.random().toString(16).slice(2, 8), t: '07:00', days: [0, 1, 2, 3, 4], on: true, label: ''});
+      draw(); done();
+    };
+    const hint = document.createElement('span');
+    hint.className = 'muted small';
+    hint.textContent = list().length ? 'дни не выбраны — звонит каждый день; звонит программа, даже когда виджеты спят в игре' : 'будильников пока нет';
+    const foot = document.createElement('div');
+    foot.className = 'alp-f';
+    foot.append(add, hint);
+    wrap.append(foot);
+  };
+  draw();
+  return wrap;
+}
+/** Игры для «Игр Steam»: выбранные сверху (тянуть — порядок), ниже все установленные. Ничего не выбрано — последние запущенные. */
+function gamesPicker(w, done) {
+  const wrap = document.createElement('div');
+  wrap.className = 'apps-pick';
+  const sel = () => (Array.isArray(w.opt.games) ? w.opt.games : (w.opt.games = []));
+  const icon = id => `<img src="/api/gameimg/${encodeURIComponent(id)}/icon" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'▶'}))">`;
+  const chosen = document.createElement('div');
+  chosen.className = 'ap-chosen';
+  const q = document.createElement('input');
+  q.placeholder = 'поиск игры…';
+  const bar = document.createElement('div');
+  bar.className = 'ap-bar';
+  bar.append(q);
+  const list = document.createElement('div');
+  list.className = 'ap-list';
+  wrap.append(chosen, bar, list);
+  let all = [], drag = -1;
+  const name = id => (all.find(g => g.id === id) || {}).name || 'игра ' + id;
+  const drawChosen = () => {
+    chosen.innerHTML = '';
+    const s = sel();
+    if (!s.length) chosen.innerHTML = '<span class="ap-hint">ничего не выбрано — показываются последние запущенные игры</span>';
+    s.forEach((id, i) => {
+      const c = document.createElement('div');
+      c.className = 'ap-chip';
+      c.draggable = true;
+      c.innerHTML = icon(id) + `<span>${DW.esc(name(id))}</span><b title="убрать">×</b>`;
+      c.querySelector('b').onclick = () => { s.splice(i, 1); upd(); };
+      c.ondragstart = e => { drag = i; e.dataTransfer.effectAllowed = 'move'; };
+      c.ondragend = () => { drag = -1; };
+      c.ondragover = e => { if (drag >= 0) { e.preventDefault(); c.classList.add('over'); } };
+      c.ondragleave = () => c.classList.remove('over');
+      c.ondrop = e => { e.preventDefault(); if (drag < 0 || drag === i) return; const [m] = s.splice(drag, 1); s.splice(i, 0, m); drag = -1; upd(); };
+      chosen.append(c);
+    });
+  };
+  const drawList = () => {
+    list.innerHTML = '';
+    if (!all.length) { list.innerHTML = '<div class="ap-empty">Steam не найден или в нём нет установленных игр</div>'; return; }
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), ids = new Set(sel());
+    for (const g of all) {
+      if (words.some(x => !g.name.toLowerCase().includes(x))) continue;
+      const t = document.createElement('div');
+      t.className = 'ap-app' + (ids.has(g.id) ? ' on' : '');
+      t.title = g.name;
+      t.innerHTML = icon(g.id) + `<span>${DW.esc(g.name)}</span>`;
+      t.onclick = () => { const s = sel(), i = s.indexOf(g.id); i >= 0 ? s.splice(i, 1) : s.push(g.id); upd(); };
+      list.append(t);
+    }
+  };
+  const upd = () => { drawChosen(); drawList(); done(); };
+  q.oninput = drawList;
+  drawChosen();
+  list.innerHTML = '<div class="ap-empty">читаю библиотеку Steam…</div>';
+  fetch('/api/games').then(r => r.ok ? r.json() : {games: []}).catch(() => ({games: []})).then(d => {
+    all = (d.games || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    drawChosen(); drawList();
+  });
+  return wrap;
+}
 function placePicker(w, done) {
   const wrap = document.createElement('div');
   wrap.className = 'place';
@@ -1491,83 +1617,307 @@ function updProgress(m) {
   bar.textContent = `[${'#'.repeat(k)}${'.'.repeat(n - k)}] ${String(Math.round((m.p || 0) * 100)).padStart(3)}%` +
     (m.run ? '\n> запускаю установщик — программа перезапустится сама…' : '');
 }
-// ------------------------------------------------------------------ раскладка в файл: экспорт / импорт
-const LAYOUT_FMT = 'deskwidgets-layout';
+// ------------------------------------------------------------------ конфиги: несколько своих наборов виджетов, код и файл
+// Конфиг — виджеты с настройками и местами + стиль, сетка, акцент (сервер: /api/profiles). На столе — один (cfg.profile).
+// Поделиться: код «DW1-…» (сжатый JSON без фото и текста заметок) или файл (всё: фото, заметки, состояние таймеров).
+const CFG_FMT = 'deskwidgets-config', LAYOUT_FMT = 'deskwidgets-layout', CODE_PFX = 'DW1-';
+const PROFILE_KEYS = ['skin', 'default_style', 'unit', 'accent', 'follow_system', 'version'];
 const blobToData = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
-async function exportLayout() {
-  const pics = {};
-  for (const w of cfg.widgets) {
+const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function zip(text, back) {
+  const st = new Blob([back ? text : new TextEncoder().encode(text)]).stream().pipeThrough(back ? new DecompressionStream('deflate-raw') : new CompressionStream('deflate-raw'));
+  const buf = new Uint8Array(await new Response(st).arrayBuffer());
+  return back ? new TextDecoder().decode(buf) : buf;
+}
+function layoutOf(c) {
+  const out = {};
+  for (const k of PROFILE_KEYS) if (k in c) out[k] = c[k];
+  out.widgets = JSON.parse(JSON.stringify(c.widgets || []));
+  return out;
+}
+/** Код конфига: только виджеты, их настройки и места — без фото и текста заметок. */
+async function configCode(c) {
+  const l = layoutOf(c);
+  for (const w of l.widgets) {
+    delete w.text;
+    if (w.kind === 'photo' && w.opt) { w.opt.pic = ''; }
+  }
+  return CODE_PFX + b64u(await zip(JSON.stringify({v: 1, cfg: l})));
+}
+async function parseCode(code) {
+  const s = String(code || '').trim().replace(/\s+/g, '');
+  if (!s.startsWith(CODE_PFX)) throw new Error('код начинается с ' + CODE_PFX);
+  const d = JSON.parse(await zip(unb64u(s.slice(CODE_PFX.length)), true));
+  if (!d || !d.cfg || !Array.isArray(d.cfg.widgets)) throw new Error('в коде нет виджетов');
+  return {cfg: d.cfg, pics: {}, store: {}, how: 'код'};
+}
+/** Файл конфига: всё целиком — фото (data URL), заметки, состояние таймеров и других виджетов (localStorage). */
+async function configFile(name, c) {
+  const l = layoutOf(c), pics = {}, store = {};
+  for (const w of l.widgets) {
     const k = w.kind === 'photo' && w.opt && w.opt.pic;
     if (k && !pics[k]) {
       try { const r = await fetch('/api/pic/' + encodeURIComponent(k)); if (r.ok) pics[k] = await blobToData(await r.blob()); } catch (e) {}
     }
+    const mine = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.includes(w.id)) mine[key] = localStorage.getItem(key);
+    }
+    if (Object.keys(mine).length) store[w.id] = mine;
   }
-  const keep = ['skin', 'default_style', 'unit', 'accent', 'follow_system', 'game_mode', 'version'];
-  const data = {format: LAYOUT_FMT, v: 1, saved: new Date().toISOString(),
-                cfg: Object.assign(Object.fromEntries(keep.filter(k => k in cfg).map(k => [k, cfg[k]])), {widgets: cfg.widgets}), pics};
-  const text = JSON.stringify(data);
-  const name = 'deskwidgets-' + new Date().toISOString().slice(0, 10) + '.json';
+  return JSON.stringify({format: CFG_FMT, v: 2, name, saved: new Date().toISOString(), cfg: l, pics, store});
+}
+function parseFile(text) {
+  let d;
+  try { d = JSON.parse(text); } catch (e) { throw new Error('это не файл конфига'); }
+  if (!d || ![CFG_FMT, LAYOUT_FMT].includes(d.format) || !d.cfg || !Array.isArray(d.cfg.widgets)) throw new Error('это не файл конфига DeskWidgets');
+  return {cfg: d.cfg, pics: d.pics || {}, store: d.store || {}, name: d.name, saved: d.saved, how: 'файл'};
+}
+/** Привезённый конфиг → на этот ПК: фото загружаются заново, у виджетов новые id (и их данные в localStorage). */
+async function adopt(data) {
+  const c = DW.migrate(JSON.parse(JSON.stringify(data.cfg)));
+  const keys = {};
+  for (const [k, src] of Object.entries(data.pics || {})) {
+    try {
+      const blob = await (await fetch(src)).blob();
+      const r = await fetch('/api/pic', {method: 'POST', body: blob});
+      const d = await r.json();
+      if (r.ok && d.key) keys[k] = d.key;
+    } catch (e) {}
+  }
+  for (const w of c.widgets) {
+    const old = w.id;
+    w.id = Math.random().toString(16).slice(2, 10);
+    if (w.kind === 'photo' && w.opt.pic) w.opt.pic = keys[w.opt.pic] || '';
+    for (const [k, v] of Object.entries((data.store || {})[old] || {})) {
+      try { localStorage.setItem(k.split(old).join(w.id), v); } catch (e) {}
+    }
+  }
+  const out = layoutOf(c);
+  for (const k of PROFILE_KEYS) if (!(k in data.cfg)) delete out[k];
+  return out;
+}
+
+let profiles = {list: [], active: null};
+/** Своё окно вместо prompt/confirm (те — системные, не в стиле программы). value != null — поле ввода.
+    → Promise: введённый текст или true; отмена — null / false. */
+function ask(title, text, value, okText = 'OK', danger = false) {
+  return new Promise(res => {
+    killTiles();
+    dlgBox.innerHTML = '';
+    dlgBox.append(dlgHead(title));
+    if (text) dlgBox.insertAdjacentHTML('beforeend', `<p class="muted">${DW.esc(text)}</p>`);
+    let inp = null;
+    if (value != null) {
+      inp = document.createElement('input');
+      inp.value = value; inp.maxLength = 60; inp.style.width = '100%';
+      dlgBox.append(inp);
+    }
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.marginTop = '16px';
+    let done = false;
+    const fin = v => { if (done) return; done = true; obs.disconnect(); dlg.classList.add('hidden'); dlgBox.innerHTML = ''; res(v); };
+    const ok = document.createElement('button');
+    ok.className = 'btn ' + (danger ? 'danger' : 'blue'); ok.textContent = okText;
+    ok.onclick = () => fin(inp ? inp.value.trim() || null : true);
+    const no = document.createElement('button');
+    no.className = 'btn'; no.textContent = 'Отмена';
+    no.onclick = () => fin(inp ? null : false);
+    row.append(ok, no);
+    dlgBox.append(row);
+    // закрыли окно мимо кнопок (Esc, щелчок по фону) — это отмена
+    const obs = new MutationObserver(() => { if (dlg.classList.contains('hidden')) fin(inp ? null : false); });
+    dlg.classList.remove('hidden');
+    obs.observe(dlg, {attributes: true, attributeFilter: ['class']});
+    if (inp) { inp.focus(); inp.select(); inp.onkeydown = e => { if (e.key === 'Enter') ok.click(); }; } else ok.focus();
+  });
+}
+const fmtWhen = t => { const d = new Date(t * 1000); return d.toLocaleDateString('ru', {day: 'numeric', month: 'short'}) + ' ' + d.toTimeString().slice(0, 5); };
+/** Мини-карта конфига: где стоят виджеты (по сетке), в стиле окна. */
+function cfgMap(boxes) {
+  if (!boxes || !boxes.length) return '<svg class="cfg-map" viewBox="0 0 24 14"><text x="12" y="8.5" text-anchor="middle">пусто</text></svg>';
+  let W = 1, H = 1;
+  for (const [x, y, w, h] of boxes) { W = Math.max(W, x + w); H = Math.max(H, y + h); }
+  W = Math.max(W, 16); H = Math.max(H, 9);
+  return `<svg class="cfg-map" viewBox="-.5 -.5 ${W + 1} ${H + 1}" preserveAspectRatio="xMidYMid meet">` +
+    boxes.map(([x, y, w, h]) => `<rect x="${x + .12}" y="${y + .12}" width="${w - .24}" height="${h - .24}"/>`).join('') + '</svg>';
+}
+async function renderConfigs() {
+  const box = $('#cfg-list');
+  if (!box) return;
+  try { profiles = await api('/api/profiles'); } catch (e) { box.innerHTML = `<p class="muted">! ${DW.esc(e.message)}</p>`; return; }
+  box.innerHTML = '';
+  if (!profiles.list.length) {
+    box.innerHTML = '<p class="muted">Своих конфигов пока нет. Сохрани то, что сейчас на столе, — и собирай другие: «Работа», «Игры», «Минимум».</p>';
+  }
+  for (const p of profiles.list) {
+    const on = p.id === profiles.active;
+    const row = document.createElement('div');
+    row.className = 'cfg-r' + (on ? ' on' : '');
+    const skin = (DW.SKINS[p.skin] || {}).name || p.skin || '—';
+    row.innerHTML = cfgMap(p.boxes) + `<div class="cfg-i"><b>${on ? '<i>●</i> ' : ''}${DW.esc(p.name)}</b>` +
+      `<span class="muted">${p.n} ${ruN(p.n, 'виджет', 'виджета', 'виджетов')} · ${DW.esc(skin)} · ${on ? 'на столе сейчас' : 'изменён ' + fmtWhen(p.updated)}</span></div>`;
+    const acts = document.createElement('div');
+    acts.className = 'cfg-a';
+    const mk = (txt, title, fn, cls = '') => { const b = document.createElement('button'); b.className = 'btn small ' + cls; b.textContent = txt; b.title = title; b.onclick = fn; acts.append(b); };
+    if (!on) mk('▶ На стол', 'поставить этот конфиг на рабочий стол (текущий сохранится сам)', () => applyProfile(p.id), 'blue');
+    else mk('⟳ Сохранить', 'записать в него то, что сейчас на столе', async () => { await save(true); await api(`/api/profiles/${p.id}/save`, {method: 'POST'}); toast('конфиг сохранён'); renderConfigs(); });
+    mk('Код', 'код для друга: виджеты, настройки и места (без фото)', () => shareCode(p));
+    mk('⇩ Файл', 'файл: всё целиком, с фото и данными', () => shareFile(p));
+    mk('✎', 'переименовать', () => renameProfile(p));
+    mk('×', 'удалить конфиг', () => deleteProfile(p), 'danger');
+    row.append(acts);
+    row.ondblclick = e => { if (!on && !e.target.closest('button')) applyProfile(p.id); };
+    box.append(row);
+  }
+  bootPage($('#p-cfgs'));
+}
+const ruN = (n, a, b, c) => { n %= 100; if (n > 10 && n < 20) return c; n %= 10; return n === 1 ? a : n > 1 && n < 5 ? b : c; };
+async function applyProfile(id) {
+  await save(true);
+  try {
+    await api(`/api/profiles/${id}/apply`, {method: 'POST'});
+    await load();
+    toast('конфиг на столе');
+  } catch (e) { toast('не вышло: ' + e.message, true); }
+  renderConfigs();
+}
+async function profileCfg(p) { return (await api('/api/profiles/' + p.id)).cfg; }
+async function shareCode(p) {
+  if (p.id === profiles.active) await save(true);
+  const code = await configCode(await profileCfg(p));
+  killTiles();
+  dlgBox.innerHTML = '';
+  dlgBox.append(dlgHead('> Код конфига «' + p.name + '»'));
+  dlgBox.insertAdjacentHTML('beforeend', `<p class="muted">Отправь код другу: у него в «Конфигах» → «Импорт по коду» появятся те же виджеты ` +
+    `с настройками и местами. Фото и текст заметок в код не входят — для них есть файл.</p>` +
+    `<textarea class="cfg-code" readonly spellcheck="false"></textarea><p class="muted small">${code.length} символов</p>`);
+  const ta = dlgBox.querySelector('textarea');
+  ta.value = code;
+  const row = document.createElement('div');
+  row.className = 'row';
+  const cp = document.createElement('button');
+  cp.className = 'btn blue'; cp.textContent = 'Копировать';
+  cp.onclick = () => navigator.clipboard.writeText(code).then(() => toast('код скопирован'), () => { ta.select(); toast('выдели и скопируй вручную', true); });
+  const cl = document.createElement('button');
+  cl.className = 'btn'; cl.textContent = 'Закрыть'; cl.onclick = closeDlg;
+  row.append(cp, cl);
+  dlgBox.append(row);
+  dlg.classList.remove('hidden');
+  ta.focus(); ta.select();
+}
+async function shareFile(p) {
+  if (p.id === profiles.active) await save(true);
+  toast('собираю файл…');
+  const text = await configFile(p.name, await profileCfg(p));
+  const name = (p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'конфиг') + '.deskwidgets.json';
   if (shell) { shell.postMessage({t: 'save_file', name, text}); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('раскладка сохранена');
+  toast('файл сохранён');
 }
-async function importLayout(file) {
-  let data;
-  try { data = JSON.parse(await file.text()); } catch (e) { return toast('это не файл раскладки', true); }
-  if (!data || data.format !== LAYOUT_FMT || !data.cfg || !Array.isArray(data.cfg.widgets)) return toast('это не файл раскладки DeskWidgets', true);
+async function renameProfile(p) {
+  const n = await ask('> Переименовать конфиг', '', p.name, 'Сохранить');
+  if (!n) return;
+  api('/api/profiles/' + p.id, {method: 'PUT', body: {name: n}}).then(renderConfigs, e => toast(e.message, true));
+}
+async function deleteProfile(p) {
+  if (!await ask('> Удалить конфиг «' + p.name + '»?', p.id === profiles.active ?
+    'Он сейчас на столе: виджеты останутся, но больше не будут записываться в этот конфиг.' :
+    'Его виджеты, настройки и фото удалятся. Отменить нельзя.', null, 'Удалить', true)) return;
+  await api('/api/profiles/' + p.id, {method: 'DELETE'}).catch(e => toast(e.message, true));
+  if (p.id === profiles.active) await load();
+  renderConfigs();
+}
+async function newProfile(from) {
+  const n = await ask(from === 'empty' ? '> Новый пустой конфиг' : '> Сохранить стол как конфиг',
+    from === 'empty' ? 'Стол очистится, а то, что на нём сейчас, сохранится в свой конфиг — вернёшь одним нажатием.' :
+      'Все виджеты, что сейчас на столе, — с настройками, местами и стилем.', from === 'empty' ? 'Новый конфиг' : 'Мой стол', 'Создать');
+  if (n == null) return;
+  await save(true);
+  try {
+    const r = await api('/api/profiles', {method: 'POST', body: {name: n || 'Конфиг', from}});
+    if (from === 'empty') { await applyProfile(r.id); return; }
+    await load();
+    toast('конфиг сохранён');
+  } catch (e) { toast('не вышло: ' + e.message, true); }
+  renderConfigs();
+}
+/** Окно импорта: название, что внутри, и что сделать — поставить на стол / только сохранить / добавить к столу. */
+function importDialog(data, nameHint) {
   const list = DW.migrate(JSON.parse(JSON.stringify(data.cfg))).widgets;
-  if (!list.length) return toast('в файле нет виджетов', true);
+  if (!list.length) return toast('в конфиге нет виджетов', true);
   killTiles();
   dlgBox.innerHTML = '';
-  dlgBox.append(dlgHead('> Импорт раскладки'));
-  dlgBox.insertAdjacentHTML('beforeend', `<p class="muted">В файле виджетов: <b>${list.length}</b>` +
-    (data.saved ? ` · сохранён ${DW.esc(new Date(data.saved).toLocaleString('ru'))}` : '') + `. Сейчас на столе: <b>${cfg.widgets.length}</b>.</p>`);
+  dlgBox.append(dlgHead('> Импорт конфига'));
+  const kinds = {};
+  for (const w of list) kinds[w.kind] = (kinds[w.kind] || 0) + 1;
+  const what = Object.entries(kinds).map(([k, n]) => (DW.KINDS[k] || {title: k}).title + (n > 1 ? ' ×' + n : '')).join(', ');
+  const nPics = Object.keys(data.pics || {}).length;
+  dlgBox.insertAdjacentHTML('beforeend', `<p class="muted">Через ${data.how}: <b>${list.length}</b> ${ruN(list.length, 'виджет', 'виджета', 'виджетов')}` +
+    (nPics ? `, фото: <b>${nPics}</b>` : '') + (data.saved ? ` · сохранён ${DW.esc(new Date(data.saved).toLocaleString('ru'))}` : '') +
+    `.</p><p class="muted small">${DW.esc(what)}</p>`);
+  const line = document.createElement('div');
+  line.className = 'line';
+  const nm = document.createElement('input');
+  nm.value = data.name || nameHint || 'Импорт';
+  nm.maxLength = 60;
+  line.append(Object.assign(document.createElement('span'), {textContent: 'Название'}), nm);
+  dlgBox.append(line);
   const row = document.createElement('div');
   row.className = 'row';
   row.style.marginTop = '16px';
   const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = txt; b.onclick = fn; row.append(b); };
-  const go = async replace => {
+  const go = async how => {
     closeDlg();
     toast('импорт…');
-    const keys = {};
-    for (const [k, src] of Object.entries(data.pics || {})) {      // фото — заново на этот ПК
-      try {
-        const blob = await (await fetch(src)).blob();
-        const r = await fetch('/api/pic', {method: 'POST', body: blob});
-        const d = await r.json();
-        if (r.ok && d.key) keys[k] = d.key;
-      } catch (e) {}
-    }
-    const id = () => Math.random().toString(16).slice(2, 10);
-    for (const w of list) {
-      w.id = id();
-      if (w.kind === 'photo' && w.opt.pic) w.opt.pic = keys[w.opt.pic] || '';
-    }
-    if (replace) {
-      for (const k of ['skin', 'default_style', 'unit', 'accent', 'follow_system', 'game_mode']) if (k in data.cfg) cfg[k] = data.cfg[k];
-      cfg.widgets = list;
-    } else {
-      for (const w of list) { [w.gx, w.gy] = freeSpot(...w.size); cfg.widgets.push(w); }
-    }
-    sel = list[0].id;
-    applyLook();
-    await save(true);
-    render();
-    toast(replace ? 'раскладка заменена: ' + list.length : 'добавлено виджетов: ' + list.length);
+    try {
+      const c = await adopt(data);
+      if (how === 'add') {
+        for (const w of c.widgets) { [w.gx, w.gy] = freeSpot(...w.size); cfg.widgets.push(w); }
+        sel = c.widgets[0].id;
+        await save(true);
+        render();
+        toast('добавлено виджетов: ' + c.widgets.length);
+        return;
+      }
+      await save(true);
+      const r = await api('/api/profiles', {method: 'POST', body: {name: nm.value.trim() || 'Импорт', cfg: c}});
+      if (how === 'apply') await applyProfile(r.id);
+      else { toast('конфиг сохранён в список'); renderConfigs(); }
+    } catch (e) { toast('не вышло: ' + e.message, true); }
   };
-  mk('Заменить всё', 'blue', () => go(true));
-  mk('Добавить к текущим', '', () => go(false));
+  mk('▶ Поставить на стол', 'blue', () => go('apply'));
+  mk('Сохранить в список', '', () => go('save'));
+  mk('+ Добавить к столу', '', () => go('add'));
   mk('Отмена', '', closeDlg);
   dlgBox.append(row);
   dlg.classList.remove('hidden');
+  nm.focus();
 }
-$('#lay-export').onclick = () => exportLayout().catch(e => toast('не вышло: ' + e.message, true));
-$('#lay-import').onclick = () => $('#lay-file').click();
-$('#lay-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importLayout(f); };
+$('#cfg-new').onclick = () => newProfile('current');
+$('#cfg-empty').onclick = () => newProfile('empty');
+$('#cfg-code-go').onclick = async () => {
+  const v = $('#cfg-code').value;
+  if (!v.trim()) return toast('вставь код в поле', true);
+  try { importDialog(await parseCode(v), 'Конфиг по коду'); $('#cfg-code').value = ''; }
+  catch (e) { toast('код не подошёл: ' + e.message, true); }
+};
+$('#cfg-code').onkeydown = e => { if (e.key === 'Enter') $('#cfg-code-go').click(); };
+$('#cfg-file-go').onclick = () => $('#cfg-file').click();
+$('#cfg-file').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { importDialog(parseFile(await f.text()), f.name.replace(/\.deskwidgets\.json$|\.json$/i, '')); }
+  catch (er) { toast(er.message, true); }
+};
 
 function gameState() {
   const el = $('#game-st');
