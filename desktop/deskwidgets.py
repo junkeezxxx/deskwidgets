@@ -1062,7 +1062,10 @@ class WebEnv:
         create.argtypes = [wintypes.BOOL, ctypes.c_int, wintypes.LPCWSTR, _VP, _VP]
         os.makedirs(WEB_DATA, exist_ok=True)
         # Chromium сам прячет окна, которые считает перекрытыми; виджеты лежат под всеми окнами — их прятал
-        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-features=CalculateNativeWinOcclusion")
+        # --process-per-site: все страницы программы (один адрес) — в одном процессе-рендерере, а не по процессу
+        # на виджет (каждый такой ~20–30 МБ)
+        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                              "--disable-features=CalculateNativeWinOcclusion --process-per-site")
         hr = create(True, 0, WEB_DATA, None, _Handler(cls._done).ptr)
         if hr < 0:
             cls.failed = "WebView2: 0x%08x" % (hr & 0xFFFFFFFF)
@@ -1498,7 +1501,8 @@ class Audio:
                         name, ic = "Системные звуки", ""
                     else:
                         if path not in self.meta:
-                            self.meta[path] = (exe_title(path), self.icon(path))
+                            self.meta[path] = (exe_title(path), "")
+                            self.icon_later(path)
                         name, ic = self.meta[path]
                     apps[key] = {"key": key, "name": name, "ic": ic, "v": round(_getf(sav, 4), 3), "mute": _getb(sav, 6),
                                  "peak": round(peak, 3), "on": st.value == 1, "sys": system}
@@ -1512,18 +1516,30 @@ class Audio:
             _release(dev)
         return out
 
-    def icon(self, path):
+    def icon_later(self, path):
+        """Значок программы — в фоне и пачкой (подпроцесс run_helper), чтобы опрос громкости не ждал."""
         if not path:
-            return ""
-        try:
-            png = app_icon_png(None, 48, parse=path)
-        except OSError:
-            png = None
-        if not png:
-            return ""
-        i = hashlib.sha1(png).hexdigest()[:12]
-        self.icons[i] = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
-        return i
+            return
+        self.pending = getattr(self, "pending", set())
+        self.pending.add(path)
+        if getattr(self, "icon_job", None) and self.icon_job.is_alive():
+            return
+
+        def run():
+            while self.pending:
+                paths = list(self.pending)
+                self.pending.difference_update(paths)
+                res = run_helper(paths, timeout=60)
+                for p in paths:
+                    b = res.get(p)
+                    if not b:
+                        continue
+                    i = hashlib.sha1(b.encode("ascii")).hexdigest()[:12]
+                    self.icons[i] = "data:image/png;base64," + b
+                    name = self.meta.get(p, (exe_title(p), ""))[0]
+                    self.meta[p] = (name, i)
+        self.icon_job = threading.Thread(target=run, daemon=True)
+        self.icon_job.start()
 
 
 # ================================================================ быстрые переключатели (виджет «Переключатели»)
@@ -1595,7 +1611,52 @@ def set_light_theme(light):
     user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 2, 1000, ctypes.byref(res))
 
 
+def run_helper(args, timeout=180):
+    """Значки через оболочку Windows — в отдельном коротком процессе: её библиотеки и кэши занимают ~45 МБ
+    и остаются в памяти навсегда, пусть их держит не программа. Ответ — JSON во временном файле."""
+    out = os.path.join(os.environ.get("TEMP") or CFG_DIR, "dw_helper_%d_%d.json" % (os.getpid(), threading.get_ident()))
+    cmd = [sys.executable] + ([] if FROZEN else [os.path.abspath(__file__)]) + ["--helper", out] + list(args)
+    try:
+        subprocess.run(cmd, timeout=timeout, creationflags=0x08000000, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(out, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, subprocess.SubprocessError) as ex:
+        print("helper:", ex, file=sys.stderr)
+        return {}
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+
+
+def helper_main(argv):
+    """DeskWidgets.exe --helper <out.json> apps | path…  — то, что делает run_helper, в подпроцессе."""
+    out, what = argv[0], argv[1:]
+    _ole32.CoInitializeEx(None, 2)
+    res = {}
+    if what == ["apps"]:
+        apps, icons = scan_apps_here()
+        res = {"apps": apps, "icons": {k: base64.b64encode(v).decode("ascii") for k, v in icons.items()}}
+    else:
+        for p in what:
+            try:
+                png = app_icon_png(None, 48, parse=p)
+            except OSError:
+                png = None
+            res[p] = base64.b64encode(png).decode("ascii") if png else ""
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(res, f)
+
+
 def scan_apps():
+    """Список приложений со значками: ([{id, name, ic}], {ic: png}) — в подпроцессе (run_helper)."""
+    r = run_helper(["apps"])
+    return r.get("apps") or [], {k: base64.b64decode(v) for k, v in (r.get("icons") or {}).items()}
+
+
+def scan_apps_here():
     """Список приложений со значками: ([{id, name, ic}], {ic: png}); ic — sha1 картинки."""
     _ole32.CoInitializeEx(None, 2)
     apps, icons = [], {}
@@ -2352,11 +2413,24 @@ class SettingsWindow:
         self.win.withdraw()
         self.view.post({"t": "intro", "arm": True})     # к следующему показу страница уже закрыта «консолью»
         self.armed = True
+        self.win.after(60000, self.unload)
         if not a.state.get("tray_hint") and a.tray:
             a.state["tray_hint"] = True
             a._write(STATE_PATH, a.state)
             a.tray.balloon("DeskWidgets работает в трее", "Виджеты остаются на столе. Окно — по значку у часов, "
                            "меню и выход — правой кнопкой.")
+
+    def unload(self):
+        """Окно так и лежит в трее — закрыть совсем вместе с браузером (освобождает 100–200 МБ);
+        из трея оно откроется заново за секунду."""
+        try:
+            if self.win.state() != "withdrawn" or self.app.settings is not self:
+                return
+        except tk.TclError:
+            return
+        self.app.settings = None
+        self.destroy()
+        self.app.root.after(3000, trim_memory)
 
     def destroy(self):
         self.view.close()
@@ -2573,6 +2647,7 @@ class App:
         self.root.after(3000, self.watch_grid)
         self.root.after(5000, self.watch_health)
         self.root.after(4000, self.watch_game)
+        self.root.after(30000, self.watch_memory)
         self.check_updates()
 
     def watch_game(self):
@@ -2964,6 +3039,10 @@ class App:
             if wid not in rects:
                 self.wins.pop(wid).destroy()
 
+    def watch_memory(self):
+        trim_memory()
+        self.root.after(300000, self.watch_memory)
+
     def watch_health(self):
         """Раз в 5 с: Проводник перезапущен → заново привязать/пересоздать окна; окно с упавшей, зависшей или
         незагрузившейся страницей → пересоздать (с растущей паузой между попытками)."""
@@ -3292,7 +3371,17 @@ class App:
         self.root.mainloop()
 
 
+def trim_memory():
+    """Отдать Windows страницы, которые программа давно не трогает (нужные вернутся сами при обращении)."""
+    try:
+        kernel32_le.SetProcessWorkingSetSize(ctypes.c_void_p(-1), ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+    except (OSError, AttributeError):
+        pass
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--helper":
+        return helper_main(sys.argv[2:])
     global _mutex
     _mutex = kernel32_le.CreateMutexW(None, False, "Global\\DeskWidgetsSingleInstance")
     if ctypes.get_last_error() == 183:   # уже запущена — попросить её открыть сайт
