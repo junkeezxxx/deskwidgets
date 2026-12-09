@@ -33,7 +33,7 @@
   `TitleBar.recolor`; при создании окна — `THEME_BAR[cfg.app_theme]`), `autostart`, `rebuild`, `open_data`, `quit`, `edit`.
 - Разделы настройщика: Виджеты (две панели `.panel` на всю высоту, у каждой шапка `.ph`, своя прокрутка `.pb` и низ `.pf` с действиями; «+ Добавить» — окно `#dlg`: вид → `configNew` — тот же
   `buildEditor`, что у виджета (стиль, размер, параметры, расцветка), черновик добавляется кнопкой «+ Добавить на стол»), Оформление (стили виджетов + темы окна `THEMES`:
-  `html[data-theme]` в `app.css`, выбор в localStorage `dw_theme` и `cfg.app_theme`), Программа (сетка, запуск, данные).
+  `html[data-theme]` в `app.css`, выбор в localStorage `dw_theme` и `cfg.app_theme`), Настройки (бывш. «Программа»: сетка, запуск, данные).
 - Порт встроенного сайта — `_LocalServer` без SO_REUSEADDR и с SO_EXCLUSIVEADDRUSE (иначе на Windows второй процесс
   тихо занимал тот же порт).
 - **Режим редактирования — прямо на рабочем столе** (`DeskEditor`): `minimize_windows()` сворачивает чужие окна
@@ -189,7 +189,7 @@
   наиграно/последний запуск из `userdata/*/config/localconfig.vdf`; картинки `/api/gameimg/<id>/<cover|header|hero|logo|icon>`
   прямо из `appcache/librarycache`. Запуск: `{t:'game', id}` → `App.launch_game` (только установленные) → `steam://rungameid/`.
 - **Журнал**: `install_log` — `%APPDATA%\DeskWidgets\log.txt` (512 КБ, потом log.1.txt), stderr/исключения/ошибки страниц `{t:'err'}`;
-  в «Программе» — показать/копировать/открыть и «отправить» (`report_url` — issue на GitHub, путь пользователя скрыт `private`).
+  в «Настройках» — показать/копировать/открыть и «отправить» (`report_url` — issue на GitHub, путь пользователя скрыт `private`).
 - **Несколько мониторов**: `w.mon` (id монитора `\\.\DISPLAYn`; нет или такого монитора нет — основной). `monitors()` — основной первым, номер
   `n` для людей; `desk_info.mons` с сеткой каждого; `rects` раскладывает по мониторам. Редактор стола открывается на мониторе под
   курсором (`mon_desk` — координаты как будто монитор единственный), кнопки мониторов → `{t:'mon', id}`, «⇄» на виджете — на

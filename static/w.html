@@ -43,7 +43,7 @@ function render(m) {
 }
 
 if (wv) {
-  // ошибки страницы — в журнал программы (раздел «Программа» → журнал)
+  // ошибки страницы — в журнал программы (раздел «Настройки» → журнал)
   addEventListener('error', e => post({t: 'err', msg: e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno}));
   addEventListener('unhandledrejection', e => post({t: 'err', msg: 'promise: ' + (e.reason && e.reason.message || e.reason)}));
   wv.addEventListener('message', e => {

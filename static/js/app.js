@@ -1553,7 +1553,7 @@ addEventListener('contextmenu', e => {
              {g: '<->', text: 'Расставить на столе', fn: editMode}, null,
              {g: '[::]', text: 'Виджеты', on: !$('#p-widgets').classList.contains('hidden'), fn: () => showTab('widgets')},
              {g: '~/', text: 'Оформление', on: !$('#p-look').classList.contains('hidden'), fn: () => showTab('look')},
-             {g: '>_', text: 'Программа', on: !$('#p-app').classList.contains('hidden'), fn: () => showTab('app')}, null);
+             {g: '>_', text: 'Настройки', on: !$('#p-app').classList.contains('hidden'), fn: () => showTab('app')}, null);
   if (shell && local) {
     items.push({g: '(@)', text: 'Перезапустить виджеты', fn: () => { shell.postMessage({t: 'rebuild'}); toast('виджеты перезапускаются'); }},
                {g: '_', text: 'Свернуть в трей', fn: () => shell.postMessage({t: 'hide'})},

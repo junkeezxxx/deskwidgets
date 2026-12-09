@@ -58,7 +58,7 @@ CACHE_PATH = os.path.join(CFG_DIR, "cache.json")       # последний ко
 LOCAL_PATH = os.path.join(CFG_DIR, "config.json")      # конфиг старой программы — переносится при первом входе
 FLAG_PATH = os.path.join(CFG_DIR, "open_settings")     # вторая копия просит открыть сайт
 QUIT_PATH = os.path.join(CFG_DIR, "quit")              # build.py просит закрыться перед заменой exe
-LOG_PATH = os.path.join(CFG_DIR, "log.txt")              # журнал: ошибки и события (раздел «Программа» → журнал)
+LOG_PATH = os.path.join(CFG_DIR, "log.txt")              # журнал: ошибки и события (раздел «Настройки» → журнал)
 WEB_DATA = os.path.join(os.environ.get("LOCALAPPDATA") or CFG_DIR, APP, "WebView2")
 KEY = "#000000"   # фон окна виджета: DWM делает его прозрачным (см. dwm_transparent), страница рисуется поверх с альфой
 
@@ -2809,7 +2809,7 @@ class App:
 
     def watch_game(self):
         """Раз в 2 с: игра/видео на весь экран → виджеты засыпают (страницы гасят таймеры и анимации, программа не
-        опрашивает систему и плеер). Выключается в «Программе» (cfg.game_mode)."""
+        опрашивает систему и плеер). Выключается в «Настройках» (cfg.game_mode)."""
         try:
             full, what = fullscreen_app() if self.cfg.get("game_mode", True) and not self.editor else (False, "")
             if full != self.gaming:
