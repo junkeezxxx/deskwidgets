@@ -403,8 +403,8 @@ input, select { padding: 6px 9px; }
 .li.on .pi .pi-bg { stroke: var(--on-accent); }
 
 /* ---------------------------------------------------------------- логотип: узлы (как значок exe) + приглашение консоли */
-.brand .mark { width: 34px; height: 34px; }
-.brand .mk-bg { fill: var(--bg); stroke: var(--border-2); stroke-width: 2.5; }
+.brand .mark { width: 38px; height: 38px; }
+.brand .mk-bg { fill: #000; }
 .brand .mk-fg, .brand .mk-fill { fill: var(--text); }
 .brand .mk-bar { fill: none; stroke: var(--text); stroke-width: 8.64; }
 .brand:hover .mk-fill { animation: mk-blink 1.06s steps(1) infinite; }
