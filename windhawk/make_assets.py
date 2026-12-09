@@ -1,8 +1,8 @@
 """Значок «Пуска»: логотип Windows (четыре квадрата), чёткий — рисуется сразу в нужном размере, без масштаба
 (в теме Stretch="None": 1 px картинки = 1 px экрана при 100 %). Три состояния, акцент — красный, как у Nothing:
-  win.png          — обычный: светло-серые квадраты
-  win-hover.png    — наведение: белые квадраты на скруглённой подложке
-  win-active.png  — Пуск открыт: красные квадраты на подложке
+  start.png        — обычный: светло-серые квадраты
+  start-hover.png  — наведение: белые квадраты на скруглённой подложке
+  start-active.png — Пуск открыт: красные квадраты на подложке
 Запуск: python windhawk/make_assets.py [масштаб%]  → windhawk/assets/*.png  (по умолчанию 100; для 125 % — 125)
 """
 import os
@@ -62,9 +62,9 @@ if __name__ == '__main__':
     scale = (int(sys.argv[1]) if len(sys.argv) > 1 else 100) / 100
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
     os.makedirs(out, exist_ok=True)
-    for name, color, plate in (('win', (0xE6, 0xE6, 0xE6), False),
-                               ('win-hover', (255, 255, 255), True),
-                               ('win-active', (0xD7, 0x19, 0x21), True)):
+    for name, color, plate in (('start', (0xE6, 0xE6, 0xE6), False),
+                               ('start-hover', (255, 255, 255), True),
+                               ('start-active', (0xD7, 0x19, 0x21), True)):
         S, px = draw(scale, color, plate)
         png(os.path.join(out, name + '.png'), S, S, px)
     print('> готово:', out)

@@ -13,6 +13,6 @@
 Шрифт Departure Mono в панели — если установить его в Windows (ПКМ по
 `static/fonts/DepartureMono-Regular.otf` → «Установить»), иначе Consolas.
 
-## Значок Пуска — `assets/win*.png`
+## Значок Пуска — `assets/start*.png`
 Рисуется скриптом `python windhawk/make_assets.py`: обычный — контуры окошек, наведение — залитые, Пуск открыт —
 инверсия. Пути к картинкам в теме абсолютные: перенесёшь папку — поправь их.
