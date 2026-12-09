@@ -161,6 +161,10 @@ KINDS.folder = {title: 'Папка', icon: 'app', def: [2, 2], ref: [270, 130], 
   sizes: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3], [4, 4], [6, 2], [6, 3]],
   options: [['apps', 'apps', 'Приложения', []], ['entry', 'title', 'Название', 'Приложения'],
     ['check', 'names', 'Подписи под значками', true], ['check', 'mono', 'Значки в оттенках серого', false]]};
+// Плеер: что играет на ПК (данные — в sys.media от программы, обложка — сообщением art), кнопки ⏮ ⏯ ⏭.
+KINDS.player = {title: 'Плеер', icon: 'mus', def: [4, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [5, 1], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2]],
+  options: [['check', 'art', 'Обложка', true], ['check', 'bar', 'Полоса времени', true], ['check', 'app', 'Название плеера', true]]};
 // «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
 const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
@@ -1334,6 +1338,85 @@ R.battery = W => {
   }};
 };
 
+// ---- Плеер
+const MEDIA_ART = {};          // id обложки → data: URL (программа присылает при смене трека)
+const PL_IC = {prev: '<path d="M5 5h2.4v14H5zM19 5v14L8.6 12z"/>', next: '<path d="M16.6 5H19v14h-2.4zM5 5v14l10.4-7z"/>',
+               play: '<path d="M7 4.5v15L19.5 12z"/>', pause: '<path d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/>'};
+const plIc = k => `<svg viewBox="0 0 24 24" fill="currentColor">${PL_IC[k]}</svg>`;
+/** Имя плеера по AppUserModelID: Spotify.exe → Spotify, …!Microsoft.ZuneMusic → Медиаплеер. */
+function playerName(id) {
+  id = String(id || '');
+  const low = id.toLowerCase();
+  const known = [['spotify', 'Spotify'], ['chrome', 'Chrome'], ['msedge', 'Edge'], ['firefox', 'Firefox'], ['opera', 'Opera'],
+    ['yandex', 'Яндекс'], ['zunemusic', 'Медиаплеер'], ['zunevideo', 'Кино и ТВ'], ['vlc', 'VLC'], ['telegram', 'Telegram'],
+    ['discord', 'Discord'], ['aimp', 'AIMP'], ['foobar', 'foobar2000'], ['itunes', 'iTunes'], ['applemusic', 'Apple Music']];
+  for (const [k, n] of known) if (low.includes(k)) return n;
+  return id.split('!').pop().replace(/\.exe$/i, '').split(/[.\\/]/).pop() || 'плеер';
+}
+const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + p2(s % 60); };
+/** Где сейчас трек: позиция из Windows + сколько прошло с её обновления (если играет). */
+function mediaPos(m) {
+  if (!m || !(m.dur > 0)) return null;
+  const run = m.playing && m.upd ? (Date.now() - m.upd) / 1000 : 0;
+  return clamp((m.pos || 0) + Math.max(0, run), 0, m.dur);
+}
+/** Общая часть плеера для наборов: данные, кнопки, позиция. view(m, pos) перерисовывает. */
+function playerCore(W, view) {
+  let m = null;
+  const act = a => {
+    if (W.ctx.onMedia) W.ctx.onMedia(a);
+    if (a === 'play' && m) { m = Object.assign({}, m, {playing: !m.playing, pos: mediaPos(m) || m.pos, upd: Date.now()}); view(m, mediaPos(m)); }
+  };
+  W.card.addEventListener('click', e => {
+    const b = e.target.closest('[data-a]');
+    if (b) { e.stopPropagation(); act(b.dataset.a); }
+  });
+  return {
+    sys(d) { m = d && d.media || null; view(m, mediaPos(m)); },
+    tick() { if (m && m.playing) view(m, mediaPos(m), true); }
+  };
+}
+R.player = W => {
+  const one = W.rows < 2, sq = !one && W.cols < 3;
+  const showArt = W.opt('art') !== false, showBar = W.opt('bar') !== false && !one && !sq, showApp = W.opt('app') !== false;
+  const cs = one ? W.ih : sq ? W.ih * 0.5 : W.ih;
+  const box = el('div', 'pl ' + (one ? 'one' : sq ? 'sq' : 'wide') + (showArt ? '' : ' noart'));
+  box.style.setProperty('--cs', cs + 'px');
+  box.innerHTML = (showArt ? '<div class="pl-art"><img alt="" draggable="false"><i>' + plIc('play') + '</i></div>' : '') +
+    `<div class="pl-txt">${showApp && !one ? '<span class="pl-app"></span>' : ''}<b class="pl-t"></b><span class="pl-a"></span></div>` +
+    (showBar ? '<div class="pl-bar"><div class="pl-tr"><i></i></div><div class="pl-tm"><span></span><span></span></div></div>' : '') +
+    '<div class="pl-ctl">' + (one && W.cols < 3 ? '' : '<button data-a="prev" title="Предыдущий">' + plIc('prev') + '</button>') +
+    '<button data-a="play" class="pl-pp" title="Пауза / играть"></button>' +
+    (one && W.cols < 3 ? '' : '<button data-a="next" title="Следующий">' + plIc('next') + '</button>') + '</div>';
+  W.body.append(box);
+  const q = c => box.querySelector(c);
+  const img = q('.pl-art img');
+  let shown = '', artId = null, pp = null;
+  return playerCore(W, (m, pos, tickOnly) => {
+    if (!tickOnly) {
+      const key = m ? [m.title, m.artist, m.app].join('|') : '';
+      if (key !== shown) {
+        shown = key;
+        q('.pl-t').textContent = W.dtext(m ? m.title || playerName(m.app) : 'ничего не играет');
+        q('.pl-a').textContent = W.dtext(m ? m.artist || m.album || '' : 'включи музыку или видео');
+        if (q('.pl-app')) q('.pl-app').textContent = W.dtext(m ? '♪ ' + playerName(m.app) : '♪ плеер');
+        box.classList.toggle('idle', !m);
+      }
+      const src = m && m.art ? MEDIA_ART[m.art] || '' : m && m.artSrc || '';
+      if (img && src !== artId) { artId = src; img.src = src || ''; box.classList.toggle('has-art', !!src); }
+      const playing = !!(m && m.playing);
+      if (playing !== pp) { pp = playing; q('.pl-pp').innerHTML = plIc(playing ? 'pause' : 'play'); box.classList.toggle('on', playing); }
+    }
+    if (showBar) {
+      const has = pos != null;
+      q('.pl-tr i').style.width = has ? pos / m.dur * 100 + '%' : '0';
+      const tm = box.querySelectorAll('.pl-tm span');
+      tm[0].textContent = has ? fmtT(pos) : '';
+      tm[1].textContent = has ? fmtT(m.dur) : '';
+    }
+  });
+};
+
 R.photo = W => {
   const key = String(W.opt('pic') || '');
   W.card.classList.add('ph');
@@ -1631,7 +1714,7 @@ function mount(host, w, ctx = {}) {
       card.style.fontSize = base * k + 'px';
     }
   };
-  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1}[w.kind] && !(set && set.noFit)) {
+  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1}[w.kind] && !(set && set.noFit)) {
     requestAnimationFrame(autofit);
     fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
   }
@@ -1648,7 +1731,7 @@ function mount(host, w, ctx = {}) {
       k++;
       const v = i => clamp(0.5 + 0.48 * Math.sin(k * 0.45 + i * 1.9), 0.02, 0.99);
       r.sys({up: 'up ' + (k % 24) + 'h ' + p2(k * 7 % 60) + 'm', secs: k * 997, ac: k % 20 < 10, sys: ['cpu', 'ram', 'disk', 'bat'].map((x, i) =>
-        ({k: x, v: v(i), w: v(i) > 0.88}))});
+        ({k: x, v: v(i), w: v(i) > 0.88})), media: Object.assign({}, DEMO_SYS.media, {pos: (k * 4) % 213, upd: Date.now(), playing: k % 30 < 24})});
     }, 450);
   }
   card.addEventListener('contextmenu', e => { if (ctx.onMenu) { e.preventDefault(); ctx.onMenu(w, e); } });
@@ -1741,7 +1824,13 @@ function liquidGlass(card, cw, ch, radius, gap, g) {
 }
 
 const DEMO_SYS = {up: 'up 8h 19m', secs: 29940, ac: false, sys: [{k: 'cpu', v: 0.23, w: false}, {k: 'ram', v: 0.61, w: false},
-                                          {k: 'disk', v: 0.78, w: false}, {k: 'bat', v: 0.87, w: false}]};
+                                          {k: 'disk', v: 0.78, w: false}, {k: 'bat', v: 0.87, w: false}],
+                  media: {title: 'Название трека', artist: 'Исполнитель', app: 'Spotify.exe', playing: true, pos: 74, dur: 213,
+                          upd: 0}};
+DEMO_SYS.media.artSrc = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">' +
+  '<defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="#ff5f6d"/><stop offset="1" stop-color="#5f2c82"/></linearGradient></defs>' +
+  '<rect width="10" height="10" fill="url(#g)"/><circle cx="5" cy="5" r="2.6" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".5"/>' +
+  '<circle cx="5" cy="5" r=".6" fill="#fff" fill-opacity=".7"/></svg>');
 
 /** Свежий конфиг нового пользователя. */
 function defaultConfig() {
@@ -1874,8 +1963,8 @@ function nearestSize(sizes, [c, r]) {
 
 return {PRESETS, SKINS, KINDS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
         mount, resolve, mix, lum, opt, esc, setSkin, migrate, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
-        sizesFor, searchPlaces, applySkinStyle, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
+        sizesFor, searchPlaces, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
         // для наборов стилей (sets.js)
-        _: {R, el, esc, p2, clamp, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
+        _: {R, el, esc, p2, clamp, playerCore, playerName, mediaPos, fmtT, plIc, MEDIA_ART, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
             DAYS_SHORT, MONTHS, MONTHS_GEN, MONTHS_SHORT, DOT, SYNODIC, NEW_MOON, PHASES}};
 })();

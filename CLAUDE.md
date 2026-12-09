@@ -148,10 +148,16 @@
   `segment` (`segSvg`), `binary` (`binSvg`), `words` (`ruNum`/`ruPlural`), `flip` (карточки, анимация смены цифры),
   `neon`, `outline`; циферблаты `FACES` (`drawFace`) — в т.ч. face_roman/rings/minimal/radar.
 
+- **Плеер** (`player`): что играет — Windows SMTC. Программа (`MediaWatch`) держит фоновый PowerShell (`MEDIA_PS`, WinRT
+  GlobalSystemMediaTransportControlsSessionManager, раз в 0,8 с строка JSON; выходит сам, если программы нет), только пока
+  на столе есть «Плеер». Данные — в `sys.media {title, artist, app, playing, pos, dur, upd, art}`, обложка — `{t:'art', id, src}`
+  (data: URL, раз на трек, `DW.MEDIA_ART`). Кнопки → `{t:'media', a: prev|play|next}` → `media_key` (медиаклавиши). Позиция
+  между обновлениями считается в странице (`mediaPos`). 2×2 — обложка на всю карточку; CMD — свой `CS.player`; без автоподгонки.
+
 ## Сообщения оболочка ↔ страница (`chrome.webview`, только `w.html`)
 Страница → `{t:'ready'}`, `{t:'menu'}`, `{t:'text',id,v}`, `{t:'launch',id}` (значок в «Папке»; программа запускает,
 только если id есть в `opt.apps` какой-то папки, а `xxx://` — ещё и в списке приложений ПК), `{t:'alive',ok}` (раз в 10 с — для сторожа); оболочка → `{t:'cfg',w,skin,gap}`,
-`{t:'sys',d:{up,secs,ac,sys:[{k,v,w}]}}` (видам из `SYS_KINDS`: system/uptime/battery). На `ready` оболочка повторяет последнее сообщение (иначе первое теряется).
+`{t:'sys',d:{up,secs,ac,sys:[{k,v,w}],media}}` (видам из `SYS_KINDS`: system/uptime/battery/player), `{t:'art',id,src}`; страница → ещё `{t:'media',a}`. На `ready` оболочка повторяет последнее сообщение (иначе первое теряется).
 
 ## Сетка и «магнит»
 Сетка своя, на весь экран (не значки рабочего стола, с версии конфига 7): квадратные ячейки `cfg.unit` логических px

@@ -423,7 +423,118 @@ def look_of(cfg, look):
 
 
 # виды виджетов, которым оболочка шлёт данные ПК раз в секунду
-SYS_KINDS = ("system", "uptime", "battery")
+SYS_KINDS = ("system", "uptime", "battery", "player")
+
+# «Плеер»: что играет — из Windows (SMTC, как плашка громкости) через PowerShell и WinRT, раз в 0,8 с одной строкой JSON;
+# обложка (base64) — только при смене трека.
+MEDIA_PS = r"""[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); [void]$task.Wait(5000); $task.Result }
+$M = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$P = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+$S = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$mgr = Await ($M::RequestAsync()) $M
+$last = ''
+while ($true) {
+  if (-not (Get-Process -Id PARENT_PID -ErrorAction SilentlyContinue)) { exit }
+  $o = @{}
+  try {
+    $s = $mgr.GetCurrentSession()
+    if ($s) {
+      $p = Await ($s.TryGetMediaPropertiesAsync()) $P
+      $pb = $s.GetPlaybackInfo(); $tl = $s.GetTimelineProperties()
+      $o.title = [string]$p.Title; $o.artist = [string]$p.Artist; $o.album = [string]$p.AlbumTitle
+      $o.app = [string]$s.SourceAppUserModelId
+      $o.playing = ([string]$pb.PlaybackStatus -eq 'Playing')
+      $o.pos = [math]::Round($tl.Position.TotalSeconds, 1); $o.dur = [math]::Round($tl.EndTime.TotalSeconds, 1)
+      $o.upd = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+      $key = $o.app + '|' + $o.title + '|' + $o.artist
+      if ($key -ne $last) {
+        $last = $key; $o.art = ''
+        if ($p.Thumbnail) {
+          try {
+            $st = Await ($p.Thumbnail.OpenReadAsync()) $S
+            $ns = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
+            $ms = New-Object IO.MemoryStream; $ns.CopyTo($ms)
+            if ($ms.Length -lt 3000000) { $o.art = [Convert]::ToBase64String($ms.ToArray()); $o.mime = [string]$st.ContentType }
+            $ns.Dispose()
+          } catch {}
+        }
+      }
+    } else { $last = '' }
+  } catch { $o = @{err = [string]$_} }
+  try { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() } catch { exit }
+  Start-Sleep -Milliseconds 800
+}
+"""
+VK_MEDIA = {"next": 0xB0, "prev": 0xB1, "play": 0xB3}
+
+
+def media_key(a):
+    """Кнопки «Плеера» — медиаклавиши: Windows сама отдаёт их текущему плееру."""
+    vk = VK_MEDIA.get(a)
+    if vk:
+        user32.keybd_event(vk, 0, 0, 0)
+        user32.keybd_event(vk, 0, 2, 0)
+
+
+class MediaWatch:
+    """Фоновый PowerShell, который сообщает, что играет. Работает, только пока на столе есть «Плеер».
+    Поток чтения не трогает Tk: только поля info/art (их читает tick_sys)."""
+
+    def __init__(self):
+        self.proc = None
+        self.info = None
+        self.art = {"id": "", "src": ""}
+        self.fails = 0
+        self.next_try = 0
+
+    def ensure(self, need):
+        if not need:
+            return self.stop()
+        if self.proc and self.proc.poll() is None or time.time() < self.next_try:
+            return
+        self.fails += 1
+        self.next_try = time.time() + min(300, 15 * self.fails)     # упал — запуск снова, всё реже
+        enc = base64.b64encode(MEDIA_PS.replace("PARENT_PID", str(os.getpid())).encode("utf-16-le")).decode()
+        try:
+            self.proc = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                          "-EncodedCommand", enc], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL, creationflags=0x08000000)
+        except OSError:
+            self.proc = None
+            return
+        threading.Thread(target=self.read, args=(self.proc,), daemon=True).start()
+
+    def read(self, proc):
+        for line in proc.stdout:
+            try:
+                o = json.loads(line.decode("utf-8-sig"))
+            except ValueError:
+                continue
+            if not isinstance(o, dict) or o.get("err"):
+                continue
+            self.fails = 0
+            if "art" in o:
+                b, mime = o.pop("art") or "", o.pop("mime", "") or "image/png"
+                self.art = {"id": hashlib.sha1(b.encode()).hexdigest()[:12] if b else "",
+                            "src": f"data:{mime};base64,{b}" if b else ""}
+            if o.get("title") or o.get("app"):
+                o["art"] = self.art["id"]
+                self.info = o
+            else:
+                self.info = None
+        if self.proc is proc:
+            self.info = None
+
+    def stop(self):
+        p, self.proc, self.info = self.proc, None, None
+        if p and p.poll() is None:
+            try:
+                p.kill()
+            except OSError:
+                pass
 
 
 def uptime_text():
@@ -901,6 +1012,7 @@ class WidgetWindow:
         dwm_transparent(self.win)
         self.ready = False
         self.sent = None
+        self.art_sent = None
         self.view = WebView(self.hold.winfo_id(), (W, H), app.site + "/w.html", on_message=self.on_msg)
         self.win.bind("<FocusOut>", lambda e: send_to_bottom(self.win), add="+")
         self.win.after(150, self._place)
@@ -926,11 +1038,14 @@ class WidgetWindow:
         elif t == "ready":
             self.ready = True
             self.sent = None
+            self.art_sent = None
             self.refresh()
             if self.w.get("kind") in SYS_KINDS and self.app.last_sys:
                 self.view.post({"t": "sys", "d": self.app.last_sys})
         elif t == "menu":
             self.app.menu(self.w)
+        elif t == "media" and self.w.get("kind") == "player":
+            media_key(m.get("a"))
         elif t == "launch":
             self.app.launch(m.get("id"))
             self.win.after(400, lambda: send_to_bottom(self.win))   # нажатие активировало виджет — обратно под окна
@@ -1707,6 +1822,7 @@ class App:
         self.snapping = False
         self.last_sys = None
         self._prev_cpu = cpu_times()
+        self.media = MediaWatch()
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.update_info = None            # новый релиз на GitHub (check_update), если есть
         self.look = sys_look()             # тема и акцентный цвет Windows (для «как в Windows»)
@@ -2183,6 +2299,8 @@ class App:
                 self.wins[w["id"]] = WidgetWindow(self, w, rects[w["id"]])
 
     def tick_sys(self):
+        players = [ww for ww in self.wins.values() if ww.w.get("kind") == "player"]
+        self.media.ensure(bool(players))
         if any(ww.w.get("kind") in SYS_KINDS for ww in self.wins.values()):
             i, k, u = cpu_times()
             pi, pk, pu = self._prev_cpu
@@ -2198,7 +2316,12 @@ class App:
             if b is not None:
                 items.append({"k": "bat", "v": round(b, 3), "w": b <= 0.2})
             self.last_sys = {"up": uptime_text(), "sys": items, "secs": kernel32.GetTickCount64() // 1000,
-                             "ac": on_ac()}
+                             "ac": on_ac(), "media": self.media.info}
+            art = self.media.art
+            for ww in players:
+                if ww.ready and ww.art_sent != art["id"]:
+                    ww.art_sent = art["id"]
+                    ww.view.post({"t": "art", "id": art["id"], "src": art["src"]})
             for ww in self.wins.values():
                 if ww.w.get("kind") in SYS_KINDS and ww.ready:
                     ww.view.post({"t": "sys", "d": self.last_sys})
@@ -2371,6 +2494,7 @@ class App:
 
     def quit(self):
         try:
+            self.media.stop()
             self._write(STATE_PATH, self.state)
             if self.editor:
                 self.editor.close()

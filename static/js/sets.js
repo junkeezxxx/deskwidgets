@@ -723,5 +723,28 @@ CS.bigdate = {
   },
 };
 
+CS.player = {
+  options: [['check', 'bar', 'Полоса времени', true], ['check', 'app', 'Название плеера', true]],
+  render(W) {
+    const one = W.rows < 2, {playerCore, playerName, fmtT} = DW._;
+    if (!one) cline(W, 'nowplaying');
+    const out = cout(W, 'c-tbl c-pl');
+    const btn = (a, t) => `<u data-a="${a}">${t}</u>`;
+    return playerCore(W, (m, pos) => {
+      const n = chars(W, W.iw);
+      const ctl = btn('prev', '[|&lt;]') + ' ' + btn('play', m && m.playing ? '[||]' : '[&gt;]') + ' ' + btn('next', '[&gt;|]');
+      if (!m) { out.innerHTML = `<div class="dim">Нет активного плеера.</div><div>${ctl}</div>`; return; }
+      const title = m.title || playerName(m.app), who = [m.artist, W.opt('app') !== false ? playerName(m.app) : ''].filter(Boolean).join(' · ');
+      if (one) { out.innerHTML = `<div>${esc(title)}</div><div>${ctl}</div>`; return; }
+      let bar = '';
+      if (W.opt('bar') !== false && pos != null) {
+        const t = fmtT(pos) + '/' + fmtT(m.dur);
+        bar = `<div class="dim">${cbar(pos / m.dur, Math.max(4, n - t.length - 1))} ${t}</div>`;
+      }
+      out.innerHTML = `<div><b>${esc(title)}</b></div>` + (who ? `<div class="dim">${esc(who)}</div>` : '') + bar + `<div>${ctl}</div>`;
+    });
+  },
+};
+
 DW.SETS.cmd = CS;
 })();

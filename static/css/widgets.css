@@ -419,3 +419,54 @@
 .dw .c-cal{flex:1;line-height:1.3} .dw .c-cal u{text-decoration:none;background:var(--fg);color:var(--solid)}
 .dw .c-day{display:flex;align-items:center;gap:.4em;flex:1;white-space:normal}
 .dw .c-day b{font-weight:700;line-height:1}
+
+/* ---- Плеер: обложка, трек, полоса времени, кнопки ⏮ ⏯ ⏭ */
+.dw .pl{flex:1;min-height:0;display:grid;gap:.35em .8em;align-items:center}
+.dw .pl.wide{grid-template-columns:var(--cs) minmax(0,1fr);grid-template-rows:1fr auto auto;
+  grid-template-areas:"art txt" "art bar" "art ctl"}
+/* 2×2: обложка на всю карточку, поверх — трек и кнопки (как виджет плеера на телефоне) */
+.dw .pl.sq{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"txt" "ctl";gap:.3em;position:relative}
+.dw .pl.sq .pl-art{grid-area:1/1/-1/-1;align-self:stretch;justify-self:stretch;position:absolute;inset:calc(-1 * var(--pad));width:auto;height:auto;border-radius:0;z-index:0}
+.dw .pl.sq.has-art .pl-art::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 20%,rgba(0,0,0,.78))}
+.dw .pl.sq .pl-art i{position:absolute;top:22%;width:30%;height:30%}
+.dw .pl.sq .pl-txt,.dw .pl.sq .pl-ctl{position:relative;z-index:1}
+.dw .pl.sq .pl-txt{justify-content:flex-end}
+.dw .pl.sq.has-art{color:#fff} .dw .pl.sq.has-art .pl-a{color:rgba(255,255,255,.75)}
+.dw .pl.sq.has-art .pl-app{color:rgba(255,255,255,.85)} .dw .pl.sq.has-art .pl-ctl button{color:#fff}
+.dw .pl.sq.has-art .pl-ctl .pl-pp{background:#fff;color:#111}
+.dw .pl.sq .pl-ctl{justify-content:space-between}
+.dw .pl.one{grid-template-columns:var(--cs) minmax(0,1fr) auto;grid-template-areas:"art txt ctl"}
+.dw .pl.noart{grid-template-columns:minmax(0,1fr) auto} .dw .pl.noart.wide{grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"txt" "bar" "ctl";grid-template-rows:1fr auto auto}
+.dw .pl.noart.one{grid-template-areas:"txt ctl"}
+.dw .pl-art{grid-area:art;width:var(--cs);height:var(--cs);border-radius:calc(var(--r) * .55);overflow:hidden;position:relative;
+  background:color-mix(in srgb,var(--fg) 10%,transparent);display:flex;align-items:center;justify-content:center;align-self:center}
+.dw .pl-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.dw .pl.has-art .pl-art img{display:block}
+.dw .pl-art i{width:38%;height:38%;color:var(--sub);opacity:.6} .dw .pl-art i svg{width:100%;height:100%}
+.dw .pl.has-art .pl-art i{display:none}
+.dw .pl-txt{grid-area:txt;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.12em;align-self:stretch}
+.dw .pl.wide .pl-txt{justify-content:flex-end}
+.dw .pl-app{font:.62em var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;margin-bottom:auto}
+.dw .pl-t{font-size:1.05em;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw .pl-a{font-size:.8em;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw .pl.idle .pl-t{color:var(--sub);font-weight:500}
+.dw .pl-bar{grid-area:bar;min-width:0}
+.dw .pl-tr{height:.28em;border-radius:1em;background:color-mix(in srgb,var(--fg) 16%,transparent);overflow:hidden}
+.dw .pl-tr i{display:block;height:100%;width:0;background:var(--accent);border-radius:inherit;transition:width .9s linear}
+.dw .pl-tm{display:flex;justify-content:space-between;font:.58em var(--mono);color:var(--sub);margin-top:.35em;min-height:1.2em}
+.dw .pl-ctl{grid-area:ctl;display:flex;align-items:center;justify-content:center;gap:.4em}
+.dw .pl-ctl button{all:unset;cursor:pointer;color:var(--fg);width:1.7em;height:1.7em;display:flex;align-items:center;
+  justify-content:center;border-radius:50%;transition:background .15s,transform .1s}
+.dw .pl-ctl button svg{width:62%;height:62%}
+.dw .pl-ctl button:hover{background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.dw .pl-ctl button:active{transform:scale(.9)}
+.dw .pl-ctl .pl-pp{width:2.3em;height:2.3em;background:var(--fg);color:var(--solid)}
+.dw .pl-ctl .pl-pp:hover{background:var(--fg);opacity:.85}
+.dw .pl.one .pl-ctl{gap:.15em}
+.dw .pl.one .pl-ctl .pl-pp{width:2em;height:2em}
+.dw.ascii .pl-art,.dw.cmd .pl-art{border-radius:0}
+.dw.ascii .pl-ctl .pl-pp{border-radius:0}
+.dw .c-pl div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .dw .c-pl b{font-weight:600}
+.dw .c-pl u{text-decoration:none;cursor:pointer} .dw .c-pl u:hover{background:var(--fg);color:var(--solid)}
