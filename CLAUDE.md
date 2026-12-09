@@ -83,7 +83,7 @@
   области — клетки и под полосой панели задач (для панели-островка из `windhawk/`). `read_desk` → `desk.full`, `own_grid(rect)`;
   `DW.gridOf(D, unit, full)` (нет `full` — `D.full`); редактор стола (`DeskEditor.area`) тогда на весь монитор.
 - `windhawk/` — тема для Windows 11 Taskbar Styler (`taskbar-styler-theme.yaml`: DockLike + свой вид, click-through)
-  и значок Пуска (`make_assets.py` → `assets/start*.png`, абсолютные пути в теме).
+  и значок Пуска (`make_assets.py` → `assets/win*.png`, абсолютные пути в теме).
 - Значки видов в списке/шапке/окне добавления — пиксельные 16×16 (`PIX_IC` в `app.js`, hex-строки, `kindIcon` → SVG на скруглённой плитке).
 
 ## Файлы

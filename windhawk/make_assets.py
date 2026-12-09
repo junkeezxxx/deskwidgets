@@ -1,26 +1,20 @@
-"""Значок «Пуска» в стиле DeskWidgets: пиксельные окошки Windows.
-Три состояния (как выделение в программе — инверсией):
-  start.png        — обычный: контуры четырёх окошек
-  start-hover.png  — наведение: окошки залиты
-  start-active.png — Пуск открыт: белая плитка, окошки вырезаны
-Запуск: python windhawk/make_assets.py  → windhawk/assets/*.png
+"""Значок «Пуска»: логотип Windows (четыре квадрата), чёткий — рисуется сразу в нужном размере, без масштаба
+(в теме Stretch="None": 1 px картинки = 1 px экрана при 100 %). Три состояния, акцент — красный, как у Nothing:
+  win.png          — обычный: светло-серые квадраты
+  win-hover.png    — наведение: белые квадраты на скруглённой подложке
+  win-active.png  — Пуск открыт: красные квадраты на подложке
+Запуск: python windhawk/make_assets.py [масштаб%]  → windhawk/assets/*.png  (по умолчанию 100; для 125 % — 125)
 """
 import os
 import struct
+import sys
 import zlib
 
-CELL = 8          # px на «пиксель» значка
-SIZE = 27         # клеток в картинке (значок 13×13 по центру — остальное поле)
-OFF = 7
-PANES = [(0, 0), (7, 0), (0, 7), (7, 7)]   # окошки 6×6 с зазором 1
-FG = (0xE6, 0xE6, 0xE6, 255)
-WHITE = (255, 255, 255, 255)
-NONE = (0, 0, 0, 0)
+SS = 4   # сглаживание подложки: подпикселей на пиксель
 
 
-def png(path, px):
-    h, w = len(px), len(px[0])
-    raw = b''.join(b'\0' + b''.join(bytes(c) for c in row) for row in px)
+def png(path, w, h, px):
+    raw = b''.join(b'\0' + b''.join(bytes(px[y * w + x]) for x in range(w)) for y in range(h))
 
     def chunk(t, d):
         return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
@@ -29,34 +23,48 @@ def png(path, px):
                 + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 
-def cells(mode):
-    g = [[NONE] * SIZE for _ in range(SIZE)]
-    if mode == 'active':                          # плитка-инверсия
-        for y in range(OFF - 3, OFF + 16):
-            for x in range(OFF - 3, OFF + 16):
-                g[y][x] = WHITE
-    for px_, py_ in PANES:
-        for y in range(6):
-            for x in range(6):
-                edge = x in (0, 5) or y in (0, 5)
-                gx, gy = OFF + px_ + x, OFF + py_ + y
-                if mode == 'normal':
-                    if edge:
-                        g[gy][gx] = FG
-                elif mode == 'hover':
-                    g[gy][gx] = WHITE
-                else:
-                    g[gy][gx] = NONE
-    return g
+def rrect_cover(x, y, x0, y0, x1, y1, r):
+    """Доля пикселя (x, y), закрытая скруглённым прямоугольником."""
+    n = 0
+    for sy in range(SS):
+        for sx in range(SS):
+            px, py = x + (sx + .5) / SS, y + (sy + .5) / SS
+            if not (x0 <= px <= x1 and y0 <= py <= y1):
+                continue
+            cx = min(max(px, x0 + r), x1 - r)
+            cy = min(max(py, y0 + r), y1 - r)
+            if (px - cx) ** 2 + (py - cy) ** 2 <= r * r:
+                n += 1
+    return n / SS / SS
 
 
-def scale(g):
-    return [[c for c in row for _ in range(CELL)] for row in g for _ in range(CELL)]
+def draw(scale, color, plate):
+    S = round(40 * scale)                     # размер кнопки Пуска
+    sq = round(8 * scale)                     # квадрат логотипа
+    gap = max(1, round(1 * scale))
+    L = 2 * sq + gap
+    o = (S - L) // 2
+    px = []
+    for y in range(S):
+        for x in range(S):
+            a = 0.0
+            if plate:                         # подложка наведения: белая 8 %, скругление 6
+                a = rrect_cover(x, y, 2 * scale, 2 * scale, S - 2 * scale, S - 2 * scale, 6 * scale) * .08
+            c = (255, 255, 255)
+            inx, iny = x - o, y - o
+            if 0 <= inx < L and 0 <= iny < L and (inx < sq or inx >= sq + gap) and (iny < sq or iny >= sq + gap):
+                c, a = color, 1.0
+            px.append((*c, round(a * 255)))
+    return S, px
 
 
 if __name__ == '__main__':
+    scale = (int(sys.argv[1]) if len(sys.argv) > 1 else 100) / 100
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
     os.makedirs(out, exist_ok=True)
-    for name, mode in (('start', 'normal'), ('start-hover', 'hover'), ('start-active', 'active')):
-        png(os.path.join(out, name + '.png'), scale(cells(mode)))
+    for name, color, plate in (('win', (0xE6, 0xE6, 0xE6), False),
+                               ('win-hover', (255, 255, 255), True),
+                               ('win-active', (0xD7, 0x19, 0x21), True)):
+        S, px = draw(scale, color, plate)
+        png(os.path.join(out, name + '.png'), S, S, px)
     print('> готово:', out)

@@ -1,7 +1,7 @@
 # DeskWidgets — панель задач островком по центру, CMD + Nothing.
 # Для мода Windows 11 Taskbar Styler (Windhawk): Settings → Textual mode → заменить всё этим текстом → Save settings.
 # Основа — встроенная тема DockLike (центр, ширина по значкам), поверх — свой вид:
-# чёрный фон, рамка 1 px, прямые углы, индикаторы-точки (активная — красная, как у Nothing), моно-шрифт.
+# чёрный фон, рамка 1 px, скруглённые углы островка, индикаторы-точки (активная — красная, как у Nothing), моно-шрифт.
 # Пустые края панели прозрачны и пропускают мышь (clickThroughTaskbar) — там виджеты DeskWidgets
 # (в программе: Настройки → «Сетка на весь экран — и под панелью задач»).
 # Пути к картинкам Пуска — папка windhawk\assets этого репозитория; переложишь папку — поправь пути.
@@ -12,10 +12,10 @@ styleConstants:
   - DockTopGap=4
   - DockBottomGap=4
 controlStyles:
-  # островок: прямые углы, рамка как у окна cmd
+  # островок: скруглённые углы, рамка 1 px
   - target: Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid
     styles:
-      - CornerRadius=0
+      - CornerRadius=8
       - BorderThickness=1
       - BorderBrush:=<SolidColorBrush Color="#FF3A3A3A" />
   - target: Rectangle#BackgroundStroke
@@ -26,15 +26,16 @@ controlStyles:
     styles:
       - Background:=<SolidColorBrush Color="#F20C0C0C" />
       - BorderThickness=1
+      - CornerRadius=8
       - BorderBrush:=<SolidColorBrush Color="#FF3A3A3A" />
       - Margin=0,4,6,4
-  # кнопки — прямые углы
+  # кнопки — скругление 4
   - target: Taskbar.TaskListButtonPanel > Border#BackgroundElement
     styles:
-      - CornerRadius=0
+      - CornerRadius=4
   - target: Taskbar.TaskListLabeledButtonPanel > Border#BackgroundElement
     styles:
-      - CornerRadius=0
+      - CornerRadius=4
   # индикатор запущенной программы — квадратная точка; активная — красная (Nothing)
   - target: Taskbar.TaskListLabeledButtonPanel@RunningIndicatorStates > Rectangle#RunningIndicator
     styles:
@@ -45,16 +46,16 @@ controlStyles:
       - RadiusY=0
       - Fill@ActiveRunningIndicator=#FFD71921
       - Width@ActiveRunningIndicator=3
-  # Пуск — пиксельные окошки, три состояния
+  # Пуск — логотип Windows в натуральный размер (Stretch=None — без размытия); активный — красный
   - target: Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel@CommonStates > Grid > Border#BackgroundElement, Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel@CommonStates > Border#BackgroundElement
     styles:
-      - CornerRadius=0
-      - Background@InactiveNormal:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start.png" />
-      - Background@InactivePointerOver:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-hover.png" />
-      - Background@InactivePressed:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
-      - Background@ActiveNormal:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
-      - Background@ActivePointerOver:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
-      - Background@ActivePressed:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - CornerRadius=6
+      - Background@InactiveNormal:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start.png" />
+      - Background@InactivePointerOver:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-hover.png" />
+      - Background@InactivePressed:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@ActiveNormal:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@ActivePointerOver:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@ActivePressed:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
   - target: Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel > Grid > Microsoft.UI.Xaml.Controls.AnimatedVisualPlayer#Icon, Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel > Microsoft.UI.Xaml.Controls.AnimatedVisualPlayer#Icon
     styles:
       - Visibility=Collapsed
