@@ -326,30 +326,13 @@ function kindIcon(kind) {
     `<path class="pi-fg" d="${d}"/></svg>`);
 }
 let pickId = null;   // выбранный щелчком — мигнёт один раз (а не при каждой правке)
-// порядок в списке: свой (перетаскиванием) или по признаку; выбор запоминается
-const WSORTS = [['own', 'свой порядок'], ['name', 'по названию'], ['kind', 'по виду'], ['size', 'по размеру'],
-                ['place', 'по месту на столе']];
-let wsort = localStorage.getItem('dw_wsort') || 'own';
-function sortedWidgets() {
-  const ru = (a, b) => a.localeCompare(b, 'ru');
-  const by = {name: (a, b) => ru(wname(a), wname(b)), kind: (a, b) => ru(K[a.kind].title, K[b.kind].title) || ru(wname(a), wname(b)),
-              size: (a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1] || ru(wname(a), wname(b)),
-              place: (a, b) => a.gy - b.gy || a.gx - b.gx}[wsort];
-  return by ? cfg.widgets.slice().sort(by) : cfg.widgets;
-}
-function sortSelect() {
-  const s = $('#wsort');
-  if (s.options.length) return;
-  for (const [k, n] of WSORTS) s.add(new Option(n, k, false, k === wsort));
-  s.onchange = () => { wsort = s.value; localStorage.setItem('dw_wsort', wsort); renderList(); };
-}
+// порядок в списке — как в cfg.widgets, меняется перетаскиванием строк
 let dragId = null;
 function renderList() {
-  sortSelect();
   const L = $('#list');
   L.innerHTML = '';
-  L.classList.toggle('own', wsort === 'own');
-  for (const w of sortedWidgets()) {
+  L.classList.add('own');
+  for (const w of cfg.widgets) {
     const d = document.createElement('div');
     d.className = 'li' + (w.id === sel ? ' on' : '') + (w.id === pickId ? ' pick' : '');
     d.style.setProperty('--i', L.children.length);
@@ -359,7 +342,7 @@ function renderList() {
     d.onclick = () => { sel = pickId = w.id; renderList(); renderEditor(); };
     d.querySelector('.tt b').ondblclick = e => { e.stopPropagation(); renameInline(d, w); };
     d.querySelector('.rn-b').onclick = e => { e.stopPropagation(); renameInline(d, w); };
-    if (wsort === 'own') {           // свой порядок — перетаскиванием строк
+    {                                 // порядок — перетаскиванием строк
       d.draggable = true;
       d.ondragstart = e => { dragId = w.id; d.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; };
       d.ondragend = () => { dragId = null; L.querySelectorAll('.li').forEach(x => x.classList.remove('drag', 'over-t', 'over-b')); };
