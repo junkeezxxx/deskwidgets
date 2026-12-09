@@ -1667,7 +1667,7 @@ function mount(host, w, ctx = {}) {
   const mono = isMono(font) ? `'${font}',${MONO}` : skin === 'ios' ? SANS : MONO;
   const radius = K.round ? Math.min(cw, ch) / 2 : Math.min(st.radius, cw / 2, ch / 2);
 
-  const card = el('div', `dw ${skin}${set ? ' set-' + skinKey : ''}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''}${skinKey === 'cmd' ? ' cmd' : ''} k-${w.kind}`);
+  const card = el('div', `dw ${skin}${set ? ' set-' + skinKey : ''}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''}${skinKey === 'cmd' && !K.bare ? ' cmd' : ''} k-${w.kind}`);   // у фото (bare) углы — только своё скругление
   const css = {'--f': f, '--card': transparent || glass ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
     '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--line': t.line, '--note': t.note,
     '--art': t.art, '--track': mix(t.solid || t.card, t.fg, 0.14), '--off': mix(t.solid || t.card, t.fg, 0.24), '--font': fontCss, '--mono': mono,
