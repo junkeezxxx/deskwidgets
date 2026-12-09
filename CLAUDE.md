@@ -31,8 +31,8 @@
   виджет под курсором (настроить/дублировать/удалить), добавить, расставить, разделы, перезапуск, `{t:'hide'}` — в трей, выход.
 - Настройщик ↔ окно программы: `hello` → `{t:'state', autostart, data}`; страница шлёт `theme` (цвета шапки
   `TitleBar.recolor`; при создании окна — `THEME_BAR[cfg.app_theme]`), `autostart`, `rebuild`, `open_data`, `quit`, `edit`.
-- Разделы настройщика: Виджеты (две панели `.panel` на всю высоту, у каждой шапка `.ph`, своя прокрутка `.pb` и низ `.pf` с действиями; «+ Добавить» — окно `#dlg`: вид → для `STYLE_STEP`
-  clock/system/progress ещё и стиль плитками с предпросмотром), Оформление (стили виджетов + темы окна `THEMES`:
+- Разделы настройщика: Виджеты (две панели `.panel` на всю высоту, у каждой шапка `.ph`, своя прокрутка `.pb` и низ `.pf` с действиями; «+ Добавить» — окно `#dlg`: вид → `configNew` — тот же
+  `buildEditor`, что у виджета (стиль, размер, параметры, расцветка), черновик добавляется кнопкой «+ Добавить на стол»), Оформление (стили виджетов + темы окна `THEMES`:
   `html[data-theme]` в `app.css`, выбор в localStorage `dw_theme` и `cfg.app_theme`), Программа (сетка, запуск, данные).
 - Порт встроенного сайта — `_LocalServer` без SO_REUSEADDR и с SO_EXCLUSIVEADDRUSE (иначе на Windows второй процесс
   тихо занимал тот же порт).
@@ -88,7 +88,7 @@
   нет; GET — список для настройщика; файл `data/desk/<uid>.apps.json`), `desk/appicons` (PUT `{icons:{sha1: base64 png}}`,
   sha1 проверяется), `appicon/<sha1>.png` — значок без входа (`data/appicons/`, общий для всех). Фото, на которые не ссылается конфиг, удаляются при PUT конфига (`pics_gc`, старше 10 мин).
   Статика с `Cache-Control: no-cache`.
-- `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/nothing/ios/glass, `FACES`, цифры `D3/D7`, `ART`,
+- `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/cmd/nothing/ios (Liquid Glass — не стиль, а настройка `style.glass`; старый `skin:'glass'` → ios), `FACES`, цифры `D3/D7`, `ART`,
   `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage); `folder` — папка приложений как на телефоне (`opt.apps = [{id,name,ic}]`, сетка значков
   подбирается под размер, не влезло — «+k»; заголовок/«+k» раскрывают все значки поверх карточки; нажатие →
   `ctx.onLaunch(app)`; выбор в настройщике — `appsPicker` в `app.js`, сам просит ПК прислать список, если он старше 10 мин);

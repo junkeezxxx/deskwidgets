@@ -47,9 +47,6 @@ const SKINS = {
   ios:     {name: 'iOS', hint: 'крупный шрифт, кольца', tags: ['dark', 'round'],
             style: {preset: 'ios', font: 'sans', radius: 26, frame: false}, kind_preset: {weather: 'ios_blue'},
             opt: {'clock.digits': 'analog', 'system.bars': 'capsule', 'calendar.past': false}},
-  glass:   {name: 'Liquid Glass', hint: 'жидкое стекло поверх обоев', tags: ['glass', 'round'],
-            style: {preset: 'glass', font: 'sans', radius: 30, frame: false, glass: true}, kind_preset: {},
-            opt: {'clock.digits': 'analog', 'system.bars': 'capsule', 'progress.bars': 'capsule', 'calendar.past': false}},
 };
 SKINS.ios.opt['progress.bars'] = 'capsule';
 /** Свои наборы виджетов у стилей: SETS[skin][kind] = {render(W), options?, sizes?} — заполняет sets.js.
@@ -1553,8 +1550,8 @@ function lookOf(cfg, sys) {
           accent: a === 'system' ? sys.accent || null : /^#[0-9a-f]{6}$/i.test(a || '') ? a : null};
 }
 function mount(host, w, ctx = {}) {
-  // glass рисуется как ios, cmd — как ascii (плюс свой класс .cmd)
-  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : 'ascii'), skin = {glass: 'ios', cmd: 'ascii'}[skinKey] || skinKey;
+  // cmd рисуется как ascii (плюс свой класс .cmd); «жидкое стекло» — настройка оформления (st.glass)
+  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : ctx.skin === 'glass' ? 'ios' : 'ascii'), skin = skinKey === 'cmd' ? 'ascii' : skinKey;
   const K = KINDS[w.kind] || KINDS.notes;
   let st = Object.assign({}, DEFAULT_STYLE, w.style || {});
   // общий вид: тема как в Windows (светлая/тёмная пара пресета) и акцентный цвет для всех виджетов
@@ -1799,7 +1796,9 @@ function setWidgetSkin(w, key, cfg) {
 function migrate(cfg) {
   cfg = cfg || defaultConfig();
   cfg.widgets = (cfg.widgets || []).filter(w => KINDS[w.kind] || w.kind === 'web');
+  if (cfg.skin === 'glass') cfg.skin = 'ios';     // стиля Liquid Glass больше нет — стекло осталось настройкой виджета
   for (const w of cfg.widgets) {
+    if (w.skin === 'glass') w.skin = 'ios';
     if (w.kind === 'web' && w.opt && w.opt.page && w.opt.page !== 'custom' && KINDS[w.opt.page]) { w.kind = w.opt.page; delete w.opt.page; }
     w.opt = w.opt || {};
     w.style = Object.assign({}, DEFAULT_STYLE, w.style || {});

@@ -287,6 +287,8 @@ html:not(.in-app) .shell-only { display: none !important; }
   background: var(--field); border-radius: 10px; color: var(--accent); font-weight: 700; font-size: 12px; }
 .kind b { display: block; } .kind span { color: var(--muted); font-size: 12px; line-height: 1.35; display: block; }
 .dlg .tiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.add-foot { position: sticky; bottom: -22px; margin: 16px -24px -22px; padding: 12px 24px; display: flex; gap: 10px;
+  justify-content: flex-end; background: var(--card); border-top: 1px solid var(--border-2); z-index: 2; }
 
 /* темы приложения */
 .themes { display: flex; gap: 12px; flex-wrap: wrap; }

@@ -445,32 +445,39 @@ function openAdd() {
     d.className = 'kind';
     d.style.setProperty('--i', g.children.length);
     d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
-    d.onclick = () => tileOpt(k) ? pickStyle(k) : (closeDlg(), addWidget(k));
+    d.onclick = () => configNew(k);
     g.append(d);
   }
   dlgBox.append(g);
   dlg.classList.remove('hidden');
 }
-/** Шаг 2: стиль нового виджета — плитки с живым предпросмотром (как в настройках виджета). */
-function pickStyle(kind) {
-  killTiles();
-  const o = tileOpt(kind), key = o[1];
-  dlgBox.innerHTML = '';
-  dlgBox.append(dlgHead('> ' + K[kind].title + ': стиль', openAdd));
-  const tiles = document.createElement('div');
-  tiles.className = 'tiles';
-  const base = newWidget(kind);
-  for (const [v, n] of o[4]) {
-    const tw = Object.assign({}, base, {id: 'add_' + v, opt: {[key]: v}});
-    fixSize(tw);
-    const t = document.createElement('div');
-    t.className = 'tile';
-    t.append(previewTile(tw, 180, 100));
-    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(n)}</span>`);
-    t.onclick = () => { closeDlg(); addWidget(kind, {[key]: v}); };
-    tiles.append(t);
-  }
-  dlgBox.append(tiles);
+/** Шаг 2: новый виджет до добавления — стиль, расцветка, размер и все параметры, с живым предпросмотром. */
+function configNew(kind) {
+  const w = newWidget(kind);
+  fixSize(w);
+  const draw = () => {
+    killTiles();
+    const top = dlgBox.scrollTop;
+    dlgBox.innerHTML = '';
+    dlgBox.append(dlgHead('> ' + K[kind].title + ': настройка', openAdd));
+    const E = document.createElement('div');
+    E.className = 'add-ed';
+    const foot = document.createElement('div');
+    foot.className = 'add-foot';
+    const ok = document.createElement('button');
+    ok.className = 'btn blue';
+    ok.textContent = '+ Добавить на стол';
+    ok.onclick = () => { closeDlg(); placeWidget(w); };
+    const back = document.createElement('button');
+    back.className = 'btn';
+    back.textContent = 'Отмена';
+    back.onclick = closeDlg;
+    foot.append(back, ok);
+    dlgBox.append(E, foot);
+    buildEditor(E, w, {draft: true, rerender: draw, save: () => {}});
+    dlgBox.scrollTop = top;
+  };
+  draw();
 }
 $('#add').onclick = openAdd;
 function freeSpot(c, r) {
@@ -489,12 +496,15 @@ function newWidget(kind, opt) {
 function addWidget(kind, opt) {
   const w = newWidget(kind, opt);
   fixSize(w);
+  placeWidget(w);
+}
+function placeWidget(w) {
   [w.gx, w.gy] = freeSpot(...w.size);
   cfg.widgets.push(w);
   sel = w.id;
   save();
   render();
-  toast('добавлено: ' + K[kind].title.toLowerCase() + ' — переставить можно в «Расставить на столе»');
+  toast('добавлено: ' + wname(w).toLowerCase() + ' — переставить можно в «Расставить на столе»');
 }
 
 // ------------------------------------------------------------------ редактор
@@ -802,8 +812,12 @@ function renderEditor() {
     E.querySelector('button').onclick = openAdd;
     return;
   }
-  const kind = K[w.kind];
-  const changed = (full) => { save(); if (full) { renderList(); renderEditor(); } else { renderList(); drawPreview(); } };
+  buildEditor(E, w, {acts, rerender: renderEditor, save: () => { save(); renderList(); }});
+}
+/** Настройки виджета w в контейнере E: предпросмотр, стиль, размер, параметры, оформление.
+ *  ed.draft — новый виджет в окне добавления (его ещё нет на столе): без «всем виджетам» и «Удалить». */
+function buildEditor(E, w, ed) {
+  const changed = (full) => { ed.save(); if (full) ed.rerender(); else drawPreview(); };
 
   // предпросмотр в настоящем размере (уменьшается, если не влезает) + проигрывание анимаций
   const pv = document.createElement('div');
@@ -835,8 +849,35 @@ function renderEditor() {
                                margin: `${-(H - H * k) / 2}px ${-(W - W * k) / 2}px`});
     host.innerHTML = '';
     preview = DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w),
-      onText: (id, v) => { w.text = v; save(); }});
+      onText: (id, v) => { w.text = v; ed.save(); }});
   }
+
+  // стиль этого виджета: общий или свой (у стиля может быть свой набор виджетов)
+  const cs = card('// стиль этого виджета');
+  const stiles = document.createElement('div');
+  stiles.className = 'tiles';
+  const own = w.skin && DW.SKINS[w.skin] ? w.skin : '';
+  for (const k of [''].concat(Object.keys(DW.SKINS))) {
+    const t = document.createElement('div');
+    t.className = 'tile' + (k === own ? ' on' : '');
+    const tw = JSON.parse(JSON.stringify(w));
+    tw.id = w.id + '_s' + (k || 'all');
+    DW.setWidgetSkin(tw, k, cfg);
+    t.append(previewTile(tw, 150, 84));
+    const nm = k ? DW.SKINS[k].name : 'как у всех · ' + (DW.SKINS[cfg.skin] || {name: ''}).name;
+    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(nm)}</span>`);
+    t.title = k ? DW.SKINS[k].hint : 'общий стиль из «Оформления» — меняется вместе со всеми';
+    t.onclick = () => {
+      if (k === own) return;
+      const before = w.size.join();
+      DW.setWidgetSkin(w, k, cfg);
+      toast('стиль виджета: ' + nm + (w.size.join() !== before ? ' · размер ' + w.size.join('×') : ''));
+      changed(true);
+    };
+    stiles.append(t);
+  }
+  cs.append(stiles);
+  E.append(cs);
 
   // размер
   const c1 = card('// ' + wname(w).toLowerCase() + ' · размер');
@@ -870,32 +911,6 @@ function renderEditor() {
   E.append(c1);
 
   // параметры вида; «визуальные» — плитками с предпросмотром
-  // стиль этого виджета: общий или свой (у стиля может быть свой набор виджетов)
-  const cs = card('// стиль этого виджета');
-  const stiles = document.createElement('div');
-  stiles.className = 'tiles';
-  const own = w.skin && DW.SKINS[w.skin] ? w.skin : '';
-  for (const k of [''].concat(Object.keys(DW.SKINS))) {
-    const t = document.createElement('div');
-    t.className = 'tile' + (k === own ? ' on' : '');
-    const tw = JSON.parse(JSON.stringify(w));
-    tw.id = w.id + '_s' + (k || 'all');
-    DW.setWidgetSkin(tw, k, cfg);
-    t.append(previewTile(tw, 150, 84));
-    const nm = k ? DW.SKINS[k].name : 'как у всех · ' + (DW.SKINS[cfg.skin] || {name: ''}).name;
-    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(nm)}</span>`);
-    t.title = k ? DW.SKINS[k].hint : 'общий стиль из «Оформления» — меняется вместе со всеми';
-    t.onclick = () => {
-      if (k === own) return;
-      const before = w.size.join();
-      DW.setWidgetSkin(w, k, cfg);
-      toast('стиль виджета: ' + nm + (w.size.join() !== before ? ' · размер ' + w.size.join('×') : ''));
-      changed(true);
-    };
-    stiles.append(t);
-  }
-  cs.append(stiles);
-  E.append(cs);
 
   const opts = DW.optionsFor(w.kind, DW.skinOf(w, cfg.skin));
   if (opts.length) {
@@ -968,7 +983,7 @@ function renderEditor() {
   const themes = document.createElement('div');
   themes.className = 'tiles';
   const pbar = sortBar('presets', [['all', 'все'], ['dark', 'тёмные'], ['light', 'светлые']],
-    [['def', 'как есть'], ['name', 'по названию'], ['lum', 'по яркости']], () => renderEditor());
+    [['def', 'как есть'], ['name', 'по названию'], ['lum', 'по яркости']], () => ed.rerender());
   c3.append(pbar.el);
   const pl = Object.entries(DW.PRESETS).filter(([, p]) => !p.hidden &&
     (pbar.f === 'all' || (pbar.f === 'light') === (DW.lum(p.card) > 0.5)));
@@ -1032,8 +1047,7 @@ function renderEditor() {
   del.onclick = () => delWidget(w);
   del.textContent = '✕  Удалить';
   r3.append(all);
-  acts.append(del);
-  c3.append(r3);
+  if (!ed.draft) { ed.acts.append(del); c3.append(r3); }
   E.append(c3);
   requestAnimationFrame(drawPreview);
 }
@@ -1219,7 +1233,7 @@ function renderGeneral() {
   const S = $('#skins');
   S.innerHTML = '';
   const sb = sortBar('skins', [['all', 'все'], ['set', 'свой набор виджетов'], ['mono', 'консольные'], ['dots', 'точечные'],
-    ['round', 'скруглённые'], ['glass', 'стекло']], [['def', 'как есть'], ['name', 'по названию'], ['cur', 'выбранный первым']],
+    ['round', 'скруглённые']], [['def', 'как есть'], ['name', 'по названию'], ['cur', 'выбранный первым']],
     () => renderGeneral());
   $('#skins-bar').innerHTML = '';
   $('#skins-bar').append(sb.el);
