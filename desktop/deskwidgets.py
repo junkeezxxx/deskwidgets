@@ -394,6 +394,34 @@ def on_ac():
     return bool(kernel32.GetSystemPowerStatus(ctypes.byref(s)) and s.ACLineStatus == 1)
 
 
+def sys_look():
+    """Тема Windows для приложений (светлая/тёмная) и акцентный цвет: {"light": bool, "accent": "#rrggbb" | None}."""
+    out = {"light": False, "accent": None}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            out["light"] = bool(winreg.QueryValueEx(k, "AppsUseLightTheme")[0])
+    except OSError:
+        pass
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as k:
+            try:
+                v = winreg.QueryValueEx(k, "AccentColor")[0]                  # ABGR
+                out["accent"] = "#%02x%02x%02x" % (v & 255, (v >> 8) & 255, (v >> 16) & 255)
+            except OSError:
+                v = winreg.QueryValueEx(k, "ColorizationColor")[0]            # ARGB
+                out["accent"] = "#%06x" % (v & 0xFFFFFF)
+    except OSError:
+        pass
+    return out
+
+
+def look_of(cfg, look):
+    """Как DW.lookOf в core.js: общий акцент (свой цвет или как в Windows) и тема, если включено «как в Windows»."""
+    a = cfg.get("accent") or ""
+    return {"light": look["light"] if cfg.get("follow_system") else None,
+            "accent": look.get("accent") if a == "system" else a if re.fullmatch(r"#[0-9a-fA-F]{6}", a) else None}
+
+
 # виды виджетов, которым оболочка шлёт данные ПК раз в секунду
 SYS_KINDS = ("system", "uptime", "battery")
 
@@ -692,11 +720,6 @@ class WebView:
             if WebView.on_crash:
                 WebView.later(lambda k=kind.value: WebView.on_crash(self, k), 0.5)
 
-    def navigate(self, url):
-        self.url = url
-        if self.wv and not self.closed:
-            _com(self.wv, 5, [wintypes.LPCWSTR], url)
-
     def _retry(self):
         if self.wv and not self.closed:
             _com(self.wv, 5, [wintypes.LPCWSTR], self.url)
@@ -891,7 +914,7 @@ class WidgetWindow:
     def payload(self):
         a, s = self.app, self.app.scale
         return {"t": "cfg", "w": self.w, "skin": a.cfg.get("skin", "ascii"), "gap": a.gap() / s,
-                "glass": a.glass_ctx(self.geo)}
+                "glass": a.glass_ctx(self.geo), "look": look_of(a.cfg, a.look)}
 
     def on_msg(self, m):
         t = m.get("t")
@@ -1496,7 +1519,7 @@ class SettingsWindow:
         if t == "hello":
             a.check_updates(repeat=False)
             self.view.post({"t": "state", "token": "local", "login": None, "autostart": autostart_get(), "data": DATA_DIR,
-                            "version": VERSION, "update": a.update_info})
+                            "version": VERSION, "update": a.update_info, "look": a.look})
         elif t == "edit":
             a.edit_desk()
         elif t == "theme" and m.get("bar"):
@@ -1686,6 +1709,7 @@ class App:
         self._prev_cpu = cpu_times()
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.update_info = None            # новый релиз на GitHub (check_update), если есть
+        self.look = sys_look()             # тема и акцентный цвет Windows (для «как в Windows»)
         self.updating = False
         self.update_at = 0                 # когда последний раз спрашивали GitHub
         self.desk = self.read_desk()
@@ -1717,6 +1741,21 @@ class App:
         self.root.after(200, self.pump)
         self.root.after(1000, self.tick_sys)
         self.root.after(700, self.watch_flag)
+        self.root.after(3000, self.watch_look)
+
+    def watch_look(self):
+        """Раз в 3 с: сменили тему или акцентный цвет Windows — виджеты и окно программы перерисовываются."""
+        try:
+            look = sys_look()
+            if look != self.look:
+                self.look = look
+                for ww in self.wins.values():
+                    ww.refresh()
+                if self.settings:
+                    self.settings.view.post({"t": "look", "look": look})
+        except Exception as ex:
+            print("look:", ex, file=sys.stderr)
+        self.root.after(3000, self.watch_look)
 
     def start(self):
         """Показать виджеты, когда рабочий стол готов: при автозапуске программа может стартовать раньше
@@ -1900,7 +1939,8 @@ class App:
                 "grid": own_grid(work, s, (cfg or self.cfg).get("unit"))}
 
     def desk_info(self):
-        return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], answered=self.state.get("answered", 0))
+        return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], answered=self.state.get("answered", 0),
+                    look=self.look)
 
     def send_desk(self):
         self.request("PUT", "/api/desk", {"info": self.desk_info()})

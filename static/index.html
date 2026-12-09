@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=26">
-<link rel="stylesheet" href="/css/app.css?v=26">
+<link rel="stylesheet" href="/css/widgets.css?v=27">
+<link rel="stylesheet" href="/css/app.css?v=27">
 </head>
 <body>
 <!-- заставка при входе (js/intro.js) -->
 <div id="intro"><pre></pre></div>
-<script src="/js/intro.js?v=26"></script>
+<script src="/js/intro.js?v=27"></script>
 
 <!-- вход -->
 <section id="auth" class="hidden">
@@ -75,7 +75,8 @@
       </div>
       <div class="cols">
         <section class="panel list-col">
-          <div class="ph"><span class="pt">Виджеты · на столе <b id="count"></b></span></div>
+          <div class="ph"><span class="pt">Виджеты · на столе <b id="count"></b></span>
+            <select id="wsort" title="Порядок в списке; «свой порядок» — перетаскивай строки"></select></div>
           <div class="pb" id="list"></div>
           <div class="pf"><button class="btn blue wide" id="add">+ Добавить виджет</button></div>
         </section>
@@ -93,9 +94,18 @@
       <div class="head"><h1>&gt; Оформление<span class="cur">_</span></h1></div>
       <div class="card">
         <div class="cap">// стиль всех виджетов</div>
-        <p class="muted">Меняет вид всех виджетов сразу: цвета, шрифты, скругление, вид цифр и полос. Отдельный виджет
-          потом можно перекрасить в его настройках.</p>
+        <p class="muted">Меняет вид всех виджетов сразу. Стили с пометкой [набор] — это свои виджеты, а не перекраска:
+          другие цифры, графики, раскладка. Отдельный виджет потом можно перекрасить в его настройках.</p>
+        <div id="skins-bar"></div>
         <div class="skins" id="skins"></div>
+      </div>
+      <div class="card">
+        <div class="cap">// акцент и система</div>
+        <p class="muted">Акцентный цвет — для всех виджетов сразу (точки, стрелки, выделение). Свой цвет у отдельного
+          виджета важнее.</p>
+        <div class="accents" id="accents"></div>
+        <div class="sw-line"><span id="follow-sw"></span><div><b>Светлая / тёмная — как в Windows</b>
+          <div class="muted" id="follow-info"></div></div></div>
       </div>
       <div class="card">
         <div class="cap">// тема приложения</div>
@@ -155,7 +165,8 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=26"></script>
-<script src="/js/app.js?v=26"></script>
+<script src="/js/core.js?v=27"></script>
+<script src="/js/sets.js?v=27"></script>
+<script src="/js/app.js?v=27"></script>
 </body>
 </html>

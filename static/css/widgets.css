@@ -310,3 +310,112 @@
 @keyframes dw-cur{50%{opacity:0}}
 .dw.cmd .cal .today{border-radius:0}
 .dw.cmd .sbar i,.dw.cmd .sbar{border-radius:0}
+
+/* ================================================================ набор Nothing OS (sets.js) */
+.dw.set-nothing{font-family:var(--sans)}
+.dw.set-nothing .nl{font:.6em/1.45 var(--mono);letter-spacing:.12em;color:var(--fg);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;display:block}
+.dw.set-nothing .nl.sub{color:var(--sub)} .dw.set-nothing .nl.wide{letter-spacing:.32em}
+.dw.set-nothing .rdot{display:inline-block;flex:none;width:.5em;height:.5em;border-radius:50%;background:var(--red)}
+.dw.set-nothing .n-thin{font-family:var(--thin);font-weight:200;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.dw.set-nothing svg{display:block}
+/* часы */
+.dw .n-clk{justify-content:space-between}
+.dw .n-dt{display:flex;flex-direction:column}
+.dw .n-mid{flex:1;display:flex;align-items:center;min-height:0}
+.dw .n-gr{display:flex;align-items:center;justify-content:space-between;gap:.6em}
+.dw .n-frow{flex:1;display:flex;align-items:center;justify-content:space-between;gap:.8em;min-height:0}
+.dw .n-fdt{display:flex;flex-direction:column;align-items:flex-end;min-width:0}
+.dw .n-top{display:flex;justify-content:space-between;align-items:flex-start;gap:.6em;flex:1;min-height:0}
+.dw .n-top small{font-size:.3em;margin-left:.1em;vertical-align:1.6em;color:var(--sub)}
+.dw .n-day{font-family:var(--thin);font-weight:300;color:var(--sub);white-space:nowrap}
+.dw .n-bar{flex:none;margin-top:.3em} .dw .n-info{display:flex;justify-content:space-between;gap:.5em;margin-top:.3em}
+.dw .n-info .nl{color:var(--sub)}
+.dw .n-stack{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;min-height:0}
+.dw .n-stack b{font-family:var(--thin);font-weight:200;font-size:1em;font-variant-numeric:tabular-nums}
+.dw .n-stack i{display:flex;gap:.18em;margin:.16em 0} .dw .n-stack u{width:.1em;height:.1em;border-radius:50%;background:var(--sub)}
+.dw .n-stack span{font-family:var(--thin);font-weight:200;font-size:.42em;color:var(--sub);margin-top:.15em}
+.dw .n-hrow{flex:1;display:flex;align-items:center;justify-content:center;gap:1em;min-height:0}
+.dw .n-side{display:flex;flex-direction:column;gap:.15em;min-width:0}
+.dw .n-side .nl{font-size:1em} .dw .n-side .nl.r{color:var(--red)} .dw .n-side b{font-size:2.6em}
+/* погода */
+.dw .n-wsm{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:0}
+.dw .n-wsm .ct{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dw .n-wtop{display:flex;align-items:center;gap:1em;flex:none;min-height:0}
+.dw .n-wtop .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:.35em}
+.dw .n-wtop .ds{display:flex;flex-direction:column}
+.dw .n-graph{flex:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:0;margin-top:.4em}
+.dw .n-graph .hl{position:relative;height:1.5em;margin-top:.3em}
+.dw .n-graph .hl span{position:absolute;transform:translateX(-50%);font:.55em var(--mono);color:var(--sub);white-space:nowrap}
+.dw .n-graph .hl span:first-child{transform:none} .dw .n-graph .hl span:last-child:not(:first-child){transform:translateX(-100%)}
+/* система */
+.dw .n-sys{flex:1;display:flex;min-height:0}
+.dw .n-sliders{justify-content:space-around;align-items:stretch}
+.dw .n-sliders .c{flex:1;display:flex;flex-direction:column;align-items:center;gap:.25em}
+.dw .n-sliders .c b{font:200 1.1em var(--thin)}
+.dw .n-chart{flex-direction:column;justify-content:space-between}
+.dw .n-chart .hd2{display:flex;justify-content:space-between;gap:.6em}
+.dw .n-dots,.dw .n-prog{flex-direction:column;justify-content:space-around;gap:.3em}
+.dw .n-prog{flex:1;display:flex;min-height:0}
+.dw .n-dots .r,.dw .n-prog .r{display:flex;flex-direction:column;gap:.15em}
+.dw .n-dots .rl,.dw .n-prog .rl{display:flex;justify-content:space-between;gap:.5em}
+.dw .n-dots .warn .nl{color:var(--red)}
+/* календарь */
+.dw .n-cbig{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+.dw .n-cbig .n{flex:1;display:flex;align-items:center;min-height:0}
+.dw .n-chd{display:flex;justify-content:space-between;align-items:center;flex:none;margin-bottom:.4em}
+.dw .n-cal{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;align-items:center;justify-items:center;
+  font:.74em var(--mono);min-height:0}
+.dw .n-cal .w{color:var(--sub);font-size:.8em} .dw .n-cal .past{color:var(--off)} .dw .n-cal .we{color:var(--sub)}
+.dw .n-cal .d{width:2em;height:2em;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.dw .n-cal .today{background:var(--fg);color:var(--solid);font-weight:700}
+/* заметки */
+.dw .n-nhd b{font:600 .95em var(--mono);letter-spacing:.06em}
+.dw .n-rule{height:2px;margin:.55em 0 .45em;flex:none;background:radial-gradient(circle,var(--sub) 45%,transparent 50%) 0 0/.5em 2px repeat-x}
+.dw .n-tx{font-family:var(--sans);line-height:1.4}
+.dw .n-nft{display:flex;justify-content:space-between;align-items:flex-end;flex:none}
+.dw .n-nft .nl{color:var(--sub)}
+/* отсчёт, время работы, батарея */
+.dw .n-cd,.dw .n-up{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+.dw .n-cd.one,.dw .n-up.one{flex-direction:row;align-items:center;gap:.8em}
+.dw .n-up.one{flex-direction:row-reverse;justify-content:flex-end}
+.dw .n-cd .bt{display:flex;align-items:flex-end;justify-content:space-between;gap:.6em}
+.dw .n-cd .tt{display:flex;flex-direction:column;align-items:flex-end;min-width:0} .dw .n-cd .s{font:.55em var(--mono);color:var(--sub);letter-spacing:.1em}
+.dw .n-bat{flex:1;display:flex;min-height:0}
+.dw .n-bat.one{align-items:center;gap:.8em}
+.dw .n-bat.sm{flex-direction:column;align-items:center;justify-content:space-between}
+.dw .n-bat.wide{align-items:center;justify-content:space-between;gap:1em}
+.dw .n-bat .tx{display:flex;flex-direction:column;gap:.4em;min-width:0}
+.dw .n-bat .cell{position:relative;flex:none;display:flex;align-items:center;justify-content:center}
+.dw .n-bat.wide .cell{border:1.5px solid var(--fg);border-radius:.6em}
+.dw .n-bat .cap{position:absolute;top:-.35em;left:35%;width:30%;height:.25em;border-radius:.2em .2em 0 0;background:var(--fg)}
+.dw .n-bat.low .v circle{fill:var(--red)}
+/* мировое время, луна */
+.dw .n-world{flex:1;display:flex;flex-direction:column;justify-content:space-around;min-height:0}
+.dw .n-world .r{display:flex;align-items:center;gap:.55em;white-space:nowrap}
+.dw .n-world .r .nl{flex:1;min-width:0} .dw .n-world .df{font:.55em var(--mono);color:var(--sub)}
+.dw .n-world b{font-size:1.5em}
+.dw .n-world .sun{width:.55em;height:.55em;border-radius:50%;background:var(--fg);flex:none}
+.dw .n-world .night .sun{background:none;box-shadow:inset 0 0 0 1.5px var(--sub)} .dw .n-world .night b{color:var(--sub)}
+.dw .n-moon{flex:1;display:flex;align-items:center;gap:1em;min-height:0}
+.dw .n-moon .mt{display:flex;flex-direction:column;gap:.2em;min-width:0}
+.dw.compact .n-moon{flex-direction:column;justify-content:center;gap:.4em} .dw.compact .n-moon .mt{align-items:center}
+
+/* ================================================================ набор CMD: вывод команд */
+.dw.set-cmd .in{gap:.15em}
+.dw .c-pr{font:.68em/1.45 var(--mono);color:var(--fg);white-space:nowrap;overflow:hidden;flex:none}
+.dw .c-pr i{font-style:normal;color:var(--sub);margin-right:.5ch}
+.dw .c-out{font:.68em/1.45 var(--mono);color:var(--fg);white-space:pre;overflow:hidden;flex:none}
+.dw .c-out.dim,.dw .c-tbl .dim{color:var(--sub)}
+.dw .c-big{font-family:var(--mono);line-height:1.05;letter-spacing:-.02em;flex:1;display:flex;align-items:center;min-height:0}
+.dw .c-big.cur-after::after,.dw .c-cur{content:'';display:inline-block;width:.55em;height:1em;background:var(--fg);
+  margin-left:.15em;vertical-align:-.15em;animation:dw-cur 1.06s steps(1) infinite;text-decoration:none}
+.dw .c-cur{width:.6em;height:1.05em;margin:0}
+.dw .c-big.cur-after::after{height:.85em;width:.45em}
+.dw .c-wx{display:flex;gap:1.2ch;align-items:center;flex:1}
+.dw .c-art{font:inherit;color:var(--art);margin:0}
+.dw .c-tbl{display:flex;flex-direction:column;justify-content:center;flex:1}
+.dw .c-tbl .warn{color:var(--red)}
+.dw .c-cal{flex:1;line-height:1.3} .dw .c-cal u{text-decoration:none;background:var(--fg);color:var(--solid)}
+.dw .c-day{display:flex;align-items:center;gap:.4em;flex:1;white-space:normal}
+.dw .c-day b{font-weight:700;line-height:1}

@@ -57,7 +57,19 @@
   строки `[ ok ]`, полоса загрузки, экран гаснет; раз за сессию окна (`sessionStorage dw_intro`), щелчок/клавиша — пропустить.
   Из трея: `SettingsWindow.close` → `{t:'intro', arm:true}` (страница заранее закрыта пустой консолью), `show` → `{t:'intro'}`
   → `DWIntro.play()`; свёрнутое окно — сначала arm, показ через 90 мс.
-- Стиль виджетов `cmd` (`SKINS.cmd`, пресет `cmd`): рисуется как `ascii` + класс `.dw.cmd` (прямые углы, `C:\>` и курсор в заголовке).
+- **Наборы виджетов у стилей** (`static/js/sets.js`, подключать после `core.js` во всех страницах): `DW.SETS[skin][kind] =
+  {render(W), options?, sizes?}` — у стиля свои виджеты, а не перекраска; нет в наборе — общий `R[kind]`. `DW.optionsFor(kind, skin)`
+  и `sizesFor` учитывают набор; параметр-выбор с 6-м элементом `'tiles'` показывается плитками (и шагом стиля при добавлении).
+  Nothing: точечные цифры `dotSvg`, ряды/сетки точек (`dotRow`/`dotGrid`), моно-подписи капсом `.nl`, акцентная точка `--red`,
+  часы `face` dots/thin/stack/hands, система `view` sliders/chart/dots, погода с графиком по часам (13 ч). CMD: каждый виджет —
+  строка `C:\>команда` + вывод (`cline`/`cout`/`cbar`), рамка `.dw.cmd`. Карточка с набором получает класс `set-<skin>`.
+- **Акцент и тема Windows**: `cfg.accent` ('' — как у стиля, 'system', '#rrggbb'), `cfg.follow_system` — пресет меняется на
+  светлую/тёмную пару (`TO_LIGHT/TO_DARK`). `DW.lookOf(cfg, sys)` → `{light, accent}`; в mount — `ctx.look` или общий `DW.setLook`.
+  Программа читает реестр (`sys_look`: AppsUseLightTheme, DWM AccentColor) раз в 3 с (`watch_look`), шлёт виджетам в `cfg`
+  (`look_of`), настройщику — в `state`/`{t:'look'}`, редактору — в `desk.info.look`.
+- Список виджетов: своё имя `w.name` (переименование ✎/двойной щелчок в строке), сортировка `#wsort` (localStorage `dw_wsort`;
+  «свой порядок» — перетаскивание строк меняет порядок `cfg.widgets`). Плитки стилей и тем — фильтр + сортировка (`sortBar`).
+- Убраны виды цифр ascii/block/bubbles и циферблат «лучи» (`OLD_MODES` переводит старые конфиги на tiles/face_dots).
 - Значки видов в списке/шапке/окне добавления — пиксельные 16×16 (`PIX_IC` в `app.js`, hex-строки, `kindIcon` → SVG на скруглённой плитке).
 
 ## Файлы
@@ -114,7 +126,8 @@
   полоса `[####..]`): ставит для пользователя в `%LOCALAPPDATA%\Programs\DeskWidgets` (exe + uninstall.exe), ярлыки
   (PowerShell WScript.Shell), `HKCU\…\Uninstall\DeskWidgets`, автозапуск (Run + `shell.json autostart_off`); перед заменой
   закрывает программу флагом `quit`. Без вложенного DeskWidgets.exe или с `--uninstall` — удаление (копирует себя во
-  %TEMP%, `--tmp --dir`; галочка — удалить и `%APPDATA%\DeskWidgets`). Тест без последствий: `DW_SETUP_DRY=1`.
+  %TEMP%, `--tmp --dir`; ярлыки — прямо файлами, без PowerShell; папки — `wipe_tree` по файлу с прогрессом, занятые
+  пропускаются; всегда убирается кэш WebView2 `%LOCALAPPDATA%\DeskWidgets`; галочка — ещё и `%APPDATA%\DeskWidgets`). Тест без последствий: `DW_SETUP_DRY=1`.
   `installer/build_setup.py` → `DeskWidgets-Setup.exe` (берёт готовый `DeskWidgets.exe` из корня — сначала `build.py`).
 - **Обновления через GitHub Releases** (репозиторий должен быть публичным): `VERSION` и `REPO` в `deskwidgets.py`.
   Программа (сразу при запуске, раз в час и при открытии окна — не чаще раза в минуту) спрашивает `api.github.com/repos/REPO/releases/latest` (`check_update`):

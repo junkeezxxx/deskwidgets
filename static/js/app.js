@@ -104,6 +104,9 @@ function save(now) {
 const shell = window.chrome && window.chrome.webview;
 const goPage = new URLSearchParams(location.search).get('go');
 let shellState = null, local = false;   // local — сайт поднят самой программой на ПК (без хостинга и входа)
+// тема и акцентный цвет Windows: присылает программа ({t:'state'|'look', look}); в браузере — только светлая/тёмная
+let sysLook = {light: matchMedia('(prefers-color-scheme: light)').matches, accent: null};
+function applyLook() { if (cfg) DW.setLook(DW.lookOf(cfg, sysLook)); }
 function shellHello() {
   return new Promise(res => {
     const on = e => {
@@ -126,7 +129,11 @@ if (shell) {
     else if (m.t === 'select' && cfg) {            // «Настроить этот виджет» в меню виджета на столе
       if (cfg.widgets.some(w => w.id === m.id)) { sel = m.id; closeDlg(); showTab('widgets'); render(); }
       else load().then(() => { sel = m.id; showTab('widgets'); render(); });
-    } else if (m.t === 'state') { shellState = Object.assign(shellState || {}, m); renderGeneral(); showUpdate(m.update, m.version); }
+    } else if (m.t === 'state') {
+      shellState = Object.assign(shellState || {}, m);
+      if (m.look) { sysLook = m.look; applyLook(); }
+      renderGeneral(); showUpdate(m.update, m.version);
+    } else if (m.t === 'look' && m.look) { sysLook = m.look; applyLook(); if (cfg) render(); }
     else if (m.t === 'update') showUpdate(m.update);
     else if (m.t === 'upd') updProgress(m);
     else if (m.t === 'upd_check') updChecked(m);
@@ -222,6 +229,7 @@ async function load(waitPc) {
   else if (shell && !load.themed) setTheme(document.documentElement.dataset.theme);
   load.themed = true;
   if (!sel || !cfg.widgets.some(w => w.id === sel)) sel = cfg.widgets[0] && cfg.widgets[0].id;
+  applyLook();
   render();
 }
 $('#logout').onclick = async () => {
@@ -243,6 +251,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'p-' + b.dataset.p));
   if (b.dataset.p !== 'widgets') renderGeneral();
+  else if (cfg) renderEditor();      // предпросмотр, перерисованный на скрытой вкладке, был без размеров
   bootPage($('#p-' + b.dataset.p));
 });
 function render() { renderList(); renderEditor(); renderGeneral(); }
@@ -258,15 +267,19 @@ $('#edit1').onclick = editMode;
 $('#edit2').onclick = editMode;
 
 // ------------------------------------------------------------------ список
+/** Имя виджета: своё (переименовали в списке) или название вида. */
+const wname = w => w.name || K[w.kind].title;
+/** Параметр вида, который выбирается плитками с предпросмотром (вид цифр, полос…) — для этого стиля. */
+const TILE_OPTS = {'clock.digits': 1, 'system.bars': 1, 'progress.bars': 1};
+const isTiles = (kind, o) => o[0] === 'choice' && (o[5] === 'tiles' || TILE_OPTS[kind + '.' + o[1]]);
+const tileOpt = kind => DW.optionsFor(kind, cfg.skin).find(o => isTiles(kind, o)) || null;
 function widgetSub(w) {
   const p = DW.PRESETS[w.style.preset] || DW.PRESETS.vibe;
   let s = p.name + (Object.keys(w.style.colors || {}).length ? ' · свои цвета' : '');
   if (w.kind === 'weather') s = (w.opt.city || 'Киев') + ' · ' + s;
-  if (w.kind === 'clock') {
-    const d = DW.opt(w, 'digits', cfg.skin);
-    const o = K.clock.options[0][4].find(x => x[0] === d);
-    if (o) s = o[1] + ' · ' + s;
-  }
+  const o = tileOpt(w.kind), c = o && o[4].find(x => String(x[0]) === String(DW.opt(w, o[1], cfg.skin)));
+  if (c) s = c[1] + ' · ' + s;
+  if (w.name) s = K[w.kind].title.toLowerCase() + ' · ' + s;
   return s;
 }
 /** Пиксельные значки видов виджетов (16×16, строка = 4 hex-цифры, старший бит слева) — в списке, в шапке
@@ -311,21 +324,93 @@ function kindIcon(kind) {
     `<path class="pi-fg" d="${d}"/></svg>`);
 }
 let pickId = null;   // выбранный щелчком — мигнёт один раз (а не при каждой правке)
+// порядок в списке: свой (перетаскиванием) или по признаку; выбор запоминается
+const WSORTS = [['own', 'свой порядок'], ['name', 'по названию'], ['kind', 'по виду'], ['size', 'по размеру'],
+                ['place', 'по месту на столе']];
+let wsort = localStorage.getItem('dw_wsort') || 'own';
+function sortedWidgets() {
+  const ru = (a, b) => a.localeCompare(b, 'ru');
+  const by = {name: (a, b) => ru(wname(a), wname(b)), kind: (a, b) => ru(K[a.kind].title, K[b.kind].title) || ru(wname(a), wname(b)),
+              size: (a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1] || ru(wname(a), wname(b)),
+              place: (a, b) => a.gy - b.gy || a.gx - b.gx}[wsort];
+  return by ? cfg.widgets.slice().sort(by) : cfg.widgets;
+}
+function sortSelect() {
+  const s = $('#wsort');
+  if (s.options.length) return;
+  for (const [k, n] of WSORTS) s.add(new Option(n, k, false, k === wsort));
+  s.onchange = () => { wsort = s.value; localStorage.setItem('dw_wsort', wsort); renderList(); };
+}
+let dragId = null;
 function renderList() {
+  sortSelect();
   const L = $('#list');
   L.innerHTML = '';
-  for (const w of cfg.widgets) {
+  L.classList.toggle('own', wsort === 'own');
+  for (const w of sortedWidgets()) {
     const d = document.createElement('div');
     d.className = 'li' + (w.id === sel ? ' on' : '') + (w.id === pickId ? ' pick' : '');
     d.style.setProperty('--i', L.children.length);
-    d.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b>${K[w.kind].title}</b>` +
-      `<span>${DW.esc(widgetSub(w))}</span></div><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
+    d.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b title="двойной щелчок — переименовать">${DW.esc(wname(w))}</b>` +
+      `<span>${DW.esc(widgetSub(w))}</span></div><button class="rn-b" title="Переименовать">✎</button><div class="sz">${w.size[0]}×${w.size[1]}</div>`;
     d.dataset.id = w.id;
     d.onclick = () => { sel = pickId = w.id; renderList(); renderEditor(); };
+    d.querySelector('.tt b').ondblclick = e => { e.stopPropagation(); renameInline(d, w); };
+    d.querySelector('.rn-b').onclick = e => { e.stopPropagation(); renameInline(d, w); };
+    if (wsort === 'own') {           // свой порядок — перетаскиванием строк
+      d.draggable = true;
+      d.ondragstart = e => { dragId = w.id; d.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; };
+      d.ondragend = () => { dragId = null; L.querySelectorAll('.li').forEach(x => x.classList.remove('drag', 'over-t', 'over-b')); };
+      d.ondragover = e => {
+        if (!dragId || dragId === w.id) return;
+        e.preventDefault();
+        const low = e.offsetY > d.clientHeight / 2;
+        d.classList.toggle('over-b', low);
+        d.classList.toggle('over-t', !low);
+      };
+      d.ondragleave = () => d.classList.remove('over-t', 'over-b');
+      d.ondrop = e => {
+        e.preventDefault();
+        const a = cfg.widgets.find(x => x.id === dragId);
+        if (!a || a === w) return;
+        cfg.widgets.splice(cfg.widgets.indexOf(a), 1);
+        cfg.widgets.splice(cfg.widgets.indexOf(w) + (d.classList.contains('over-b') ? 1 : 0), 0, a);
+        dragId = null;
+        save();
+        renderList();
+      };
+    }
     L.append(d);
   }
   pickId = null;
   $('#count').textContent = cfg.widgets.length;
+}
+/** Переименование прямо в строке списка: Enter — сохранить, Esc — отмена, пусто — снова название вида. */
+function renameInline(d, w) {
+  const b = d.querySelector('.tt b'), inp = document.createElement('input');
+  inp.className = 'rn';
+  inp.value = wname(w);
+  inp.maxLength = 40;
+  b.replaceWith(inp);
+  d.draggable = false;
+  inp.focus();
+  inp.select();
+  let done = false;
+  const fin = ok => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim();
+    if (ok && v !== wname(w)) {
+      if (v && v !== K[w.kind].title) w.name = v; else delete w.name;
+      save();
+      toast('название: ' + wname(w));
+    }
+    renderList();
+    renderEditor();
+  };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); else if (e.key === 'Escape') fin(false); };
+  inp.onblur = () => fin(true);
+  inp.onclick = e => e.stopPropagation();
 }
 // ------------------------------------------------------------------ добавление: вид → стиль (для часов и полос)
 const KIND_DESC = {clock: 'время и дата, десятки стилей цифр и циферблатов', weather: 'погода и прогноз по городу',
@@ -334,8 +419,6 @@ const KIND_DESC = {clock: 'время и дата, десятки стилей �
   progress: 'сколько прошло дня, недели, года', timer: 'таймер и секундомер', wround: 'погода в круглой карточке',
   bigdate: 'крупная дата', uptime: 'сколько работает ПК', battery: 'заряд батареи', photo: 'фото любого размера до 9×9',
   folder: 'приложения ПК значками, как на телефоне'};
-/** У каких видов при добавлении сначала выбирается стиль — параметр-плитка с предпросмотром. */
-const STYLE_STEP = {clock: 'digits', system: 'bars', progress: 'bars'};
 const dlg = $('#dlg'), dlgBox = $('#dlg-box');
 function closeDlg() { killTiles(); dlg.classList.add('hidden'); dlgBox.innerHTML = ''; if (cfg) renderEditor(); }
 dlg.addEventListener('pointerdown', e => { if (e.target === dlg) closeDlg(); });
@@ -361,7 +444,7 @@ function openAdd() {
     d.className = 'kind';
     d.style.setProperty('--i', g.children.length);
     d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
-    d.onclick = () => STYLE_STEP[k] ? pickStyle(k) : (closeDlg(), addWidget(k));
+    d.onclick = () => tileOpt(k) ? pickStyle(k) : (closeDlg(), addWidget(k));
     g.append(d);
   }
   dlgBox.append(g);
@@ -370,7 +453,7 @@ function openAdd() {
 /** Шаг 2: стиль нового виджета — плитки с живым предпросмотром (как в настройках виджета). */
 function pickStyle(kind) {
   killTiles();
-  const key = STYLE_STEP[kind], o = K[kind].options.find(x => x[1] === key);
+  const o = tileOpt(kind), key = o[1];
   dlgBox.innerHTML = '';
   dlgBox.append(dlgHead('> ' + K[kind].title + ': стиль', openAdd));
   const tiles = document.createElement('div');
@@ -421,8 +504,6 @@ function sw(on, cb) {
   s.onclick = () => { s.classList.toggle('on'); cb(s.classList.contains('on')); };
   return s;
 }
-/** Параметры, которые выбираются плитками с живым предпросмотром виджета. */
-const TILE_OPTS = {'clock.digits': 1, 'system.bars': 1, 'progress.bars': 1};
 let tilePreviews = [];
 function killTiles() { for (const p of tilePreviews) p.destroy(); tilePreviews = []; }
 /** Обои под «жидким стеклом» в предпросмотре — там, где виджет стоит на рабочем столе. */
@@ -712,7 +793,7 @@ function renderEditor() {
   const head = $('#ed-head'), acts = $('#ed-actions');
   head.innerHTML = ''; acts.innerHTML = '';
   if (w) {
-    head.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b>${DW.esc(K[w.kind].title)}</b>` +
+    head.innerHTML = `<div class="g">${kindIcon(w.kind)}</div><div class="tt"><b>${DW.esc(wname(w))}</b>` +
       `<span>${DW.esc(widgetSub(w))}</span></div><span class="pill">${w.size[0]}×${w.size[1]}</span>`;
   }
   if (!w) {
@@ -757,7 +838,7 @@ function renderEditor() {
   }
 
   // размер
-  const c1 = card('// ' + kind.title.toLowerCase() + ' · размер');
+  const c1 = card('// ' + wname(w).toLowerCase() + ' · размер');
   const chips = document.createElement('div');
   chips.className = 'chips';
   const sizes = DW.sizesFor(w, cfg.skin);
@@ -788,13 +869,14 @@ function renderEditor() {
   E.append(c1);
 
   // параметры вида; «визуальные» — плитками с предпросмотром
-  if (kind.options.length) {
+  const opts = DW.optionsFor(w.kind, cfg.skin);
+  if (opts.length) {
     const c2 = card('// параметры');
     const f = document.createElement('div');
     f.className = 'form';
-    for (const [type, key, label, def, choices] of kind.options) {
-      const val = DW.opt(w, key, cfg.skin);
-      if (type === 'choice' && TILE_OPTS[w.kind + '.' + key]) {
+    for (const o of opts) {
+      const [type, key, label, , choices] = o, val = DW.opt(w, key, cfg.skin);
+      if (isTiles(w.kind, o)) {
         const l = document.createElement('label');
         l.className = 'full';
         l.textContent = label;
@@ -857,8 +939,14 @@ function renderEditor() {
   const c3 = card('// оформление');
   const themes = document.createElement('div');
   themes.className = 'tiles';
-  for (const [k, p] of Object.entries(DW.PRESETS)) {
-    if (p.hidden) continue;
+  const pbar = sortBar('presets', [['all', 'все'], ['dark', 'тёмные'], ['light', 'светлые']],
+    [['def', 'как есть'], ['name', 'по названию'], ['lum', 'по яркости']], () => renderEditor());
+  c3.append(pbar.el);
+  const pl = Object.entries(DW.PRESETS).filter(([, p]) => !p.hidden &&
+    (pbar.f === 'all' || (pbar.f === 'light') === (DW.lum(p.card) > 0.5)));
+  if (pbar.s === 'name') pl.sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru'));
+  if (pbar.s === 'lum') pl.sort((a, b) => DW.lum(a[1].card) - DW.lum(b[1].card));
+  for (const [k, p] of pl) {
     const t = document.createElement('div');
     t.className = 'tile' + (st.preset === k ? ' on' : '');
     const tw = Object.assign({}, w, {id: w.id + '_p' + k, style: Object.assign({}, st, {preset: k, colors: {}})});
@@ -913,15 +1001,7 @@ function renderEditor() {
   };
   const del = document.createElement('button');
   del.className = 'btn danger';
-  del.textContent = 'x  Удалить виджет';
-  del.onclick = () => {
-    if (cfg.widgets.length <= 1) return toast('это последний виджет', true);
-    if (!confirm('Удалить «' + kind.title + '»?')) return;
-    cfg.widgets = cfg.widgets.filter(x => x !== w);
-    sel = cfg.widgets[0].id;
-    save();
-    render();
-  };
+  del.onclick = () => delWidget(w);
   del.textContent = '✕  Удалить';
   r3.append(all);
   acts.append(del);
@@ -985,6 +1065,27 @@ function placePicker(w, done) {
   };
   return wrap;
 }
+/** Полоска «фильтр-чипы + сортировка» над плитками; выбор запоминается (localStorage dw_sb_<key>). */
+function sortBar(key, filters, sorts, onChange) {
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem('dw_sb_' + key)) || {}; } catch (e) {}
+  const f = filters.some(x => x[0] === st.f) ? st.f : filters[0][0], s = sorts.some(x => x[0] === st.s) ? st.s : sorts[0][0];
+  const bar = document.createElement('div');
+  bar.className = 'sbar2';
+  const set = patch => { localStorage.setItem('dw_sb_' + key, JSON.stringify(Object.assign({f, s}, patch))); onChange(); };
+  for (const [k, n] of filters) {
+    const c = document.createElement('span');
+    c.className = 'chip' + (k === f ? ' on' : '');
+    c.textContent = n;
+    c.onclick = () => set({f: k});
+    bar.append(c);
+  }
+  const sel = document.createElement('select');
+  for (const [k, n] of sorts) sel.add(new Option('↕ ' + n, k, false, k === s));
+  sel.onchange = () => set({s: sel.value});
+  bar.append(sel);
+  return {el: bar, f, s};
+}
 function card(title) {
   const c = document.createElement('div');
   c.className = 'card';
@@ -1026,6 +1127,41 @@ function setTheme(k, store) {
                        hover: v('--pill-h'), bg: v('--bg')});
   }
 }
+/** Общий акцент для всех виджетов и «как в Windows» (светлая/тёмная тема и акцент системы). */
+const ACCENTS = ['#d71921', '#ff6a00', '#ffb800', '#30d158', '#00c7be', '#0a84ff', '#5a86e0', '#bf5af2', '#ff2d55', '#f2f2f2'];
+function renderAccent() {
+  const A = $('#accents');
+  if (!A) return;
+  A.innerHTML = '';
+  const cur = cfg.accent || '';
+  const pick = v => { if (v) cfg.accent = v; else delete cfg.accent; save(); applyLook(); renderGeneral(); renderList(); renderEditor(); };
+  const chip = (v, label, color) => {
+    const c = document.createElement('span');
+    c.className = 'acc' + (cur === v ? ' on' : '');
+    c.title = label;
+    c.innerHTML = color ? `<i style="background:${color}"></i>` : `<i class="none"></i>`;
+    if (label && !color || v === 'system') c.insertAdjacentHTML('beforeend', `<b>${DW.esc(label)}</b>`);
+    c.onclick = () => pick(v);
+    A.append(c);
+  };
+  chip('', 'как у стиля');
+  chip('system', 'как в Windows', sysLook.accent || '#5a86e0');
+  for (const c of ACCENTS) chip(c, c, c);
+  const own = document.createElement('label');
+  own.className = 'acc' + (cur && cur !== 'system' && !ACCENTS.includes(cur) ? ' on' : '');
+  own.title = 'свой цвет';
+  const inp = document.createElement('input');
+  inp.type = 'color';
+  inp.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : '#d71921';
+  inp.onchange = () => pick(inp.value);
+  own.append(inp, Object.assign(document.createElement('b'), {textContent: 'свой'}));
+  A.append(own);
+  const F = $('#follow-sw');
+  F.innerHTML = '';
+  F.append(sw(!!cfg.follow_system, on => { cfg.follow_system = on; save(); applyLook(); renderGeneral(); renderEditor(); }));
+  $('#follow-info').textContent = shell ? 'сейчас в Windows: ' + (sysLook.light ? 'светлая' : 'тёмная') + ' тема' +
+    (sysLook.accent ? ', акцент ' + sysLook.accent : '') : 'в браузере — по системной теме браузера';
+}
 function renderGeneral() {
   if (!cfg) return;
   const TH = $('#themes');
@@ -1049,15 +1185,25 @@ function renderGeneral() {
   $('#unit-v').textContent = un.value + ' px';
   un.oninput = () => { cfg.unit = +un.value; $('#unit-v').textContent = un.value + ' px'; save(); };
   un.onchange = () => { renderList(); renderEditor(); };
+  renderAccent();
   for (const p of skinPreviews) p.destroy();
   skinPreviews = [];
   const S = $('#skins');
   S.innerHTML = '';
-  for (const [k, sk] of Object.entries(DW.SKINS)) {
+  const sb = sortBar('skins', [['all', 'все'], ['set', 'свой набор виджетов'], ['mono', 'консольные'], ['dots', 'точечные'],
+    ['round', 'скруглённые'], ['glass', 'стекло']], [['def', 'как есть'], ['name', 'по названию'], ['cur', 'выбранный первым']],
+    () => renderGeneral());
+  $('#skins-bar').innerHTML = '';
+  $('#skins-bar').append(sb.el);
+  let sl = Object.entries(DW.SKINS).filter(([k, sk]) => sb.f === 'all' || (sb.f === 'set' ? !!DW.SETS[k] : (sk.tags || []).includes(sb.f)));
+  if (sb.s === 'name') sl.sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru'));
+  if (sb.s === 'cur') sl.sort((a, b) => (b[0] === cfg.skin) - (a[0] === cfg.skin));
+  if (!sl.length) S.innerHTML = '<p class="muted">нет стилей с таким признаком</p>';
+  for (const [k, sk] of sl) {
     const d = document.createElement('div');
     d.className = 'skin' + (cfg.skin === k ? ' on' : '');
-    d.innerHTML = `<div class="sp"><div style="width:200px;height:100px"></div></div><div class="st"><b>${DW.esc(sk.name)}</b>` +
-      `<span>${DW.esc(sk.hint)}</span></div>`;
+    d.innerHTML = `<div class="sp"><div style="width:200px;height:100px"></div></div><div class="st"><b>${DW.esc(sk.name)}` +
+      `${DW.SETS[k] ? ' <i class="set">[набор]</i>' : ''}</b><span>${DW.esc(sk.hint)}</span></div>`;
     d.onclick = () => {
       if (cfg.skin === k) return;
       DW.setSkin(cfg, k);
@@ -1106,7 +1252,7 @@ document.body.append(cmenu);
 function closeMenu() { cmenu.classList.add('hidden'); cmenu.innerHTML = ''; }
 function delWidget(w) {
   if (cfg.widgets.length <= 1) return toast('это последний виджет', true);
-  if (!confirm('Удалить «' + K[w.kind].title + '»?')) return;
+  if (!confirm('Удалить «' + wname(w) + '»?')) return;
   cfg.widgets = cfg.widgets.filter(x => x !== w);
   if (sel === w.id) sel = cfg.widgets[0].id;
   save(); render();
@@ -1118,7 +1264,7 @@ function dupWidget(w) {
   cfg.widgets.splice(cfg.widgets.indexOf(w) + 1, 0, c);
   sel = c.id;
   save(); render();
-  toast('копия: ' + K[w.kind].title.toLowerCase());
+  toast('копия: ' + wname(w).toLowerCase());
 }
 function openMenu(x, y, items) {
   cmenu.innerHTML = '';
@@ -1155,7 +1301,9 @@ addEventListener('contextmenu', e => {
   const w = li ? cfg.widgets.find(x => x.id === li.dataset.id)
     : (t.closest('#p-widgets .ed-col') && cfg.widgets.find(x => x.id === sel));
   if (w) {
-    items.push({title: 'Виджет: ' + K[w.kind].title.toLowerCase()});
+    items.push({title: 'Виджет: ' + wname(w).toLowerCase()});
+    items.push({g: '✎', text: 'Переименовать', fn: () => { showTab('widgets'); sel = w.id; render();
+      const d = $(`#list .li[data-id="${w.id}"]`); if (d) renameInline(d, w); }});
     if (w.id !== sel) items.push({g: '~/', text: 'Настроить', fn: () => { showTab('widgets'); sel = w.id; render(); }});
     items.push({g: '++', text: 'Дублировать', fn: () => dupWidget(w)},
                {g: 'x', text: 'Удалить', danger: true, fn: () => delWidget(w)}, null);

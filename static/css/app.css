@@ -196,10 +196,7 @@ html:not(.in-app) .shell-only { display: none !important; }
 
 /* логотип в сайдбаре */
 .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text); padding: 2px 4px; }
-.brand .mark { width: 36px; height: 36px; flex: none; }
-.brand .word { font-size: 15px; letter-spacing: -.02em; white-space: nowrap; }
-.brand .word b { font-weight: 700; } .brand .word i { color: var(--accent); font-style: normal; margin: 0 1px; }
-.brand .word .cur { font-weight: 700; }
+.brand .mark { flex: none; } .brand .word { white-space: nowrap; }
 
 /* плитки с предпросмотром (темы, вид цифр, полосы) */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
@@ -373,7 +370,6 @@ input, select { padding: 6px 9px; }
 .tab.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .tab.on .g { color: var(--on-accent); }
 .side { padding: 16px 12px; border-right-color: var(--border-2); }
-.brand .word { font-size: 13px; }
 .chip { font-size: 11.5px; padding: 4px 9px; }
 .chip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .pill { font-size: 11px; }
@@ -456,3 +452,27 @@ input, select { padding: 6px 9px; }
 .upd-box .bar { margin: 0; font: 12px/1.5 var(--cmd); color: var(--text); }
 .upd-box .small { font-size: 11px; }
 .upd-act { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---------------------------------------------------------------- список: сортировка, перетаскивание, переименование */
+#wsort { margin-left: auto; width: auto; max-width: 170px; padding: 4px 8px; font-size: 12px; }
+#list.own .li { cursor: grab; }
+.li.drag { opacity: .4; }
+.li.over-t { box-shadow: inset 0 2px 0 var(--accent); } .li.over-b { box-shadow: inset 0 -2px 0 var(--accent); }
+.li .rn-b { visibility: hidden; flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit;
+  padding: 2px 4px; }
+.li:hover .rn-b { visibility: visible; } .li .rn-b:hover { color: var(--text); }
+.li input.rn { width: 100%; padding: 2px 6px; font: inherit; font-weight: 600; }
+/* фильтр + сортировка над плитками */
+.sbar2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 12px; }
+.sbar2 .chip { padding: 3px 9px; font-size: 12px; }
+.sbar2 select { margin-left: auto; width: auto; padding: 3px 8px; font-size: 12px; }
+.skin .st b i.set { font-style: normal; color: var(--muted); font-weight: 400; font-size: 11px; }
+/* акцентный цвет */
+.accents { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+.acc { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border: 1px solid var(--border);
+  background: var(--pill); cursor: pointer; font-size: 12px; color: var(--muted); }
+.acc i { width: 18px; height: 18px; display: block; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
+.acc i.none { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--dim) 3px 4px); }
+.acc b { font-weight: 400; } .acc:not(:has(b)) { padding: 4px; }
+.acc.on { border-color: var(--text); color: var(--text); }
+.acc input[type=color] { width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; }

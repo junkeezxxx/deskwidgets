@@ -52,6 +52,7 @@ VERSION = _version()
 APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
 CFG_DIR = os.path.join(APPDATA, APP)
 DEFAULT_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", APP)
+WEB_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or CFG_DIR, APP)        # кэш WebView2 программы
 UNINST_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskWidgets"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 MUTEX = r"Global\DeskWidgetsSingleInstance"
@@ -124,9 +125,12 @@ def shortcut(folder, target):
                f"$s.IconLocation='{_q(target)},0';$s.Description='Виджеты рабочего стола';$s.Save()")
 
 
-def unshortcut(folder):
-    powershell(f"$p=Join-Path ([Environment]::GetFolderPath('{folder}')) '{APP}.lnk';"
-               f"if(Test-Path -LiteralPath $p){{Remove-Item -LiteralPath $p -Force}}")
+def unshortcut(csidl):
+    """Убрать ярлык напрямую (без PowerShell — тот на медленных ПК запускается секундами)."""
+    try:
+        os.remove(os.path.join(shell_folder(csidl), APP + ".lnk"))
+    except OSError:
+        pass
 
 
 def shell_folder(csidl):
@@ -536,7 +540,7 @@ class Setup(tk.Tk):
             elif o["desktop"]:
                 steps.append((2, "ярлык на рабочем столе", lambda r: shortcut("Desktop", exe)))
             else:
-                steps.append((1, "без ярлыка на рабочем столе", lambda r: unshortcut("Desktop")))
+                steps.append((1, "без ярлыка на рабочем столе", lambda r: unshortcut(0x10)))
             if o["start"]:
                 steps.append((2, "ярлык в меню «Пуск»", lambda r: shortcut("Programs", exe)))
             steps.append((1, "запись в «Установленные приложения»",
@@ -608,12 +612,14 @@ class Setup(tk.Tk):
             steps.append((6, "закрываю DeskWidgets", lambda r: stop_instance()))
         if not DRY:
             steps += [(1, "автозапуск убран", lambda r: autostart_off_only()),
-                      (2, "ярлыки убраны", lambda r: (unshortcut("Desktop"), unshortcut("Programs"))),
+                      (1, "ярлыки убраны", lambda r: (unshortcut(0x10), unshortcut(0x02))),
                       (1, "запись в «Установленные приложения» убрана", lambda r: unregister())]
         if d and (not DRY or arg("--dir")):          # в тесте — только явно указанную папку
-            steps.append((6, "удаляю " + short(d), lambda r: remove_dir(d)))
+            steps.append((6, "удаляю " + short(d), lambda r: remove_dir(d, r)))
+        if not DRY:
+            steps.append((3, "кэш браузера убран", lambda r: wipe_tree(WEB_DIR, r)))
         if self.opt["wipe"] and not DRY:
-            steps.append((4, "удаляю виджеты и настройки", lambda r: shutil.rmtree(CFG_DIR, ignore_errors=True)))
+            steps.append((3, "виджеты и настройки удалены", lambda r: wipe_tree(CFG_DIR, r)))
         self.run_steps(steps, self.page_removed, self.page_failed_rm)
 
     def page_removed(self):
@@ -663,14 +669,31 @@ def unregister():
         pass
 
 
-def remove_dir(d):
-    for _ in range(20):
-        shutil.rmtree(d, ignore_errors=True)
+def wipe_tree(d, report=None):
+    """Удалить папку по файлу, с прогрессом; занятые файлы пропускаются (не ждём их бесконечно)."""
+    if not os.path.isdir(d):
+        return
+    files = [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs]
+    for i, f in enumerate(files):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+        if report and i % 20 == 0:
+            report(i / max(1, len(files)))
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def remove_dir(d, report=None):
+    """Папка программы: exe отпускается не сразу после выхода — до 10 с повторов, полоса идёт."""
+    for i in range(20):
+        wipe_tree(d)
         if not os.path.exists(d):
             return
+        if report:
+            report(i / 20)
         time.sleep(0.5)
-    if os.path.exists(d):
-        raise OSError("папка занята — закройте DeskWidgets и попробуйте ещё раз")
+    raise OSError("папка занята — закройте DeskWidgets и попробуйте ещё раз")
 
 
 def relaunch_from_temp():
