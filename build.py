@@ -72,57 +72,58 @@ def _in_rrect(u, v, x1, y1, x2, y2, r):
     return (u - cx) ** 2 + (v - cy) ** 2 <= r * r
 
 
-# пиксельный значок 12×12: сетка 2×2 из виджетов-плиток, правый верхний залит.
-# Рисуется целыми пикселями (12 → 16/20/24 px по 1, 32/40/48 по 2 …) — без сглаживания, чтобы не было мыла.
-GLYPH = [
-    ".###....###.",
-    "#...#..#####",
-    "#...#..#####",
-    "#...#..#####",
-    ".###....###.",
-    "............",
-    "............",
-    ".###....###.",
-    "#...#..#...#",
-    "#...#..#...#",
-    "#...#..#...#",
-    ".###....###.",
-]
+# значок — «узлы»: большой круг, от него линии к двум кругам и к скруглённому квадрату (координаты 0…1).
+# Рисуется под каждый размер отдельно со сглаживанием (ss×ss), поэтому в трее не мыльно.
+NODES = dict(c1=(0.31, 0.31, 0.1465), c2=(0.689, 0.31, 0.1035), c3=(0.31, 0.689, 0.1035),
+             sq=(0.543, 0.543, 0.836, 0.836, 0.095), bar=0.0432)
 TILE, BORDER, INK = _hex("#050505"), _hex("#3c3c3c"), _hex("#f2f2f2")
 
 
+def _shape(u, v):
+    n = NODES
+    for cx, cy, r in (n["c1"], n["c2"], n["c3"]):
+        if (u - cx) ** 2 + (v - cy) ** 2 <= r * r:
+            return True
+    if _in_rrect(u, v, *n["sq"]):
+        return True
+    cx, cy, _ = n["c1"]
+    h = n["bar"]
+    if abs(v - cy) <= h and cx <= u <= n["c2"][0]:          # к правому кругу
+        return True
+    if abs(u - cx) <= h and cy <= v <= n["c3"][1]:          # к нижнему кругу
+        return True
+    d = (u - cx) - (v - cy)                                  # по диагонали к квадрату
+    t = ((u - cx) + (v - cy)) / 2
+    return abs(d) / 2 ** 0.5 <= h and 0 <= t <= 0.4
+
+
 def _tile(u, v, size):
-    if not _in_rrect(u, v, 0.03, 0.03, 0.97, 0.97, 0.2):
+    if not _in_rrect(u, v, 0.0, 0.0, 1.0, 1.0, 0.2):
         return (0, 0, 0, 0)
+    if _shape(u, v):
+        return INK + (255,)
     bw = max(0.012, 1.0 / size)
-    if size >= 48 and not _in_rrect(u, v, 0.03 + bw, 0.03 + bw, 0.97 - bw, 0.97 - bw, 0.2 - bw):
+    if size >= 48 and not _in_rrect(u, v, bw, bw, 1 - bw, 1 - bw, 0.2 - bw):
         return BORDER + (255,)
     return TILE + (255,)
 
 
-def _glyph_mask(size):
-    """Пиксели рисунка — ровно по сетке экрана, без сглаживания (иначе в трее мыло)."""
-    g, cell = GLYPH, max(1, round(0.62 * size / 12))
-    w, h = len(g[0]) * cell, len(g) * cell
-    x0, y0 = (size - w) // 2, (size - h) // 2
-    return {(x0 + gx * cell + i, y0 + gy * cell + j)
-            for gy, row in enumerate(g) for gx, c in enumerate(row) if c == "#"
-            for i in range(cell) for j in range(cell)}
+def _bare(u, v, size):
+    return INK + (255,) if _shape(u, v) else (0, 0, 0, 0)
 
 
-def icon_png(size, ss=4):
-    mask = _glyph_mask(size)
+def icon_png(size, ss=None, tile=True):
+    """PNG size×size: значок на тёмной плитке (tile=False — только белый рисунок на прозрачном)."""
+    ss = ss or (8 if size <= 48 else 4)
+    px = _tile if tile else _bare
     rows = []
     for y in range(size):
         row = bytearray(b"\x00")  # фильтр PNG «None»
         for x in range(size):
-            if (x, y) in mask:
-                row += bytes(INK + (255,))
-                continue
             acc = [0, 0, 0, 0]
             for sy in range(ss):
                 for sx in range(ss):
-                    p = _tile((x + (sx + 0.5) / ss) / size, (y + (sy + 0.5) / ss) / size, size)
+                    p = px((x + (sx + 0.5) / ss) / size, (y + (sy + 0.5) / ss) / size, size)
                     a = p[3]
                     acc[0] += p[0] * a
                     acc[1] += p[1] * a

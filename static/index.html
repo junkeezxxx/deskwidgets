@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DESK WIDGETS</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' rx='3' fill='%230c0c0c'/%3E%3Cpath fill='%23f2f2f2' d='M3 2h3v1H3zM2 3h1v3H2zM6 3h1v3H6zM3 6h3v1H3zM10 2h3v1h-3zM9 3h5v3H9zM10 6h3v1h-3zM3 9h3v1H3zM2 10h1v3H2zM6 10h1v3H6zM3 13h3v1H3zM10 9h3v1h-3zM9 10h1v3H9zM13 10h1v3h-1zM10 13h3v1h-3z'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23050505%22/%3E%3Cg fill=%22%23f2f2f2%22%3E%3Ccircle cx=%2231%22 cy=%2231%22 r=%2214.65%22/%3E%3Ccircle cx=%2268.9%22 cy=%2231%22 r=%2210.35%22/%3E%3Ccircle cx=%2231%22 cy=%2268.9%22 r=%2210.35%22/%3E%3Crect x=%2254.3%22 y=%2254.3%22 width=%2229.3%22 height=%2229.3%22 rx=%229.5%22/%3E%3C/g%3E%3Cpath d=%22M31 31H68.9M31 31V68.9M31 31L69 69%22 stroke=%22%23f2f2f2%22 stroke-width=%228.64%22 fill=%22none%22/%3E%3C/svg%3E">
 <script>document.documentElement.dataset.theme = localStorage.getItem('dw_theme') || 'midnight';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=24">
-<link rel="stylesheet" href="/css/app.css?v=24">
+<link rel="stylesheet" href="/css/widgets.css?v=25">
+<link rel="stylesheet" href="/css/app.css?v=25">
 </head>
 <body>
 <!-- заставка при входе (js/intro.js) -->
 <div id="intro"><pre></pre></div>
-<script src="/js/intro.js?v=24"></script>
+<script src="/js/intro.js?v=25"></script>
 
 <!-- вход -->
 <section id="auth" class="hidden">
@@ -38,10 +38,11 @@
 <section id="main" class="hidden">
   <aside class="side">
     <a class="brand" href="/" title="DESK WIDGETS">
-      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true" shape-rendering="crispEdges">
-        <rect class="mk-bg" x=".5" y=".5" width="39" height="39" rx="9" shape-rendering="geometricPrecision"/>
-        <path class="mk-fg" d="M10 8h6v2h-6zM8 10h2v2h-2zM16 10h2v2h-2zM8 12h2v2h-2zM16 12h2v2h-2zM8 14h2v2h-2zM16 14h2v2h-2zM10 16h6v2h-6zM24 8h6v2h-6zM22 10h2v2h-2zM30 10h2v2h-2zM22 12h2v2h-2zM30 12h2v2h-2zM22 14h2v2h-2zM30 14h2v2h-2zM24 16h6v2h-6zM10 22h6v2h-6zM8 24h2v2h-2zM16 24h2v2h-2zM8 26h2v2h-2zM16 26h2v2h-2zM8 28h2v2h-2zM16 28h2v2h-2zM10 30h6v2h-6zM24 22h6v2h-6zM22 24h2v2h-2zM30 24h2v2h-2zM22 26h2v2h-2zM30 26h2v2h-2zM22 28h2v2h-2zM30 28h2v2h-2zM24 30h6v2h-6z"/>
-        <path class="mk-fill" d="M10 8h6v2h-6zM8 10h10v2h-10zM8 12h10v2h-10zM8 14h10v2h-10zM10 16h6v2h-6z"/>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <rect class="mk-bg" x="1.5" y="1.5" width="97" height="97" rx="21"/>
+        <g class="mk-fg"><circle cx="31" cy="31" r="14.65"/><circle cx="68.9" cy="31" r="10.35"/><circle cx="31" cy="68.9" r="10.35"/></g>
+        <path class="mk-bar" d="M31 31H68.9M31 31V68.9M31 31L69 69"/>
+        <g class="mk-fill"><rect x="54.3" y="54.3" width="29.3" height="29.3" rx="9.5"/></g>
       </svg>
       <span class="word"><span class="pr" id="brand-tt">C:\DeskWidgets&gt;</span><span class="cur">_</span></span>
     </a>
@@ -154,7 +155,7 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=24"></script>
-<script src="/js/app.js?v=24"></script>
+<script src="/js/core.js?v=25"></script>
+<script src="/js/app.js?v=25"></script>
 </body>
 </html>

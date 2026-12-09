@@ -65,10 +65,6 @@ NO_WINDOW = 0x08000000
 # цвета — как у окна программы в теме CMD
 BG, BAR, FG, FG2, MUTED, DIM, LINE, ACC, ERR, HOVER = ("#0c0c0c", "#0c0c0c", "#f2f2f2", "#cccccc", "#8a8a8a",
                                                        "#4a4a4a", "#3a3a3a", "#f2f2f2", "#e5534b", "#262626")
-# пиксельный значок программы (как build.GLYPH): сетка 2×2 из плиток, правая верхняя залита
-GLYPH = [".###....###.", "#...#..#####", "#...#..#####", "#...#..#####", ".###....###.", "............",
-         "............", ".###....###.", "#...#..#...#", "#...#..#...#", "#...#..#...#", ".###....###."]
-
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32.GetParent.restype = wintypes.HWND
@@ -364,12 +360,24 @@ class Setup(tk.Tk):
         return lb
 
     def logo(self, parent):
-        c = 4 * self.s
-        cv = tk.Canvas(parent, width=int(18 * c), height=int(18 * c), bg=BG, highlightthickness=0)
-        for y, row in enumerate(GLYPH):
-            for x, ch in enumerate(row):
-                if ch == "#":
-                    cv.create_rectangle((x + 3) * c, (y + 3) * c, (x + 4) * c - 1, (y + 4) * c - 1, fill=FG, width=0)
+        """Значок программы (build.icon_png без плитки): из exe — payload/logo.png, из исходника — рисуется."""
+        n = int(72 * self.s)
+        cv = tk.Canvas(parent, width=n, height=n, bg=BG, highlightthickness=0)
+        try:
+            path = os.path.join(PAYLOAD, "logo.png")
+            if os.path.exists(path):
+                img = tk.PhotoImage(file=path)
+            else:
+                sys.path.insert(0, SRC_ROOT)
+                import build                                  # noqa
+                img = tk.PhotoImage(data=build.icon_png(n, tile=False))
+            k = max(1, round(img.width() / n))
+            if k > 1:
+                img = img.subsample(k)
+            cv._img = img
+            cv.create_image(n // 2, n // 2, image=img)
+        except Exception:
+            pass
         return cv
 
     def gap(self, h=10):

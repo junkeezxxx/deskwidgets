@@ -402,14 +402,13 @@ input, select { padding: 6px 9px; }
 .li:hover .pi .pi-bg, .kind:hover .pi .pi-bg { stroke: #4a4a4a; }
 .li.on .pi .pi-bg { stroke: var(--on-accent); }
 
-/* ---------------------------------------------------------------- логотип: пиксельная плитка + приглашение консоли */
+/* ---------------------------------------------------------------- логотип: узлы (как значок exe) + приглашение консоли */
 .brand .mark { width: 34px; height: 34px; }
-.brand .mk-bg { fill: var(--bg); stroke: var(--border-2); }
+.brand .mk-bg { fill: var(--bg); stroke: var(--border-2); stroke-width: 2.5; }
 .brand .mk-fg, .brand .mk-fill { fill: var(--text); }
-.brand .mk-fill { transform: translate(14px, 0); }
-.brand:hover .mk-fill { animation: mk-walk 1.6s steps(1) infinite; }
-@keyframes mk-walk { 0% { transform: translate(14px, 0); } 25% { transform: translate(14px, 14px); }
-  50% { transform: translate(0, 14px); } 75% { transform: translate(0, 0); } }
+.brand .mk-bar { fill: none; stroke: var(--text); stroke-width: 8.64; }
+.brand:hover .mk-fill { animation: mk-blink 1.06s steps(1) infinite; }
+@keyframes mk-blink { 50% { opacity: 0; } }
 .brand .word { font: 13px/1 var(--cmd); letter-spacing: 0; color: var(--text); }
 .brand .word .pr { white-space: pre; }
 .brand .word .cur { font-weight: 400; margin-left: 1px; }

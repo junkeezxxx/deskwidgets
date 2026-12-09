@@ -45,15 +45,18 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     print("> иконка…")
     build.make_ico(os.path.join(WORK, "deskwidgets.ico"))
+    logo = os.path.join(WORK, "logo.png")
+    with open(logo, "wb") as f:
+        f.write(build.icon_png(144, tile=False))           # логотип в окне установщика (72 px × масштаб до 200 %)
     print("> uninstall.exe…")
-    un = pyinstaller("uninstall", [])
+    un = pyinstaller("uninstall", ["--add-data", f"{logo}{os.pathsep}payload"])
     print(f"> DeskWidgets-Setup.exe (версия {version()})…")
     ver = os.path.join(WORK, "version.txt")
     with open(ver, "w", encoding="utf-8") as f:
         f.write(version())
     sep = os.pathsep
     setup = pyinstaller("DeskWidgets-Setup", ["--add-data", f"{EXE}{sep}payload", "--add-data", f"{un}{sep}payload",
-                                              "--add-data", f"{ver}{sep}payload"])
+                                              "--add-data", f"{ver}{sep}payload", "--add-data", f"{logo}{sep}payload"])
     shutil.copy2(setup, OUT)
     print(f"> готово: {OUT}  ({os.path.getsize(OUT) / 2**20:.1f} МБ)")
 
