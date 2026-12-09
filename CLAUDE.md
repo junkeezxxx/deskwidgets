@@ -80,10 +80,8 @@
   Программа регистрирует шрифт для себя (`load_ui_fonts`, FR_PRIVATE) — шапка, меню и будильник пишутся им же
   (`THEME_FONT`, `App.ui_font`, `TitleBar.set_font`; страница шлёт `key` темы в `{t:'theme'}`).
 - **Сетка на весь экран** (`cfg.full_grid`, в PROFILE_KEYS): сетка считается по всему монитору, а не по рабочей
-  области — клетки и под полосой панели задач (для панели-островка из `windhawk/`). `read_desk` → `desk.full`, `own_grid(rect)`;
+  области — клетки и под полосой панели задач. `read_desk` → `desk.full`, `own_grid(rect)`;
   `DW.gridOf(D, unit, full)` (нет `full` — `D.full`); редактор стола (`DeskEditor.area`) тогда на весь монитор.
-- `windhawk/` — тема для Windows 11 Taskbar Styler (`taskbar-styler-theme.yaml`: DockLike + свой вид, click-through)
-  и значок Пуска (`make_assets.py` → `assets/start*.png`, абсолютные пути в теме).
 - Значки видов в списке/шапке/окне добавления — пиксельные 16×16 (`PIX_IC` в `app.js`, hex-строки, `kindIcon` → SVG на скруглённой плитке).
 
 ## Файлы
