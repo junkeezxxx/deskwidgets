@@ -6,7 +6,7 @@
 # (в программе: Настройки → «Сетка на весь экран — и под панелью задач»).
 # Пути к картинкам Пуска — папка windhawk\assets этого репозитория; переложишь папку — поправь пути.
 theme: DockLike
-clickThroughTaskbar: true
+clickThroughTaskbar: 1
 styleConstants:
   - DockBackground=<SolidColorBrush Color="#F20C0C0C" />
   - DockTopGap=4
