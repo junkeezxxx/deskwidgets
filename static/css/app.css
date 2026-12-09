@@ -477,3 +477,13 @@ input, select { padding: 6px 9px; }
 .acc b { font-weight: 400; } .acc:not(:has(b)) { padding: 4px; }
 .acc.on { border-color: var(--text); color: var(--text); }
 .acc input[type=color] { width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; }
+
+/* журнал программы */
+.logv { margin: 12px 0; max-height: 260px; min-height: 0; overflow: auto; font: 11px/1.45 var(--cmd, monospace);
+  background: var(--field); border: 1px solid var(--border); padding: 8px 10px; white-space: pre; }
+.logv:empty { display: none; }
+.logv .bad { color: var(--red, #ff5f56); }
+#log-note { flex: 1; }
+
+.monsel{display:flex;gap:6px;flex-wrap:wrap}
+.monsel .btn.on{background:var(--fg);color:var(--bg)}

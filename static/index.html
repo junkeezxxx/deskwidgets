@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=37">
-<link rel="stylesheet" href="/css/app.css?v=37">
+<link rel="stylesheet" href="/css/widgets.css?v=43">
+<link rel="stylesheet" href="/css/app.css?v=43">
 </head>
 <body>
 <!-- заставка при входе (js/intro.js) -->
 <div id="intro"><pre></pre></div>
-<script src="/js/intro.js?v=37"></script>
+<script src="/js/intro.js?v=43"></script>
 
 <!-- вход -->
 <section id="auth" class="hidden">
@@ -134,6 +134,13 @@
         </div>
       </div>
       <div class="card shell-only">
+        <div class="cap">// игровой режим</div>
+        <div class="sw-line"><span id="game-sw"></span><div><b>Усыплять виджеты, когда что-то открыто на весь экран</b>
+          <div class="muted">игра, видео или презентация на весь экран — виджеты не рисуются и не опрашивают систему,
+            нагрузка почти нулевая; просыпаются сами, как только вернёшься на рабочий стол</div>
+          <div class="muted" id="game-st"></div></div></div>
+      </div>
+      <div class="card shell-only">
         <div class="cap">// обновления</div>
         <p class="muted">Программа сама проверяет новые версии на GitHub — при запуске, при открытии окна и раз в час.
           Если есть новее, слева появится кнопка «обновить».</p>
@@ -141,6 +148,31 @@
           <button class="btn" id="upd-check">⟳ Проверить обновления</button>
           <span class="muted" id="upd-status"></span>
         </div>
+      </div>
+      <div class="card">
+        <div class="cap">// раскладка в файл</div>
+        <p class="muted">Все виджеты с настройками, стилем, сеткой и фото — одним файлом: сохранить на будущее, перенести
+          на другой ПК или поделиться с друзьями.</p>
+        <div class="row">
+          <button class="btn" id="lay-export">⇩ Экспорт в файл</button>
+          <button class="btn" id="lay-import">⇧ Импорт из файла…</button>
+          <input type="file" id="lay-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="card shell-only">
+        <div class="cap">// журнал и отчёт о проблеме</div>
+        <p class="muted">Программа записывает свои события и ошибки (свои и виджетов). Если что-то сломалось — открой
+          журнал, опиши, что случилось, и отправь отчёт: откроется GitHub с готовым текстом, имя пользователя Windows из
+          путей убирается. Отправка — только по твоему нажатию на сайте.</p>
+        <div class="row">
+          <button class="btn" id="log-load">⟳ Показать журнал</button>
+          <button class="btn" id="log-copy">Копировать</button>
+          <button class="btn" id="log-open">Открыть файл</button>
+          <span class="muted" id="log-sum"></span>
+        </div>
+        <div class="logv" id="log-view"></div>
+        <div class="line"><input id="log-note" placeholder="что случилось (по желанию)" maxlength="400">
+          <button class="btn blue" id="log-report">Сообщить о проблеме</button></div>
       </div>
       <div class="card">
         <div class="cap">// данные</div>
@@ -164,8 +196,8 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=37"></script>
-<script src="/js/sets.js?v=37"></script>
-<script src="/js/app.js?v=37"></script>
+<script src="/js/core.js?v=43"></script>
+<script src="/js/sets.js?v=43"></script>
+<script src="/js/app.js?v=43"></script>
 </body>
 </html>

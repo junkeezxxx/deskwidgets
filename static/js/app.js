@@ -119,6 +119,7 @@ function shellHello() {
 }
 if (shell) {
   document.documentElement.classList.add('in-app');
+  addEventListener('error', e => shell.postMessage({t: 'err', msg: e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno}));
   shell.addEventListener('message', async e => {
     const m = e.data || {};
     if (m.t === 'logout') {
@@ -137,6 +138,9 @@ if (shell) {
     else if (m.t === 'update') showUpdate(m.update);
     else if (m.t === 'upd') updProgress(m);
     else if (m.t === 'upd_check') updChecked(m);
+    else if (m.t === 'log') showLog(m.text);
+    else if (m.t === 'saved') m.path ? toast('сохранено: ' + m.path.split(/[\\/]/).pop()) : m.error && toast('не сохранилось: ' + m.error, true);
+    else if (m.t === 'gaming') { (shellState || {}).gaming = m.on; gameState(); }
     else if (m.t === 'intro' && typeof DWIntro !== 'undefined') m.arm ? DWIntro.arm() : DWIntro.play();   // окно из трея
   });
 }
@@ -302,6 +306,11 @@ const PIX_IC = {
   bigdate: '0810 0810 7ffe 7ffe 7ffe 4002 4002 4e22 4262 4622 4222 4e72 4002 4002 4002 7ffe',
   uptime: '0000 ffff 8001 8001 8081 8081 8081 8581 8761 fb7f 8061 8041 8041 8001 ffff 0000',
   battery: '0000 0000 0000 0000 fffc 8004 bb87 bb87 bb87 bb87 8004 fffc 0000 0000 0000 0000',
+  rates: '0000 0180 07e0 0db0 0d80 0d80 07e0 01b0 01b0 0db0 07e0 0180 0000 6db6 0000 0000',
+  mixer: '0000 30cc 30cc 30cc 33fc 33f6 30c6 78c6 78c6 30cf 30cf 30c6 30c6 30c6 0000 0000',
+  toggles: '0000 7e7e 427e 427e 427e 7e7e 0000 0000 7e7e 7e42 7e42 7e42 7e7e 0000 0000 0000',
+  net: '0000 0180 03c0 07e0 0180 0180 0180 0000 0000 0180 0180 0180 07e0 03c0 0180 0000',
+  gpu: '0000 0000 7ffe 4002 5e7a 524a 524a 5e7a 4002 7ffe 2aa8 2aa8 0000 0000 0000 0000',
   player: '0000 003e 03fe 03e2 0202 0202 0202 0202 023a 027e 1e7e 3e3c 3e00 1c00 0000 0000',
   folder: '0000 0000 7c00 4200 41fe 4002 7ffe 4002 4002 4002 4002 4002 4002 7ffe 0000 0000',
   photo: '0000 ffff 8001 8001 8031 8031 8001 8401 8a21 9151 a089 c005 8003 8001 ffff 0000',
@@ -405,6 +414,9 @@ const KIND_DESC = {clock: 'время и дата, десятки стилей �
   progress: 'сколько прошло дня, недели, года', timer: 'таймер и секундомер', wround: 'погода в круглой карточке',
   bigdate: 'крупная дата', uptime: 'сколько работает ПК', battery: 'заряд батареи', photo: 'фото любого размера до 9×9',
   player: 'что играет на ПК: обложка, трек, кнопки ⏮ ⏯ ⏭',
+  rates: 'курсы валют и крипты, изменение за сутки, график',
+  mixer: 'громкость каждой программы отдельно', toggles: 'звук, тема, питание, значки, блокировка — в одно нажатие',
+  net: 'скорость интернета ↓↑, пинг и график', gpu: 'загрузка видеокарты, видеопамять, график',
   folder: 'приложения ПК значками, как на телефоне'};
 const dlg = $('#dlg'), dlgBox = $('#dlg-box');
 function closeDlg() { killTiles(); dlg.classList.add('hidden'); dlgBox.innerHTML = ''; if (cfg) renderEditor(); }
@@ -838,6 +850,34 @@ function buildEditor(E, w, ed) {
       onText: (id, v) => { w.text = v; ed.save(); }});
   }
 
+  const mons = (shellState && shellState.mons) || [];
+  if (mons.length > 1) {          // несколько мониторов: на каком стоит виджет
+    const cm = card('// монитор');
+    const tl = document.createElement('div');
+    tl.className = 'monsel';
+    const cur = mons.some(m => m.id === w.mon) ? w.mon : (mons.find(m => m.primary) || mons[0]).id;
+    for (const m of mons) {
+      const b = document.createElement('button');
+      b.className = 'btn small' + (m.id === cur ? ' on' : '');
+      b.textContent = '▣ ' + m.n + (m.primary ? ' · основной' : '');
+      b.onclick = () => {
+        if (m.id === cur) return;
+        const pm = (mons.find(x => x.primary) || mons[0]).id, on = x => (mons.some(y => y.id === x.mon) ? x.mon : pm) === m.id;
+        const others = cfg.widgets.filter(x => x.id !== w.id && on(x));
+        const free = (gx, gy) => gx + w.size[0] <= m.cols && gy + w.size[1] <= m.rows &&
+          !others.some(x => gx < x.gx + x.size[0] && x.gx < gx + w.size[0] && gy < x.gy + x.size[1] && x.gy < gy + w.size[1]);
+        let spot = null;
+        for (let gx = m.cols - w.size[0]; gx >= 0 && !spot; gx--) for (let gy = 0; gy + w.size[1] <= m.rows; gy++) if (free(gx, gy)) { spot = [gx, gy]; break; }
+        [w.gx, w.gy] = spot || [0, 0];
+        w.mon = m.id;
+        changed(true);
+      };
+      tl.append(b);
+    }
+    cm.append(tl);
+    E.append(cm);
+  }
+
   if (w.kind !== 'photo') {      // у фото стилей нет — только скругление
     // стиль этого виджета: общий или свой (у стиля может быть свой набор виджетов)
     const cs = card('// стиль этого виджета');
@@ -1224,6 +1264,10 @@ function renderGeneral() {
   const asw = $('#auto-sw');
   asw.innerHTML = '';
   asw.append(sw(!!st.autostart, on => { shell.postMessage({t: 'autostart', on}); st.autostart = on; }));
+  const gsw = $('#game-sw');
+  gsw.innerHTML = '';
+  gsw.append(sw(cfg.game_mode !== false, on => { cfg.game_mode = on; save(); gameState(); }));
+  gameState();
   const un = $('#unit');
   un.value = cfg.unit || DW.UNIT;
   $('#unit-v').textContent = un.value + ' px';
@@ -1419,6 +1463,113 @@ function updProgress(m) {
   const n = 32, k = Math.round((m.p || 0) * n);
   bar.textContent = `[${'#'.repeat(k)}${'.'.repeat(n - k)}] ${String(Math.round((m.p || 0) * 100)).padStart(3)}%` +
     (m.run ? '\n> запускаю установщик — программа перезапустится сама…' : '');
+}
+// ------------------------------------------------------------------ раскладка в файл: экспорт / импорт
+const LAYOUT_FMT = 'deskwidgets-layout';
+const blobToData = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+async function exportLayout() {
+  const pics = {};
+  for (const w of cfg.widgets) {
+    const k = w.kind === 'photo' && w.opt && w.opt.pic;
+    if (k && !pics[k]) {
+      try { const r = await fetch('/api/pic/' + encodeURIComponent(k)); if (r.ok) pics[k] = await blobToData(await r.blob()); } catch (e) {}
+    }
+  }
+  const keep = ['skin', 'default_style', 'unit', 'accent', 'follow_system', 'game_mode', 'version'];
+  const data = {format: LAYOUT_FMT, v: 1, saved: new Date().toISOString(),
+                cfg: Object.assign(Object.fromEntries(keep.filter(k => k in cfg).map(k => [k, cfg[k]])), {widgets: cfg.widgets}), pics};
+  const text = JSON.stringify(data);
+  const name = 'deskwidgets-' + new Date().toISOString().slice(0, 10) + '.json';
+  if (shell) { shell.postMessage({t: 'save_file', name, text}); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('раскладка сохранена');
+}
+async function importLayout(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (e) { return toast('это не файл раскладки', true); }
+  if (!data || data.format !== LAYOUT_FMT || !data.cfg || !Array.isArray(data.cfg.widgets)) return toast('это не файл раскладки DeskWidgets', true);
+  const list = DW.migrate(JSON.parse(JSON.stringify(data.cfg))).widgets;
+  if (!list.length) return toast('в файле нет виджетов', true);
+  killTiles();
+  dlgBox.innerHTML = '';
+  dlgBox.append(dlgHead('> Импорт раскладки'));
+  dlgBox.insertAdjacentHTML('beforeend', `<p class="muted">В файле виджетов: <b>${list.length}</b>` +
+    (data.saved ? ` · сохранён ${DW.esc(new Date(data.saved).toLocaleString('ru'))}` : '') + `. Сейчас на столе: <b>${cfg.widgets.length}</b>.</p>`);
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.style.marginTop = '16px';
+  const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = txt; b.onclick = fn; row.append(b); };
+  const go = async replace => {
+    closeDlg();
+    toast('импорт…');
+    const keys = {};
+    for (const [k, src] of Object.entries(data.pics || {})) {      // фото — заново на этот ПК
+      try {
+        const blob = await (await fetch(src)).blob();
+        const r = await fetch('/api/pic', {method: 'POST', body: blob});
+        const d = await r.json();
+        if (r.ok && d.key) keys[k] = d.key;
+      } catch (e) {}
+    }
+    const id = () => Math.random().toString(16).slice(2, 10);
+    for (const w of list) {
+      w.id = id();
+      if (w.kind === 'photo' && w.opt.pic) w.opt.pic = keys[w.opt.pic] || '';
+    }
+    if (replace) {
+      for (const k of ['skin', 'default_style', 'unit', 'accent', 'follow_system', 'game_mode']) if (k in data.cfg) cfg[k] = data.cfg[k];
+      cfg.widgets = list;
+    } else {
+      for (const w of list) { [w.gx, w.gy] = freeSpot(...w.size); cfg.widgets.push(w); }
+    }
+    sel = list[0].id;
+    applyLook();
+    await save(true);
+    render();
+    toast(replace ? 'раскладка заменена: ' + list.length : 'добавлено виджетов: ' + list.length);
+  };
+  mk('Заменить всё', 'blue', () => go(true));
+  mk('Добавить к текущим', '', () => go(false));
+  mk('Отмена', '', closeDlg);
+  dlgBox.append(row);
+  dlg.classList.remove('hidden');
+}
+$('#lay-export').onclick = () => exportLayout().catch(e => toast('не вышло: ' + e.message, true));
+$('#lay-import').onclick = () => $('#lay-file').click();
+$('#lay-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importLayout(f); };
+
+function gameState() {
+  const el = $('#game-st');
+  if (!el || !cfg) return;
+  el.textContent = cfg.game_mode === false ? '' : (shellState || {}).gaming ? '● сейчас: виджеты спят' : '○ сейчас: виджеты работают';
+}
+// ------------------------------------------------------------------ журнал и отчёт о проблеме
+function showLog(text) {
+  const v = $('#log-view');
+  const lines = String(text || '').split('\n');
+  v.innerHTML = lines.map(l => {
+    const bad = /ОШИБКА|Error|Traceback|ошибка|не удалось/.test(l);
+    return `<div${bad ? ' class="bad"' : ''}>${DW.esc(l) || '&nbsp;'}</div>`;
+  }).join('') || '<div class="muted">журнал пуст</div>';
+  v.scrollTop = v.scrollHeight;
+  const errs = lines.filter(l => /ОШИБКА/.test(l)).length;
+  $('#log-sum').textContent = lines.length + ' строк' + (errs ? ' · ошибок: ' + errs : ' · ошибок нет');
+}
+if (shell) {
+  $('#log-load').onclick = () => shell.postMessage({t: 'log'});
+  $('#log-open').onclick = () => shell.postMessage({t: 'open_log'});
+  $('#log-copy').onclick = () => {
+    navigator.clipboard.writeText($('#log-view').innerText).then(() => toast('журнал скопирован'), () => toast('не удалось скопировать', true));
+  };
+  $('#log-report').onclick = () => {
+    const note = $('#log-note').value.trim();
+    shell.postMessage({t: 'report', note});
+    toast('открываю GitHub — проверь текст и нажми «Submit new issue»');
+  };
 }
 $('#upd-check').onclick = () => {
   if (!shell) return;

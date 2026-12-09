@@ -746,5 +746,49 @@ CS.player = {
   },
 };
 
+/** Строка-график из символов ▁▂▃▄▅▆▇█ — последние n значений. */
+const spark = (a, n, max) => a.slice(-n).map(v => '▁▂▃▄▅▆▇█'[Math.min(7, Math.round(clamp(v / (max || 1), 0, 1) * 7))]).join('').padStart(n, ' ');
+CS.net = {
+  options: [['choice', 'unit', 'Скорость в', 'bits', [['bits', 'битах (Мбит/с)'], ['bytes', 'байтах (МБ/с)']]],
+    ['check', 'graph', 'График', true], ['entry', 'host', 'Пинг до', '1.1.1.1']],
+  render(W) {
+    const one = W.rows < 2, bits = W.opt('unit') !== 'bytes', {fmtRate, series} = DW._, dn = series(80);
+    if (!one) cline(W, 'ping ' + (W.opt('host') || '1.1.1.1') + ' -t');
+    const out = cout(W, 'c-tbl');
+    return {sys(d) {
+      const n = d && d.net;
+      if (!n) { out.textContent = 'Нет данных о сети.'; return; }
+      dn.push(n.down);
+      const r = v => fmtRate(v, bits).join(' '), ping = n.ping == null ? 'нет ответа' : n.ping + ' мс';
+      if (one) { out.innerHTML = `<div>↓ ${r(n.down)}  ↑ ${r(n.up)}</div>`; return; }
+      const w = chars(W, W.iw);
+      out.innerHTML = `<div>${esc(pad('Получено', 10))}${r(n.down)}</div><div>${esc(pad('Отправлено', 10))}${r(n.up)}</div>` +
+        `<div class="${n.ping == null || n.ping > 120 ? 'warn' : ''}">${esc(pad('Пинг', 10))}${ping}</div>` +
+        (W.opt('graph') !== false ? `<div class="dim">${spark(dn.a, Math.max(8, w), Math.max(1, ...dn.a))}</div>` : '');
+    }};
+  },
+};
+CS.gpu = {
+  options: [['check', 'graph', 'График', true]],
+  render(W) {
+    const one = W.rows < 2, {fmtGB, series} = DW._, hist = series(80);
+    if (!one) cline(W, 'nvidia-smi');
+    const out = cout(W, 'c-tbl');
+    return {sys(d) {
+      const g = d && d.gpu;
+      if (!g) { out.textContent = 'Видеокарта не найдена.'; return; }
+      hist.push(g.load);
+      const w = chars(W, W.iw), p = Math.round(g.load * 100);
+      const mem = g.total ? fmtGB(g.used) + '/' + fmtGB(g.total) + 'G' : fmtGB(g.used) + 'G';
+      const bw = Math.max(3, w - 6 - Math.max(4, mem.length));
+      if (one) { out.innerHTML = `<div>GPU ${cbar(g.load, Math.max(3, w - 9))} ${String(p).padStart(3)}%</div>`; return; }
+      out.innerHTML = `<div class="dim">${esc(g.name || '')}</div>` +
+        `<div class="${p > 90 ? 'warn' : ''}">${pad('GPU', 5)}${cbar(g.load, bw)} ${String(p).padStart(3)}%</div>` +
+        (g.total ? `<div>${pad('VRAM', 5)}${cbar(g.used / g.total, bw)} ${mem}</div>` : '') +
+        (W.opt('graph') !== false && W.rows > 2 ? `<div class="dim">${spark(hist.a, Math.max(8, w), 1)}</div>` : '');
+    }};
+  },
+};
+
 DW.SETS.cmd = CS;
 })();

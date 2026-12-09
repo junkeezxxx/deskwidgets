@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=37">
+<link rel="stylesheet" href="/css/widgets.css?v=43">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
     font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
@@ -64,12 +64,16 @@
     background: rgba(10, 12, 16, .94); box-shadow: 0 18px 50px -12px rgba(0, 0, 0, .9); }
   html.desk #bar .t { flex: none; }
   html.desk #addm { top: auto; bottom: calc(100% + 6px); }
+  #mons { display: flex; gap: 6px; } #mons:empty { display: none; }
+  #mons .b.on { background: #5a86e0; color: #fff; border-color: #5a86e0; }
+  .ew .del.mv { font-size: 11px; }
 </style>
 </head>
 <body>
 <div id="bar">
   <span class="t"><b>[edit]</b> тяни виджет — переместить, за уголок — размер. Соседние виджеты прилипают друг к другу.</span>
   <span id="st"></span>
+  <span id="mons"></span>
   <span class="b" id="snap" title="Попросить ПК снять рабочий стол заново">⟳ Снимок</span>
   <span class="b" id="add">+ Добавить<div id="addm"></div></span>
   <span class="b blue" id="done">Готово</span>
@@ -83,8 +87,8 @@
     <div id="ghost" class="ghost"></div>
   </div>
 </div>
-<script src="/js/core.js?v=37"></script>
-<script src="/js/sets.js?v=37"></script>
+<script src="/js/core.js?v=43"></script>
+<script src="/js/sets.js?v=43"></script>
 <script>
 const DESK = new URLSearchParams(location.search).has('desk');
 const shell = window.chrome && window.chrome.webview;
@@ -97,6 +101,11 @@ if (DESK) document.documentElement.classList.add('desk');
 const $ = s => document.querySelector(s);
 const stage = $('#stage'), ghost = $('#ghost');
 let cfg, D, G, k = 1, items = {}, drag = null, saveJob = null, rects = {};
+let MON = null, MONS = [];        // несколько мониторов: редактор показывает один (MON), у каждого своя сетка
+const primaryMon = () => (MONS.find(m => m.primary) || MONS[0] || {}).id;
+const monOf = w => MONS.some(m => m.id === w.mon) ? w.mon : primaryMon();
+const here = w => MONS.length < 2 || monOf(w) === MON;
+const mine = () => cfg.widgets.filter(here);
 
 const DEMO = {screen: [1920, 1080], work: [0, 0, 1920, 1032], scale: 1, grid: {cw: 76, ch: 100, ox: 0, oy: 0}};
 async function api(path, opts = {}) {
@@ -182,7 +191,7 @@ async function snapshot() {
 // ------------------------------------------------------------------ виджеты
 function fits(id, gx, gy, c, r) {
   if (gx < 0 || gy < 0 || gx + c > G.cols || gy + r > G.rows) return false;
-  return !cfg.widgets.some(w => w.id !== id && gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
+  return !mine().some(w => w.id !== id && gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
 }
 function freeSpot(c, r) {
   for (let gx = G.cols - c; gx >= 0; gx--) for (let gy = 0; gy + r <= G.rows; gy++) if (fits(null, gx, gy, c, r)) return [gx, gy];
@@ -190,8 +199,12 @@ function freeSpot(c, r) {
 }
 function layoutAll() {
   if (!cfg || !G) return;
-  rects = DW.layout(cfg.widgets, G);
-  for (const w of cfg.widgets) place(w);
+  rects = DW.layout(mine(), G);
+  for (const id of Object.keys(items)) {        // виджеты, ушедшие на другой монитор, — убрать отсюда
+    const w = cfg.widgets.find(x => x.id === id);
+    if (!w || !here(w)) { if (items[id].m) items[id].m.destroy(); items[id].e.remove(); delete items[id]; }
+  }
+  for (const w of mine()) place(w);
 }
 function place(w) {
   let it = items[w.id];
@@ -222,8 +235,11 @@ function place(w) {
   e.insertAdjacentHTML('beforeend', `<div class="hl" style="${box}"></div><div style="position:absolute;${box}">` +
     `<i class="cn c1"></i><i class="cn c2"></i><i class="cn c3"></i><i class="cn c4"></i></div>` +
     `<div class="szp" style="bottom:${g + 2}px">${w.size[0]}×${w.size[1]}</div>` +
-    `<div class="del" style="left:${g - 8}px;top:${g - 8}px" title="Удалить">×</div>`);
+    `<div class="del" style="left:${g - 8}px;top:${g - 8}px" title="Удалить">×</div>` +
+    (MONS.length > 1 ? `<div class="del mv" style="left:${g + 14}px;top:${g - 8}px" title="На другой монитор">⇄</div>` : ''));
   e.querySelector('.del').addEventListener('pointerdown', ev => { ev.stopPropagation(); remove(w.id); });
+  const mv = e.querySelector('.mv');
+  if (mv) mv.addEventListener('pointerdown', ev => { ev.stopPropagation(); toMon(w); });
 }
 /** Обои под «жидким стеклом» — те же, что фон редактора. */
 function glassCtx(p) {
@@ -232,6 +248,32 @@ function glassCtx(p) {
     {src: `/api/wall/${D.wkey}?s=${wall.sig}`, style: wall.style, screen: [G.W, G.H], x: p.x, y: p.y} : null;
   if (!wall || !wall.has || !D.shot) return null;
   return {src: `/api/desk/wall?t=${wall.sig || D.shot}`, style: wall.style, screen: [G.W, G.H], x: p.x, y: p.y};
+}
+/** Перенести виджет на следующий монитор — в свободное место его сетки. */
+function toMon(w) {
+  const i = MONS.findIndex(m => m.id === MON), to = MONS[(i + 1) % MONS.length];
+  const others = cfg.widgets.filter(x => x.id !== w.id && monOf(x) === to.id);
+  const free = (gx, gy) => gx + w.size[0] <= to.cols && gy + w.size[1] <= to.rows &&
+    !others.some(x => gx < x.gx + x.size[0] && x.gx < gx + w.size[0] && gy < x.gy + x.size[1] && x.gy < gy + w.size[1]);
+  let spot = null;
+  for (let gx = to.cols - w.size[0]; gx >= 0 && !spot; gx--) for (let gy = 0; gy + w.size[1] <= to.rows; gy++) if (free(gx, gy)) { spot = [gx, gy]; break; }
+  [w.gx, w.gy] = spot || [0, 0];
+  w.mon = to.id;
+  layoutAll(); save();
+  status('виджет перенесён на монитор ' + to.n, 'ok');
+}
+function renderMons() {
+  const box = $('#mons');
+  box.innerHTML = '';
+  if (MONS.length < 2) return;
+  for (const m of MONS) {
+    const b = document.createElement('span');
+    b.className = 'b' + (m.id === MON ? ' on' : '');
+    b.textContent = '▣ ' + m.n + (m.primary ? ' · основной' : '');
+    b.title = 'Редактировать виджеты на мониторе ' + m.n;
+    b.onclick = () => { if (m.id !== MON && shell) shell.postMessage({t: 'mon', id: m.id}); };
+    box.append(b);
+  }
 }
 function remove(id) {
   if (cfg.widgets.length <= 1) return status('последний виджет удалить нельзя', 'bad');
@@ -266,7 +308,7 @@ function start(ev, id) {
 /** Рамка будущего места — с учётом «магнита»: раскладка, как если бы виджет уже стоял там. */
 function showGhost(w, gx, gy, c, r, ok) {
   const t = Object.assign({}, w, {gx, gy, size: [c, r]});
-  const p = DW.layout(cfg.widgets.map(x => x.id === w.id ? t : x), G)[w.id], g = G.gap;
+  const p = DW.layout(mine().map(x => x.id === w.id ? t : x), G)[w.id], g = G.gap;
   Object.assign(ghost.style, {display: 'block', left: p.x + g + 'px', top: p.y + g + 'px',
     width: p.w - 2 * g + 'px', height: p.h - 2 * g + 'px'});
   ghost.classList.toggle('bad', !ok);
@@ -274,7 +316,7 @@ function showGhost(w, gx, gy, c, r, ok) {
 addEventListener('pointermove', ev => {
   if (!drag) {
     if (!cfg) return;
-    for (const w of cfg.widgets) if (items[w.id] && items[w.id].e.matches(':hover')) {
+    for (const w of mine()) if (items[w.id] && items[w.id].e.matches(':hover')) {
       const z = zone(ev, w);
       items[w.id].e.style.cursor = z ? (z === 'nw' || z === 'se' ? 'nwse-resize' : 'nesw-resize') : 'grab';
     }
@@ -331,7 +373,9 @@ for (const [kk, K] of Object.entries(DW.KINDS)) {
     const st = Object.assign({}, cfg.default_style);
     const sk = DW.SKINS[cfg.skin];
     if (sk && sk.kind_preset[kk]) st.preset = sk.kind_preset[kk];
-    cfg.widgets.push({id: Math.random().toString(16).slice(2, 10), kind: kk, gx, gy, size, style: st, opt: {}});
+    const nw = {id: Math.random().toString(16).slice(2, 10), kind: kk, gx, gy, size, style: st, opt: {}};
+    if (MONS.length > 1) nw.mon = MON;
+    cfg.widgets.push(nw);
     layoutAll(); save();
   };
   addm.append(d);
@@ -354,9 +398,21 @@ function deskInfo() {
     const [r, info] = await Promise.all([api('/api/config'), deskInfo()]);
     cfg = DW.migrate(r.cfg);
     DW.setLook(DW.lookOf(cfg, info && info.look));
+    MON = info && info.mon || null; MONS = info && info.mons || [];
     useDesk(info);
     if (DW.fixCells(cfg, G)) save();
+    renderMons();
     layoutAll();
+    shell.addEventListener('message', e => {      // программа перенесла редактор на другой монитор
+      const m = e.data || {};
+      if (m.t !== 'desk' || !m.info || m.info.mon === MON) return;
+      MON = m.info.mon; MONS = m.info.mons || MONS;
+      for (const id of Object.keys(items)) { if (items[id].m) items[id].m.destroy(); items[id].e.remove(); delete items[id]; }
+      useDesk(m.info);
+      renderMons();
+      layoutAll();
+      status('монитор ' + ((MONS.find(x => x.id === MON) || {}).n || ''), 'ok');
+    });
     return;
   }
   let r, d;

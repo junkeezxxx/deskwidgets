@@ -165,6 +165,28 @@ KINDS.folder = {title: 'Папка', icon: 'app', def: [2, 2], ref: [270, 130], 
 KINDS.player = {title: 'Плеер', icon: 'mus', def: [4, 2], ref: [270, 130], refc: [140, 140],
   sizes: [[2, 1], [3, 1], [4, 1], [5, 1], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2]],
   options: [['check', 'art', 'Обложка', true], ['check', 'bar', 'Полоса времени', true], ['check', 'app', 'Название плеера', true]]};
+// Сеть и видеокарта: данные — sys.net {down, up (байт/с), ping, host} и sys.gpu {load, name, used, total, eng} от программы.
+const SIZES_PC = [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [6, 2]];
+KINDS.net = {title: 'Сеть', icon: 'net', def: [4, 2], ref: [270, 130], refc: [140, 140], sizes: SIZES_PC,
+  options: [['choice', 'unit', 'Скорость в', 'bits', [['bits', 'битах (Мбит/с)'], ['bytes', 'байтах (МБ/с)']]],
+    ['check', 'graph', 'График', true], ['check', 'ping', 'Пинг', true], ['entry', 'host', 'Пинг до', '1.1.1.1']]};
+KINDS.gpu = {title: 'Видеокарта', icon: 'gpu', def: [4, 2], ref: [270, 130], refc: [140, 140], sizes: SIZES_PC,
+  options: [['check', 'graph', 'График', true], ['check', 'vram', 'Видеопамять', true], ['check', 'name', 'Название', true]]};
+// Микшер (громкость по программам) и переключатели (как шторка телефона): данные — sys.audio / sys.qs от программы.
+KINDS.mixer = {title: 'Микшер', icon: 'mix', def: [4, 3], ref: [270, 130], refc: [140, 140],
+  sizes: [[3, 2], [4, 2], [3, 3], [4, 3], [4, 4], [5, 3], [6, 3], [6, 4]],
+  options: [['check', 'master', 'Общая громкость', true], ['check', 'idle', 'Программы без звука тоже', true]]};
+const QS = [['mute', 'Звук', true], ['theme', 'Тема', true], ['power', 'Питание', true], ['icons', 'Значки', true],
+  ['lock', 'Блокировка', true], ['snip', 'Скриншот', true], ['bin', 'Корзина', false], ['taskmgr', 'Диспетчер', false],
+  ['settings', 'Параметры', false]];
+KINDS.toggles = {title: 'Переключатели', icon: 'qs', def: [4, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [6, 1], [2, 2], [3, 2], [4, 2], [4, 3], [6, 2]],
+  options: [['check', 'vol', 'Ползунок громкости', true]].concat(QS.map(([k, n, on]) => ['check', 'q_' + k, n, on]))};
+// Курсы валют и криптовалют: open.er-api.com (обычные валюты), CoinGecko (крипта и графики) — прямо из страницы.
+KINDS.rates = {title: 'Курсы', icon: 'cur', def: [4, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [3, 3], [4, 3], [6, 2]],
+  options: [['entry', 'pairs', 'Пары через запятую (USD/UAH, BTC/USD, ETH/EUR…)', 'USD/UAH, EUR/UAH, BTC/USD'],
+    ['check', 'chart', 'График за 7 дней', true]]};
 // «двойные стрелки» — только в одну строку (N×1), «широкий» — любой формы, кроме совсем низкой
 const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
@@ -1417,6 +1439,315 @@ R.player = W => {
   });
 };
 
+// ---- Сеть и видеокарта
+/** Скорость: [число, единица]; bits — в битах (как в спидтестах), иначе в байтах. */
+function fmtRate(bps, bits) {
+  let v = Math.max(0, bps || 0) * (bits ? 8 : 1), i = 0;
+  const u = bits ? ['бит/с', 'Кбит/с', 'Мбит/с', 'Гбит/с'] : ['Б/с', 'КБ/с', 'МБ/с', 'ГБ/с'];
+  while (v >= 1000 && i < 3) { v /= bits ? 1000 : 1024; i++; }
+  return [i && v < 10 ? v.toFixed(1) : String(Math.round(v)), u[i]];
+}
+const fmtGB = b => (b / 1073741824).toFixed(b >= 10 * 1073741824 ? 0 : 1);
+/** История значений для графика (последние n). */
+function series(n) { const a = []; return {a, push(v) { a.push(v); if (a.length > n) a.shift(); }}; }
+/** SVG-график: area — закрашенная область, line — линия поверх; значения 0…max. */
+function chartPaths(svg, area, line, max, n) {
+  const pt = (a, i) => `${(n - a.length + i).toFixed(2)},${(100 - Math.min(1, a[i] / max) * 96).toFixed(2)}`;
+  const path = a => a.length ? 'M' + a.map((_, i) => pt(a, i)).join(' L') : '';
+  const [pa, pb] = svg.querySelectorAll('path');
+  pa.setAttribute('d', area.length ? path(area) + ` L${n - 1},100 L${n - area.length},100Z` : '');
+  if (pb) pb.setAttribute('d', line && line.length > 1 ? path(line) : '');
+}
+const CHART = n => `<svg class="pc-g" viewBox="0 0 ${n - 1} 100" preserveAspectRatio="none"><path class="a"/><path class="b"/></svg>`;
+R.net = W => {
+  const one = W.rows < 2, bits = W.opt('unit') !== 'bytes', graph = W.opt('graph') !== false && !one;
+  const showPing = W.opt('ping') !== false && !(one && W.cols < 4);
+  const N = 60, dn = series(N), up = series(N);
+  const box = el('div', 'pc nt' + (one ? ' one' : ''),
+    `<div class="pc-row"><div class="pc-v dn"><i>↓</i><b></b><small></small></div><div class="pc-v up"><i>↑</i><b></b><small></small></div>` +
+    (showPing ? '<div class="pc-v pg"><i>◦</i><b></b><small>мс</small></div>' : '') + '</div>' + (graph ? CHART(N) : ''));
+  W.body.append(box);
+  const q = c => box.querySelector(c);
+  return {sys(d) {
+    const n = d && d.net;
+    if (!n) { q('.dn b').textContent = q('.up b').textContent = '—'; return; }
+    dn.push(n.down); up.push(n.up);
+    for (const [c, v] of [['.dn', n.down], ['.up', n.up]]) {
+      const [x, u] = fmtRate(v, bits);
+      q(c + ' b').textContent = x;
+      q(c + ' small').textContent = W.dtext(u);
+    }
+    if (showPing) { q('.pg b').textContent = n.ping == null ? '—' : n.ping; box.classList.toggle('slow', n.ping > 120 || n.ping == null); }
+    if (graph) chartPaths(q('svg'), dn.a, up.a, Math.max(1, ...dn.a, ...up.a) * 1.1, N);
+  }};
+};
+R.gpu = W => {
+  const one = W.rows < 2, graph = W.opt('graph') !== false && !one, vram = W.opt('vram') !== false, showName = W.opt('name') !== false && !one;
+  const N = 60, hist = series(N);
+  const box = el('div', 'pc gp' + (one ? ' one' : ''),
+    `<div class="pc-row"><div class="pc-v ld"><b></b><small>%</small></div>` +
+    (showName ? '<span class="pc-n"></span>' : '') + '</div>' +
+    (vram ? '<div class="pc-m"><span>' + W.dtext('VRAM') + '</span><div class="pl-tr"><i></i></div><em></em></div>' : '') +
+    (graph ? CHART(N) : ''));
+  W.body.append(box);
+  const q = c => box.querySelector(c);
+  return {sys(d) {
+    const g = d && d.gpu;
+    if (!g) { q('.ld b').textContent = '—'; return; }
+    hist.push(g.load);
+    q('.ld b').textContent = Math.round(g.load * 100);
+    box.classList.toggle('hot', g.load > 0.9);
+    if (showName) q('.pc-n').textContent = W.dtext(String(g.name || '').replace(/^(NVIDIA|AMD|Intel\(R\))\s+/i, ''));
+    if (vram) {
+      q('.pc-m i').style.width = g.total ? Math.min(100, g.used / g.total * 100) + '%' : '0';
+      q('.pc-m em').textContent = g.total ? fmtGB(g.used) + '/' + fmtGB(g.total) + ' ' + W.dtext('ГБ') : fmtGB(g.used) + ' ' + W.dtext('ГБ');
+    }
+    if (graph) chartPaths(q('svg'), hist.a, null, 1, N);
+  }};
+};
+
+// ---- Микшер и переключатели
+const QI = {
+  vol: 'M3 9.5h4l5-4v13l-5-4H3z M15.5 8.5a5 5 0 0 1 0 7 M18 6a8.5 8.5 0 0 1 0 12',
+  mute: 'M3 9.5h4l5-4v13l-5-4H3z M16 9.5l5 5 M21 9.5l-5 5',
+  theme: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', power: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  icons: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', lock: 'M6 11h12v10H6z M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  snip: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5', bin: 'M4 7h16 M9.5 7V4h5v3 M6.5 7l1 13h9l1-13',
+  taskmgr: 'M3 20h18 M6 20v-7 M11 20V5 M16 20v-10', settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1 7 17 M17 7l2.1-2.1'};
+const qIc = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${QI[k]}"/></svg>`;
+/** Ползунок громкости: отправка не чаще раза в 60 мс, колесо мыши — по 5 %. */
+function volSlider(onSet) {
+  const rg = el('input');
+  Object.assign(rg, {type: 'range', min: 0, max: 100, step: 1});
+  let last = 0;
+  rg.oninput = () => { rg.dragging = true; const t = Date.now(); if (t - last > 60) { last = t; onSet(rg.value / 100); } };
+  rg.onchange = () => { onSet(rg.value / 100); setTimeout(() => { rg.dragging = false; }, 1200); };
+  rg.addEventListener('wheel', e => {
+    e.preventDefault();
+    rg.value = clamp(+rg.value + (e.deltaY < 0 ? 5 : -5), 0, 100);
+    rg.dragging = true; onSet(rg.value / 100);
+    clearTimeout(rg.wj); rg.wj = setTimeout(() => { rg.dragging = false; }, 1200);
+  }, {passive: false});
+  rg.addEventListener('pointerdown', e => e.stopPropagation());
+  return rg;
+}
+R.mixer = W => {
+  const showMaster = W.opt('master') !== false, showIdle = W.opt('idle') !== false;
+  const box = el('div', 'mx');
+  W.body.append(box);
+  let keys = '', rows = {};
+  const send = (key, o) => { if (W.ctx.onAudio) W.ctx.onAudio(Object.assign({key}, o)); };
+  const row = a => {
+    const r = el('div', 'mx-r' + (a.key === 'master' ? ' mx-m' : ''),
+      '<span class="mx-i"></span><div class="mx-c"><div class="mx-t"><b></b><em></em></div><div class="mx-s"></div>' +
+      '<div class="mx-pk"><i></i></div></div><button class="mx-mu"></button>');
+    const ic = r.querySelector('.mx-i');
+    ic.innerHTML = a.key === 'master' ? qIc('vol') : a.sys ? qIc('settings') : `<i>${esc((a.name || '?')[0].toUpperCase())}</i>`;
+    const rg = volSlider(v => { send(a.key, {v}); r.querySelector('em').textContent = Math.round(v * 100); });
+    r.querySelector('.mx-s').append(rg);
+    r.rg = rg;
+    r.querySelector('.mx-mu').onclick = e => {
+      e.stopPropagation();
+      const m = !r.classList.contains('muted');
+      r.classList.toggle('muted', m);
+      r.querySelector('.mx-mu').innerHTML = qIc(m ? 'mute' : 'vol');
+      send(a.key, {mute: m});
+    };
+    return r;
+  };
+  return {sys(d) {
+    const au = d && d.audio;
+    if (!au) {
+      if (keys !== '-') { keys = '-'; box.innerHTML = `<div class="empty">${esc(W.dtext('нет устройства вывода звука'))}</div>`; }
+      return;
+    }
+    const list = (showMaster && au.master ? [Object.assign({key: 'master', name: 'Общая громкость'}, au.master)] : [])
+      .concat((au.apps || []).filter(a => showIdle || a.on || a.peak > 0));
+    const k = list.map(a => a.key).join('|');
+    if (k !== keys) {
+      keys = k;
+      box.innerHTML = '';
+      rows = {};
+      for (const a of list) box.append(rows[a.key] = row(a));
+      if (!list.length) box.innerHTML = `<div class="empty">${esc(W.dtext('сейчас ничего не играет'))}</div>`;
+    }
+    for (const a of list) {
+      const r = rows[a.key];
+      r.querySelector('b').textContent = W.dtext(a.name);
+      if (!r.rg.dragging) { r.rg.value = Math.round(a.v * 100); r.querySelector('em').textContent = Math.round(a.v * 100); }
+      r.classList.toggle('muted', !!a.mute);
+      r.classList.toggle('idle', a.key !== 'master' && !a.on);
+      r.querySelector('.mx-mu').innerHTML = qIc(a.mute ? 'mute' : 'vol');
+      r.querySelector('.mx-pk i').style.width = (a.mute ? 0 : Math.min(1, (a.peak || 0) * 1.4) * 100) + '%';
+      const src = a.ic && MEDIA_ART[a.ic];
+      if (src && !r.img) { r.img = true; r.querySelector('.mx-i').innerHTML = `<img src="${src}" alt="">`; }
+    }
+  }};
+};
+R.toggles = W => {
+  const one = W.rows < 2, list = QS.filter(([k]) => W.opt('q_' + k)), showVol = W.opt('vol') !== false && !one;
+  const box = el('div', 'qs' + (one ? ' one' : ''));
+  const grid = el('div', 'qs-g');
+  box.append(grid);
+  W.body.append(box);
+  let st = {};
+  const SUB = {
+    mute: s => s.mute ? 'выкл' : 'вкл', theme: s => s.light ? 'светлая' : 'тёмная',
+    power: s => ({eff: 'экономия', bal: 'баланс', perf: 'максимум'})[s.power] || '—', icons: s => s.icons ? 'видны' : 'скрыты'};
+  const ON = {mute: s => !s.mute, theme: s => !s.light, power: s => s.power === 'perf', icons: s => !!s.icons};
+  const tiles = {};
+  for (const [k, n] of list) {
+    const t = el('button', 'qs-t', `<span class="qs-i">${qIc(k === 'mute' ? 'vol' : k)}</span><span class="qs-n"><b>${esc(W.dtext(n))}</b><small></small></span>`);
+    t.title = n;
+    t.onclick = e => {
+      e.stopPropagation();
+      if (W.ctx.onQs) W.ctx.onQs(k);
+      if (k === 'mute') st.mute = !st.mute;                 // сразу показать, не дожидаясь программы
+      else if (k === 'theme') st.light = !st.light;
+      else if (k === 'icons') st.icons = !st.icons;
+      else if (k === 'power') st.power = ({eff: 'bal', bal: 'perf', perf: 'eff'})[st.power || 'bal'];
+      paint();
+    };
+    grid.append(tiles[k] = t);
+  }
+  let rg = null;
+  if (showVol) {
+    const v = el('div', 'qs-v', `<span>${qIc('vol')}</span>`);
+    rg = volSlider(x => W.ctx.onQs && W.ctx.onQs('vol', x));
+    v.append(rg);
+    box.append(v);
+  }
+  const paint = () => {
+    for (const [k] of list) {
+      const t = tiles[k];
+      t.classList.toggle('on', ON[k] ? ON[k](st) : false);
+      t.querySelector('small').textContent = SUB[k] ? W.dtext(SUB[k](st)) : '';
+      if (k === 'mute') t.querySelector('.qs-i').innerHTML = qIc(st.mute ? 'mute' : 'vol');
+    }
+    if (rg && !rg.dragging && st.vol != null) rg.value = Math.round(st.vol * 100);
+  };
+  // сетка плиток — под размер карточки: с подписями, если хватает места, иначе только значки
+  const n = list.length || 1, em = 14 * W.f, gap = 0.4 * em, availH = W.ih - (showVol ? 1.6 * em : 0);
+  const fit = minW => Math.max(1, Math.min(n, Math.floor((W.iw + gap) / (minW * em + gap))));
+  let cols = one ? n : fit(6.4);
+  const rowsN = Math.ceil(n / cols), tileH = (availH - gap * (rowsN - 1)) / rowsN;
+  if (!one && tileH < 2.1 * em) { cols = fit(2.3); box.classList.add('icons'); }
+  grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  return {sys(d) { if (d && d.qs) { st = Object.assign({}, d.qs); paint(); } }};
+};
+
+// ---- Курсы
+const CRYPTO = {BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana', TON: 'the-open-network', USDT: 'tether', USDC: 'usd-coin',
+  BNB: 'binancecoin', XRP: 'ripple', DOGE: 'dogecoin', LTC: 'litecoin', TRX: 'tron', ADA: 'cardano', XMR: 'monero',
+  NOT: 'notcoin', DOT: 'polkadot', AVAX: 'avalanche-2', LINK: 'chainlink', SHIB: 'shiba-inu'};
+const CUR_SIGN = {USD: '$', EUR: '€', UAH: '₴', RUB: '₽', GBP: '£', PLN: 'zł', KZT: '₸', JPY: '¥', CNY: '¥', TRY: '₺', BTC: '₿'};
+/** JSON с кэшем в localStorage (ttl мс); нет сети — последнее сохранённое. */
+async function cachedJson(key, url, ttl) {
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+  if (old && Date.now() - old.t < ttl) return old.d;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    try { localStorage.setItem(key, JSON.stringify({t: Date.now(), d})); } catch (e) {}
+    return d;
+  } catch (e) { if (old) return old.d; throw e; }
+}
+const parsePairs = s => String(s || '').toUpperCase().split(/[,;\s]+/).map(p => p.split(/[\/\-:]/)).filter(p => p.length === 2 && p[0] && p[1])
+  .map(([a, b]) => ({a, b, id: a + '/' + b})).slice(0, 8);
+/** Курсы пар: [{id, a, b, rate, ch (за сутки, доля) | null}]. Крипта — через цену в USD, обычные — через базу USD. */
+async function fetchRates(pairs) {
+  const ids = [...new Set(pairs.flatMap(p => [p.a, p.b]).filter(c => CRYPTO[c]).map(c => CRYPTO[c]))];
+  const fx = pairs.some(p => !CRYPTO[p.a] || !CRYPTO[p.b]) || ids.length
+    ? await cachedJson('dw_fx', 'https://open.er-api.com/v6/latest/USD', 3600e3).catch(() => null) : null;
+  const cg = ids.length ? await cachedJson('dw_cg_' + ids.join(','), 'https://api.coingecko.com/api/v3/simple/price?ids=' +
+    ids.join(',') + '&vs_currencies=usd&include_24hr_change=true', 600e3).catch(() => null) : null;
+  // вчерашние курсы обычных валют — для изменения за сутки (open.er-api отдаёт только текущие)
+  const today = new Date().toISOString().slice(0, 10);
+  let hist = {};
+  try { hist = JSON.parse(localStorage.getItem('dw_fx_days') || '{}'); } catch (e) {}
+  if (fx && fx.rates && !hist[today]) {
+    hist[today] = fx.rates;
+    const days = Object.keys(hist).sort().slice(-3);
+    hist = Object.fromEntries(days.map(k => [k, hist[k]]));
+    try { localStorage.setItem('dw_fx_days', JSON.stringify(hist)); } catch (e) {}
+  }
+  const prevDay = Object.keys(hist).sort().filter(k => k < today).pop();
+  const usd = (c, r) => {               // цена 1 единицы c в долларах (r — набор курсов «за 1 USD»)
+    if (c === 'USD') return 1;
+    if (CRYPTO[c]) { const x = cg && cg[CRYPTO[c]]; return x && x.usd; }
+    const k = r && r[c];
+    return k ? 1 / k : null;
+  };
+  return pairs.map(p => {
+    const ua = usd(p.a, fx && fx.rates), ub = usd(p.b, fx && fx.rates);
+    const rate = ua && ub ? ua / ub : null;
+    let ch = null;
+    const cA = CRYPTO[p.a] && cg && cg[CRYPTO[p.a]], cB = CRYPTO[p.b] && cg && cg[CRYPTO[p.b]];
+    if (cA || cB) ch = (1 + ((cA && cA.usd_24h_change) || 0) / 100) / (1 + ((cB && cB.usd_24h_change) || 0) / 100) - 1;
+    else if (prevDay && rate) {
+      const pa = usd(p.a, hist[prevDay]), pb = usd(p.b, hist[prevDay]);
+      if (pa && pb) ch = rate / (pa / pb) - 1;
+    }
+    return Object.assign({}, p, {rate, ch});
+  });
+}
+/** История пары за 7 дней для графика: крипта — CoinGecko; обычные — Frankfurter (если обе валюты есть у ЕЦБ). */
+async function fetchRateHist(p) {
+  if (CRYPTO[p.a]) {
+    const vs = CRYPTO[p.b] ? 'usd' : p.b.toLowerCase();
+    const d = await cachedJson('dw_cgh_' + p.a + vs, `https://api.coingecko.com/api/v3/coins/${CRYPTO[p.a]}/market_chart?vs_currency=${vs}&days=7`, 1800e3);
+    return (d.prices || []).map(x => x[1]);
+  }
+  if (![p.a, p.b].every(c => ECB.includes(c))) return [];     // у ЕЦБ нет этой валюты — графика нет
+  const from = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
+  const d = await cachedJson('dw_frk_' + p.id, `https://api.frankfurter.dev/v1/${from}..?base=${p.a}&symbols=${p.b}`, 3600e3);
+  return Object.keys(d.rates || {}).sort().map(k => d.rates[k][p.b]).filter(x => x);
+}
+const ECB = 'USD EUR JPY BGN CZK DKK GBP HUF PLN RON SEK CHF ISK NOK TRY AUD BRL CAD CNY HKD IDR ILS INR KRW MXN MYR NZD PHP SGD THB ZAR'.split(' ');
+const fmtRateNum = v => v == null ? '—' : v.toLocaleString('ru', {maximumFractionDigits: v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 6});
+R.rates = W => {
+  const one = W.rows < 2, pairs = parsePairs(W.opt('pairs'));
+  const chart = W.opt('chart') !== false && !one && W.rows >= 2 && pairs.length > 0;
+  const big = !one && pairs.length === 1;
+  const box = el('div', 'rt' + (one ? ' one' : '') + (big ? ' big' : ''));
+  const list = el('div', 'rt-l');
+  box.append(list);
+  if (chart) box.insertAdjacentHTML('beforeend', '<svg class="pc-g" viewBox="0 0 99 100" preserveAspectRatio="none"><path class="a"/></svg>');
+  W.body.append(box);
+  if (!pairs.length) { list.innerHTML = `<div class="empty">${esc(W.dtext('впиши пары в настройках'))}</div>`; return {}; }
+  const draw = rows => {
+    list.innerHTML = (one ? rows.slice(0, 1) : rows).map(r => {
+      const up = r.ch > 0.0005, dn = r.ch < -0.0005;
+      const ch = r.ch == null ? '' : `<em class="${up ? 'up' : dn ? 'dn' : ''}">${up ? '▲' : dn ? '▼' : '•'}${Math.abs(r.ch * 100).toFixed(r.ch && Math.abs(r.ch) < 0.01 ? 2 : 1)}%</em>`;
+      return `<div class="rt-r"><span>${esc(r.a)}<i>/${esc(r.b)}</i></span><b>${fmtRateNum(r.rate)}<small>${esc(CUR_SIGN[r.b] || '')}</small></b>${ch}</div>`;
+    }).join('');
+  };
+  let alive = true, job = 0;
+  const load = async () => {
+    try { draw(await fetchRates(pairs)); }
+    catch (e) { list.innerHTML = `<div class="empty">${esc(W.dtext('нет связи с сервером курсов'))}</div>`; }
+    if (chart) {
+      try {
+        let h = [];
+        for (const p of pairs) {                 // первая пара, для которой есть история
+          try { h = await fetchRateHist(p); } catch (e) { h = []; }
+          if (h.length > 1) break;
+        }
+        if (!alive || h.length < 2) return;
+        const lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
+        const pts = h.map((v, i) => `${(i / (h.length - 1) * 99).toFixed(2)},${(96 - (v - lo) / span * 88).toFixed(2)}`);
+        box.querySelector('.pc-g .a').setAttribute('d', 'M' + pts.join(' L') + ' L99,100 L0,100Z');
+        box.classList.toggle('fall', h[h.length - 1] < h[0]);
+      } catch (e) {}
+    }
+  };
+  load();
+  job = setInterval(load, 600e3);
+  return {destroy() { alive = false; clearInterval(job); }};
+};
+
 R.photo = W => {
   const key = String(W.opt('pic') || '');
   W.card.classList.add('ph');
@@ -1695,7 +2026,8 @@ function mount(host, w, ctx = {}) {
 
   let r = {};
   try { r = ((set && set.render) || R[w.kind] || R.notes)(W) || {}; }
-  catch (e) { body.innerHTML = '<div class="empty">ошибка: ' + esc(e.message) + '</div>'; console.error(e); }
+  catch (e) { body.innerHTML = '<div class="empty">ошибка: ' + esc(e.message) + '</div>'; console.error(e);
+    if (ctx.onError) ctx.onError(w.kind + ': ' + e.message + ' ' + String(e.stack || '').split('\n')[1]); }
   let raf = 0, it = 0, alive = true;
   // автоподгонка: если содержимое не влезает в карточку — шрифт уменьшается (до половины), пока не влезет.
   // Перепроверяется, когда меняется объём текста (погода загрузилась, пришли данные ПК). Часы, заметки и сайт
@@ -1714,7 +2046,7 @@ function mount(host, w, ctx = {}) {
       card.style.fontSize = base * k + 'px';
     }
   };
-  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1}[w.kind] && !(set && set.noFit)) {
+  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1, net: 1, gpu: 1, mixer: 1, toggles: 1, rates: 1}[w.kind] && !(set && set.noFit)) {
     requestAnimationFrame(autofit);
     fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
   }
@@ -1731,7 +2063,11 @@ function mount(host, w, ctx = {}) {
       k++;
       const v = i => clamp(0.5 + 0.48 * Math.sin(k * 0.45 + i * 1.9), 0.02, 0.99);
       r.sys({up: 'up ' + (k % 24) + 'h ' + p2(k * 7 % 60) + 'm', secs: k * 997, ac: k % 20 < 10, sys: ['cpu', 'ram', 'disk', 'bat'].map((x, i) =>
-        ({k: x, v: v(i), w: v(i) > 0.88})), media: Object.assign({}, DEMO_SYS.media, {pos: (k * 4) % 213, upd: Date.now(), playing: k % 30 < 24})});
+        ({k: x, v: v(i), w: v(i) > 0.88})), media: Object.assign({}, DEMO_SYS.media, {pos: (k * 4) % 213, upd: Date.now(), playing: k % 30 < 24}),
+        net: {down: 4e5 + 3e6 * v(5), up: 6e4 + 4e5 * v(7), ping: Math.round(14 + 12 * v(9)), host: '1.1.1.1'},
+        gpu: Object.assign({}, DEMO_SYS.gpu, {load: v(3), used: (2 + 6 * v(4)) * 1073741824}),
+        audio: {master: DEMO_SYS.audio.master, apps: DEMO_SYS.audio.apps.map((a, i) => Object.assign({}, a, {peak: a.on ? v(i + 2) : 0}))},
+        qs: DEMO_SYS.qs});
     }, 450);
   }
   card.addEventListener('contextmenu', e => { if (ctx.onMenu) { e.preventDefault(); ctx.onMenu(w, e); } });
@@ -1825,6 +2161,14 @@ function liquidGlass(card, cw, ch, radius, gap, g) {
 
 const DEMO_SYS = {up: 'up 8h 19m', secs: 29940, ac: false, sys: [{k: 'cpu', v: 0.23, w: false}, {k: 'ram', v: 0.61, w: false},
                                           {k: 'disk', v: 0.78, w: false}, {k: 'bat', v: 0.87, w: false}],
+                  net: {down: 2.6e6, up: 3.4e5, ping: 18, host: '1.1.1.1'},
+                  gpu: {load: 0.37, name: 'NVIDIA GeForce RTX 3060', used: 3.1 * 1073741824, total: 12 * 1073741824, eng: {'3D': 0.37}},
+                  audio: {master: {v: 0.62, mute: false, peak: 0.4}, apps: [
+                    {key: 'a', name: 'Spotify', v: 0.8, mute: false, peak: 0.5, on: true, ic: ''},
+                    {key: 'b', name: 'Discord', v: 1, mute: false, peak: 0.12, on: true, ic: ''},
+                    {key: 'c', name: 'Google Chrome', v: 0.55, mute: true, peak: 0, on: false, ic: ''},
+                    {key: 's', name: 'Системные звуки', v: 0.4, mute: false, peak: 0, on: false, ic: '', sys: true}]},
+                  qs: {mute: false, vol: 0.62, light: false, power: 'bal', icons: true},
                   media: {title: 'Название трека', artist: 'Исполнитель', app: 'Spotify.exe', playing: true, pos: 74, dur: 213,
                           upd: 0}};
 DEMO_SYS.media.artSrc = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">' +
@@ -1965,6 +2309,6 @@ return {PRESETS, SKINS, KINDS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MO
         mount, resolve, mix, lum, opt, esc, setSkin, migrate, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
         sizesFor, searchPlaces, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
         // для наборов стилей (sets.js)
-        _: {R, el, esc, p2, clamp, playerCore, playerName, mediaPos, fmtT, plIc, MEDIA_ART, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
+        _: {R, el, esc, p2, clamp, parsePairs, fetchRates, fmtRateNum, fmtRate, fmtGB, series, playerCore, playerName, mediaPos, fmtT, plIc, MEDIA_ART, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
             DAYS_SHORT, MONTHS, MONTHS_GEN, MONTHS_SHORT, DOT, SYNODIC, NEW_MOON, PHASES}};
 })();

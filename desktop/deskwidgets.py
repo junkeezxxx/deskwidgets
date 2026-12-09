@@ -18,18 +18,23 @@ import base64
 import hashlib
 import json
 import os
+import platform
 import queue
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import zlib
 import sys
 import threading
 import time
+import traceback
+import urllib.parse
 import urllib.error
 import urllib.request
 import uuid
+import webbrowser
 import tkinter as tk
 from tkinter import messagebox
 from tkinter import font as tkfont
@@ -53,8 +58,90 @@ CACHE_PATH = os.path.join(CFG_DIR, "cache.json")       # последний ко
 LOCAL_PATH = os.path.join(CFG_DIR, "config.json")      # конфиг старой программы — переносится при первом входе
 FLAG_PATH = os.path.join(CFG_DIR, "open_settings")     # вторая копия просит открыть сайт
 QUIT_PATH = os.path.join(CFG_DIR, "quit")              # build.py просит закрыться перед заменой exe
+LOG_PATH = os.path.join(CFG_DIR, "log.txt")              # журнал: ошибки и события (раздел «Программа» → журнал)
 WEB_DATA = os.path.join(os.environ.get("LOCALAPPDATA") or CFG_DIR, APP, "WebView2")
 KEY = "#000000"   # фон окна виджета: DWM делает его прозрачным (см. dwm_transparent), страница рисуется поверх с альфой
+
+
+# ================================================================ журнал
+NL = "\n"
+
+
+class _Log:
+    """Всё, что программа печатает в stderr (и необработанные ошибки), — в LOG_PATH, по строке со временем.
+    Больше 512 КБ — старое уходит в log.1.txt. В собранном exe stderr нет — без журнала это терялось."""
+
+    def __init__(self, path, echo=None):
+        self.path, self.echo, self.lock, self.buf = path, echo, threading.Lock(), ""
+
+    def write(self, s):
+        if self.echo:
+            try:
+                self.echo.write(s)
+            except (OSError, ValueError):
+                pass
+        with self.lock:
+            self.buf += s
+            if NL not in self.buf:
+                return len(s)
+            done, self.buf = self.buf.rsplit(NL, 1)
+            stamp = time.strftime("%d.%m %H:%M:%S ")
+            try:
+                if os.path.exists(self.path) and os.path.getsize(self.path) > 512 * 1024:
+                    os.replace(self.path, self.path[:-4] + ".1.txt")
+                with open(self.path, "a", encoding="utf-8") as f:
+                    f.write("".join(stamp + ln + NL for ln in done.split(NL)))
+            except OSError:
+                pass
+        return len(s)
+
+    def flush(self):
+        pass
+
+
+def _trace(t, v, tb):
+    return "".join(traceback.format_exception(t, v, tb)).rstrip()
+
+
+def install_log():
+    """Журнал вместо stderr + перехват необработанных ошибок (главный поток и фоновые)."""
+    os.makedirs(CFG_DIR, exist_ok=True)
+    sys.stderr = _Log(LOG_PATH, sys.__stderr__)
+    sys.excepthook = lambda t, v, tb: print("ОШИБКА:" + NL + _trace(t, v, tb), file=sys.stderr)
+    threading.excepthook = lambda a: print(f"ОШИБКА в потоке {a.thread.name if a.thread else '?'}:" + NL +
+                                           _trace(a.exc_type, a.exc_value, a.exc_traceback), file=sys.stderr)
+    print(f"--- запуск v{VERSION} · Windows {platform.version()} · Python {sys.version.split()[0]}", file=sys.stderr)
+
+
+def log_tail(n=400):
+    """Последние n строк журнала (с прошлым файлом, если текущий короткий)."""
+    lines = []
+    for p in (LOG_PATH[:-4] + ".1.txt", LOG_PATH):
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                lines += f.read().splitlines()
+        except OSError:
+            pass
+    return NL.join(lines[-n:])
+
+
+def private(text):
+    """Без имени пользователя Windows в путях — для отчёта на GitHub."""
+    home = os.path.expanduser("~")
+    return text.replace(home, "%USERPROFILE%").replace(home.replace(os.sep, "/"), "%USERPROFILE%")
+
+
+def report_url(note=""):
+    """Новая задача на GitHub с журналом: человек сам смотрит и отправляет (или нет)."""
+    tail = private(log_tail(80))
+    if len(tail) > 5000:
+        tail = "…" + NL + tail[-5000:]
+    body = NL.join([f"**Что случилось:** {note or '(опиши, что делал и что пошло не так)'}", "",
+                    f"Версия: {VERSION} · Windows {platform.version()}", "",
+                    "<details><summary>Журнал</summary>", "", "```", tail, "```", "</details>"])
+    return (f"https://github.com/{REPO}/issues/new?title=" + urllib.parse.quote("Проблема: ") +
+            "&body=" + urllib.parse.quote(body))
+
 
 # ================================================================ WinAPI
 user32 = ctypes.windll.user32
@@ -223,6 +310,79 @@ def minimize_windows():
     for h in out:
         user32.ShowWindow(h, 7)          # SW_SHOWMINNOACTIVE
     return out
+
+
+class MONITORINFOEX(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD), ("szDevice", wintypes.WCHAR * 32)]
+
+
+user32.MonitorFromWindow.restype = wintypes.HANDLE
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFOEX)]
+user32.GetForegroundWindow.restype = wintypes.HWND
+
+
+def monitor_info(hmon):
+    mi = MONITORINFOEX()
+    mi.cbSize = ctypes.sizeof(mi)
+    if not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+        return None
+    m, w = mi.rcMonitor, mi.rcWork
+    return {"id": mi.szDevice, "rect": [m.left, m.top, m.right, m.bottom], "work": [w.left, w.top, w.right, w.bottom],
+            "primary": bool(mi.dwFlags & 1)}
+
+
+_MONENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+user32.MonitorFromPoint.restype = wintypes.HANDLE
+user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+
+
+def monitors():
+    """Все мониторы: [{id, n, rect, work, primary}], основной первым, дальше слева направо."""
+    out = []
+    cb = _MONENUM(lambda h, dc, r, l: out.append(monitor_info(h)) or True)
+    user32.EnumDisplayMonitors(None, None, cb, 0)
+    out = [m for m in out if m]
+    out.sort(key=lambda m: (not m["primary"], m["rect"][0], m["rect"][1]))
+    for i, m in enumerate(out):
+        m["n"] = i + 1                     # номер для людей: основной — 1
+    return out
+
+
+def cursor_monitor():
+    pt = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    m = monitor_info(user32.MonitorFromPoint(pt, 2))
+    return m and m["id"]
+
+
+def fullscreen_app():
+    """Что-то открыто на весь экран (игра, видео, презентация) → (True, имя класса окна) — для игрового режима."""
+    st = ctypes.c_int()
+    try:
+        if not ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(st)) and st.value == 3:
+            return True, "D3D на весь экран"    # QUNS_BUSY (2) бывает и без игры — не считаем
+    except (AttributeError, OSError):
+        pass
+    h = user32.GetForegroundWindow()
+    if not h:
+        return False, ""
+    buf = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(h, buf, 64)
+    if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", ""):
+        return False, ""
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    if pid.value == os.getpid():
+        return False, ""
+    r = wintypes.RECT()
+    user32.GetWindowRect(h, ctypes.byref(r))
+    m = monitor_info(user32.MonitorFromWindow(h, 2))
+    if not m:
+        return False, ""
+    ml, mt, mr, mb = m["rect"]
+    return (r.left <= ml and r.top <= mt and r.right >= mr and r.bottom >= mb), buf.value
 
 
 def restore_windows(hwnds):
@@ -423,7 +583,7 @@ def look_of(cfg, look):
 
 
 # виды виджетов, которым оболочка шлёт данные ПК раз в секунду
-SYS_KINDS = ("system", "uptime", "battery", "player")
+SYS_KINDS = ("system", "uptime", "battery", "player", "net", "gpu", "mixer", "toggles")
 
 # «Плеер»: что играет — из Windows (SMTC, как плашка громкости) через PowerShell и WinRT, раз в 0,8 с одной строкой JSON;
 # обложка (base64) — только при смене трека.
@@ -477,6 +637,185 @@ def media_key(a):
     if vk:
         user32.keybd_event(vk, 0, 0, 0)
         user32.keybd_event(vk, 0, 2, 0)
+
+
+# ================================================================ сеть, видеокарта, пинг (для виджетов «Сеть» и «Видеокарта»)
+_pdh = ctypes.WinDLL("pdh")
+_pdh.PdhOpenQueryW.argtypes = [wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(wintypes.HANDLE)]
+_pdh.PdhAddEnglishCounterW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(wintypes.HANDLE)]
+_pdh.PdhCollectQueryData.argtypes = [wintypes.HANDLE]
+_pdh.PdhCloseQuery.argtypes = [wintypes.HANDLE]
+_pdh.PdhGetFormattedCounterArrayW.restype = ctypes.c_ulong
+_pdh.PdhGetFormattedCounterArrayW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                                              ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+
+
+class _PdhItem(ctypes.Structure):
+    _fields_ = [("name", wintypes.LPWSTR), ("status", wintypes.DWORD), ("value", ctypes.c_double)]
+
+
+class Pdh:
+    """Счётчики производительности Windows (как в диспетчере задач). paths: {ключ: английский путь с (*)}."""
+
+    def __init__(self, paths):
+        self.q = wintypes.HANDLE()
+        self.c = {}
+        if _pdh.PdhOpenQueryW(None, 0, ctypes.byref(self.q)):
+            self.q = None
+            return
+        for k, p in paths.items():
+            h = wintypes.HANDLE()
+            if not _pdh.PdhAddEnglishCounterW(self.q, p, 0, ctypes.byref(h)):
+                self.c[k] = h
+        _pdh.PdhCollectQueryData(self.q)
+
+    def read(self):
+        """→ {ключ: [(экземпляр, значение)]}"""
+        out = {}
+        if not self.q:
+            return out
+        _pdh.PdhCollectQueryData(self.q)
+        for k, h in self.c.items():
+            size, n = wintypes.DWORD(0), wintypes.DWORD(0)
+            fmt = 0x200 | 0x8000           # PDH_FMT_DOUBLE | PDH_FMT_NOCAP100
+            if _pdh.PdhGetFormattedCounterArrayW(h, fmt, ctypes.byref(size), ctypes.byref(n), None) != 0x800007D2:
+                out[k] = []
+                continue
+            buf = ctypes.create_string_buffer(size.value)
+            if _pdh.PdhGetFormattedCounterArrayW(h, fmt, ctypes.byref(size), ctypes.byref(n), buf):
+                out[k] = []
+                continue
+            items = ctypes.cast(buf, ctypes.POINTER(_PdhItem))
+            out[k] = [(items[i].name or "", items[i].value) for i in range(n.value) if items[i].status in (0, 1)]
+        return out
+
+    def close(self):
+        if self.q:
+            _pdh.PdhCloseQuery(self.q)
+            self.q = None
+
+
+_icmp = ctypes.WinDLL("iphlpapi")
+_icmp.IcmpCreateFile.restype = wintypes.HANDLE
+_icmp.IcmpCloseHandle.argtypes = [wintypes.HANDLE]
+_icmp.IcmpSendEcho.restype = wintypes.DWORD
+_icmp.IcmpSendEcho.argtypes = [wintypes.HANDLE, ctypes.c_ulong, ctypes.c_void_p, wintypes.WORD, ctypes.c_void_p,
+                               ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
+
+
+def ping_ms(host, timeout=1000):
+    """Пинг (ICMP, без запуска ping.exe) → мс или None."""
+    try:
+        ip = socket.gethostbyname(host)
+    except (OSError, UnicodeError):
+        return None
+    h = _icmp.IcmpCreateFile()
+    if not h or h == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        data = b"deskwidgets"
+        buf = ctypes.create_string_buffer(256)
+        addr = struct.unpack("<I", socket.inet_aton(ip))[0]
+        if not _icmp.IcmpSendEcho(h, addr, data, len(data), None, buf, len(buf), timeout):
+            return None
+        status, rtt = struct.unpack_from("<II", buf.raw, 4)
+        return rtt if status == 0 else None
+    finally:
+        _icmp.IcmpCloseHandle(h)
+
+
+def gpu_adapters():
+    """Видеокарты из реестра: [(название, видеопамять в байтах)], самая «большая» первой."""
+    import winreg
+    out = []
+    base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    try:
+        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base)
+    except OSError:
+        return out
+    with root:
+        for i in range(32):
+            try:
+                sub = winreg.EnumKey(root, i)
+            except OSError:
+                break
+            if not sub.isdigit():
+                continue
+            try:
+                with winreg.OpenKey(root, sub) as k:
+                    name = winreg.QueryValueEx(k, "DriverDesc")[0]
+                    mem = 0
+                    for v in ("HardwareInformation.qwMemorySize", "HardwareInformation.MemorySize"):
+                        try:
+                            raw = winreg.QueryValueEx(k, v)[0]
+                            mem = int.from_bytes(raw, "little") if isinstance(raw, bytes) else int(raw)
+                            if mem:
+                                break
+                        except (OSError, ValueError):
+                            pass
+                    out.append((str(name), mem))
+            except OSError:
+                pass
+    out.sort(key=lambda x: -x[1])
+    return out
+
+
+class Sampler:
+    """Сеть (скорость, пинг) и видеокарта (загрузка, видеопамять) — в фоновом потоке раз в секунду, только пока на
+    столе есть такие виджеты (и не игровой режим). Поток не трогает Tk: только поле data (читает tick_sys)."""
+    PATHS = {"rx": r"\Network Interface(*)\Bytes Received/sec", "tx": r"\Network Interface(*)\Bytes Sent/sec",
+             "eng": r"\GPU Engine(*)\Utilization Percentage", "vram": r"\GPU Adapter Memory(*)\Dedicated Usage"}
+
+    def __init__(self):
+        self.need, self.host, self.data, self.seen, self.thread = set(), "1.1.1.1", {}, 0, None
+
+    def want(self, kinds, host="1.1.1.1"):
+        self.need, self.host = set(kinds), host or "1.1.1.1"
+        if kinds:
+            self.seen = time.time()
+            if not (self.thread and self.thread.is_alive()):
+                self.thread = threading.Thread(target=self.run, daemon=True, name="sampler")
+                self.thread.start()
+
+    def run(self):
+        pdh, gpu, pinged, png, first = None, None, 0, None, True
+        try:
+            pdh = Pdh(self.PATHS)
+            while time.time() - self.seen < 15:
+                t0 = time.time()
+                v = pdh.read()
+                out = {}
+                if "net" in self.need:
+                    if time.time() - pinged > 3:
+                        pinged, png = time.time(), ping_ms(self.host)
+                    out["net"] = {"down": max([x for _, x in v.get("rx", [])] or [0]),
+                                  "up": max([x for _, x in v.get("tx", [])] or [0]), "ping": png, "host": self.host}
+                if "gpu" in self.need:
+                    if gpu is None:
+                        gpu = (gpu_adapters() or [("видеокарта", 0)])[0]
+                    eng = {}
+                    for name, x in v.get("eng", []):    # pid_…_luid_…_phys_0_eng_3_engtype_3D → по движкам
+                        key = name.split("_luid_", 1)[-1]
+                        eng[key] = eng.get(key, 0) + x
+                    kinds = {}
+                    for key, x in eng.items():
+                        t = key.rsplit("engtype_", 1)[-1]
+                        kinds[t] = max(kinds.get(t, 0), x)
+                    load = min(100.0, max(eng.values() or [0]))
+                    used = max([x for _, x in v.get("vram", [])] or [0])
+                    out["gpu"] = {"load": round(load / 100, 3), "name": gpu[0], "used": used, "total": gpu[1],
+                                  "eng": {k: round(min(100, x) / 100, 3) for k, x in kinds.items() if k in
+                                          ("3D", "Copy", "VideoDecode", "VideoEncode", "Compute_0", "Compute_1")}}
+                if not first:                    # первый замер PDH бывает ложным (100 %)
+                    self.data = out
+                first = False
+                time.sleep(max(0.2, 1 - (time.time() - t0)))
+        except Exception as ex:
+            print("sampler:", ex, file=sys.stderr)
+        finally:
+            if pdh:
+                pdh.close()
+            self.data = {}
 
 
 class MediaWatch:
@@ -929,10 +1268,11 @@ def start_apps():
     return apps
 
 
-def app_icon_png(aid, n=96):
-    """Значок приложения из shell:AppsFolder (IShellItemImageFactory) → PNG или None. Нужен CoInitialize в потоке."""
+def app_icon_png(aid, n=96, parse=None):
+    """Значок приложения из shell:AppsFolder (IShellItemImageFactory) → PNG или None; parse — путь к файлу вместо id.
+    Нужен CoInitialize в потоке."""
     item = _VP()
-    if _shell32.SHCreateItemFromParsingName("shell:AppsFolder\\" + aid, None, ctypes.byref(_IID_IMAGE_FACTORY),
+    if _shell32.SHCreateItemFromParsingName(parse or "shell:AppsFolder\\" + aid, None, ctypes.byref(_IID_IMAGE_FACTORY),
                                             ctypes.byref(item)) or not item:
         return None
     hbm = _VP()
@@ -968,6 +1308,291 @@ def app_icon_png(aid, n=96):
             px[i], px[i + 2] = r, b
             px[i + 1] = g
     return png_rgba(w, h, bytes(px))
+
+
+# ================================================================ звук: громкость приложений (микшер) и общая
+_CLSID_MMDE = "BCDE0395-E52F-467C-8E3D-C4579291692E"
+_IID_MMDE = "A95664D2-9614-4F35-A746-DE8DB63617E6"
+_IID_EPVOL = "5CDF2C82-841E-4546-9722-0CF74078229A"
+_IID_ASM2 = "77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"
+_IID_ASC2 = "BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"
+_IID_SAV = "87CE5498-68D6-44E5-9215-6DA47EF883D8"
+_IID_METER = "C02216F6-8C67-4B5B-9D00-D008E73E0064"
+_ole32.CoCreateInstance.argtypes = [ctypes.POINTER(_GUID), _VP, wintypes.DWORD, ctypes.POINTER(_GUID), ctypes.POINTER(_VP)]
+_k32 = ctypes.WinDLL("kernel32")
+_k32.OpenProcess.restype = wintypes.HANDLE
+_k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+_k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+_k32.CloseHandle.argtypes = [wintypes.HANDLE]
+_ver = ctypes.WinDLL("version")
+_ver.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, _VP]
+_ver.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, _VP]
+_ver.VerQueryValueW.argtypes = [_VP, wintypes.LPCWSTR, ctypes.POINTER(_VP), ctypes.POINTER(wintypes.UINT)]
+
+
+def _qi(obj, iid):
+    p = _VP()
+    g = _guid(iid)
+    if _com(obj, 0, [ctypes.POINTER(_GUID), ctypes.POINTER(_VP)], ctypes.byref(g), ctypes.byref(p)) or not p:
+        return None
+    return p
+
+
+def _activate(dev, iid):
+    p = _VP()
+    g = _guid(iid)
+    if _com(dev, 3, [ctypes.POINTER(_GUID), wintypes.DWORD, _VP, ctypes.POINTER(_VP)], ctypes.byref(g), 0x17, None,
+            ctypes.byref(p)) or not p:
+        return None
+    return p
+
+
+def _getf(obj, idx):
+    v = ctypes.c_float()
+    return v.value if not _com(obj, idx, [ctypes.POINTER(ctypes.c_float)], ctypes.byref(v)) else 0.0
+
+
+def _getb(obj, idx):
+    v = wintypes.BOOL()
+    return bool(v.value) if not _com(obj, idx, [ctypes.POINTER(wintypes.BOOL)], ctypes.byref(v)) else False
+
+
+def exe_of(pid):
+    h = _k32.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        return buf.value if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+    finally:
+        _k32.CloseHandle(h)
+
+
+def exe_title(path):
+    """Название программы из её файла (FileDescription): chrome.exe → Google Chrome."""
+    try:
+        size = _ver.GetFileVersionInfoSizeW(path, None)
+        if not size:
+            raise OSError
+        buf = ctypes.create_string_buffer(size)
+        _ver.GetFileVersionInfoW(path, 0, size, buf)
+        p, n = _VP(), wintypes.UINT()
+        if not _ver.VerQueryValueW(buf, "\\VarFileInfo\\Translation", ctypes.byref(p), ctypes.byref(n)) or n.value < 4:
+            raise OSError
+        lang, cp = struct.unpack("<HH", ctypes.string_at(p.value, 4))
+        for sub in (f"{lang:04x}{cp:04x}", "040904b0", "040904e4"):
+            if _ver.VerQueryValueW(buf, f"\\StringFileInfo\\{sub}\\FileDescription", ctypes.byref(p), ctypes.byref(n)) and n.value > 1:
+                t = ctypes.wstring_at(p.value, n.value - 1).strip()
+                if t:
+                    return t
+    except OSError:
+        pass
+    return os.path.splitext(os.path.basename(path))[0] if path else "?"
+
+
+class Audio:
+    """Громкость: общая (IAudioEndpointVolume) и по приложениям (сеансы IAudioSessionManager2) — в своём потоке
+    (COM), только пока на столе есть «Микшер» или «Переключатели». data = {master, apps}; icons = {id: data-url}.
+    Команды (set) применяются на следующем проходе (раз в 0,4 с)."""
+
+    def __init__(self):
+        self.q, self.data, self.icons, self.seen, self.thread = queue.Queue(), None, {}, 0, None
+        self.meta = {}          # путь exe → (название, id значка)
+
+    def want(self, on):
+        if on:
+            self.seen = time.time()
+            if not (self.thread and self.thread.is_alive()):
+                self.thread = threading.Thread(target=self.run, daemon=True, name="audio")
+                self.thread.start()
+
+    def set(self, key, vol=None, mute=None):
+        self.want(True)
+        self.q.put((str(key), None if vol is None else min(1.0, max(0.0, float(vol))), None if mute is None else bool(mute)))
+
+    def run(self):
+        _ole32.CoInitializeEx(None, 2)
+        enum = _VP()
+        try:
+            if _ole32.CoCreateInstance(ctypes.byref(_guid(_CLSID_MMDE)), None, 0x17, ctypes.byref(_guid(_IID_MMDE)),
+                                       ctypes.byref(enum)) or not enum:
+                return print("audio: нет MMDeviceEnumerator", file=sys.stderr)
+            while time.time() - self.seen < 15:
+                cmds = {}
+                try:
+                    while True:
+                        k, v, m = self.q.get(timeout=0.4)
+                        old = cmds.get(k, (None, None))
+                        cmds[k] = (v if v is not None else old[0], m if m is not None else old[1])
+                except queue.Empty:
+                    pass
+                try:
+                    self.data = self.poll(enum, cmds)
+                except OSError as ex:
+                    print("audio:", ex, file=sys.stderr)
+        finally:
+            _release(enum)
+            self.data = None
+            _ole32.CoUninitialize()
+
+    def poll(self, enum, cmds):
+        dev = _VP()
+        if _com(enum, 4, [ctypes.c_int, ctypes.c_int, ctypes.POINTER(_VP)], 0, 1, ctypes.byref(dev)) or not dev:
+            return None                                     # нет устройства вывода
+        out = {"master": None, "apps": []}
+        try:
+            ep = _activate(dev, _IID_EPVOL)
+            if ep:
+                v, m = cmds.get("master", (None, None))
+                if v is not None:
+                    _com(ep, 7, [ctypes.c_float, _VP], v, None)       # SetMasterVolumeLevelScalar
+                if m is not None:
+                    _com(ep, 14, [wintypes.BOOL, _VP], m, None)       # SetMute
+                out["master"] = {"v": round(_getf(ep, 9), 3), "mute": _getb(ep, 15)}
+                _release(ep)
+            mt = _activate(dev, _IID_METER)
+            if mt and out["master"]:
+                out["master"]["peak"] = round(_getf(mt, 3), 3)
+            _release(mt)
+            mgr = _activate(dev, _IID_ASM2)
+            if not mgr:
+                return out
+            en = _VP()
+            if _com(mgr, 5, [ctypes.POINTER(_VP)], ctypes.byref(en)) or not en:
+                _release(mgr)
+                return out
+            n = ctypes.c_int()
+            _com(en, 3, [ctypes.POINTER(ctypes.c_int)], ctypes.byref(n))
+            apps = {}
+            for i in range(n.value):
+                ctl = _VP()
+                if _com(en, 4, [ctypes.c_int, ctypes.POINTER(_VP)], i, ctypes.byref(ctl)) or not ctl:
+                    continue
+                c2 = _qi(ctl, _IID_ASC2)
+                sav = _qi(ctl, _IID_SAV)
+                met = _qi(ctl, _IID_METER)
+                try:
+                    st = ctypes.c_int()
+                    _com(ctl, 3, [ctypes.POINTER(ctypes.c_int)], ctypes.byref(st))
+                    if st.value == 2 or not c2 or not sav:          # AudioSessionStateExpired
+                        continue
+                    pid = wintypes.DWORD()
+                    _com(c2, 14, [ctypes.POINTER(wintypes.DWORD)], ctypes.byref(pid))
+                    system = _com(c2, 15, []) == 0                  # IsSystemSoundsSession: S_OK
+                    if pid.value == os.getpid():
+                        continue
+                    path = "" if system else exe_of(pid.value)
+                    key = "system" if system else (path.lower() or "pid%d" % pid.value)
+                    v, m = cmds.get(key, (None, None))
+                    if v is not None:
+                        _com(sav, 3, [ctypes.c_float, _VP], v, None)
+                    if m is not None:
+                        _com(sav, 5, [wintypes.BOOL, _VP], m, None)
+                    a = apps.get(key)
+                    peak = _getf(met, 3) if met else 0.0
+                    if a:                                           # несколько сеансов одной программы — одна строка
+                        a["peak"] = max(a["peak"], round(peak, 3))
+                        a["on"] = a["on"] or st.value == 1
+                        continue
+                    if system:
+                        name, ic = "Системные звуки", ""
+                    else:
+                        if path not in self.meta:
+                            self.meta[path] = (exe_title(path), self.icon(path))
+                        name, ic = self.meta[path]
+                    apps[key] = {"key": key, "name": name, "ic": ic, "v": round(_getf(sav, 4), 3), "mute": _getb(sav, 6),
+                                 "peak": round(peak, 3), "on": st.value == 1, "sys": system}
+                finally:
+                    for o in (met, sav, c2, ctl):
+                        _release(o)
+            _release(en)
+            _release(mgr)
+            out["apps"] = sorted(apps.values(), key=lambda a: (a["sys"], not a["on"], a["name"].lower()))
+        finally:
+            _release(dev)
+        return out
+
+    def icon(self, path):
+        if not path:
+            return ""
+        try:
+            png = app_icon_png(None, 48, parse=path)
+        except OSError:
+            png = None
+        if not png:
+            return ""
+        i = hashlib.sha1(png).hexdigest()[:12]
+        self.icons[i] = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        return i
+
+
+# ================================================================ быстрые переключатели (виджет «Переключатели»)
+_POWER_MODES = {"eff": "961cc777-2547-4f9d-8174-7d86181b8a7a", "bal": "00000000-0000-0000-0000-000000000000",
+                "perf": "ded574b5-45a0-4f42-8737-46345c09c238"}
+_ADV = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+_PERS = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+
+
+def power_mode():
+    """Режим питания Windows 11 (эффективность / сбалансированный / производительность) или None."""
+    g = _GUID()
+    try:
+        if ctypes.windll.powrprof.PowerGetEffectiveOverlayScheme(ctypes.byref(g)):
+            return None
+    except (AttributeError, OSError):
+        return None
+    s = str(uuid.UUID(bytes_le=bytes(g.b)))
+    return next((k for k, v in _POWER_MODES.items() if v == s), "bal")
+
+
+def set_power_mode(k):
+    try:
+        ctypes.windll.powrprof.PowerSetActiveOverlayScheme(ctypes.byref(_guid(_POWER_MODES[k])))
+    except (AttributeError, OSError, KeyError):
+        pass
+
+
+def _reg_get(path, name, default=None):
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except OSError:
+        return default
+
+
+def icons_hidden():
+    return bool(_reg_get(_ADV, "HideIcons", 0))
+
+
+def toggle_icons():
+    """Показать/скрыть значки рабочего стола (как в меню «Вид» на столе)."""
+    defview = user32.FindWindowExW(user32.FindWindowW("Progman", None), None, "SHELLDLL_DefView", None)
+    if not defview:
+        found = []
+
+        def cb(h, _):
+            dv = user32.FindWindowExW(h, None, "SHELLDLL_DefView", None)
+            if dv:
+                found.append(dv)
+            return True
+        user32.EnumWindows(WNDENUMPROC(cb), 0)
+        defview = found[0] if found else None
+    if defview:
+        user32.PostMessageW(defview, 0x0111, 0x7402, 0)        # WM_COMMAND «Показывать значки»
+
+
+def set_light_theme(light):
+    """Светлая/тёмная тема Windows (приложения и система) и оповестить окна."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _PERS, 0, winreg.KEY_SET_VALUE) as k:
+            for n in ("AppsUseLightTheme", "SystemUsesLightTheme"):
+                winreg.SetValueEx(k, n, 0, winreg.REG_DWORD, 1 if light else 0)
+    except OSError as ex:
+        return print("theme:", ex, file=sys.stderr)
+    res = wintypes.DWORD()
+    user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 2, 1000, ctypes.byref(res))
 
 
 def scan_apps():
@@ -1012,7 +1637,7 @@ class WidgetWindow:
         dwm_transparent(self.win)
         self.ready = False
         self.sent = None
-        self.art_sent = None
+        self.blobs = set()                    # какие картинки (обложки, значки) странице уже отправлены
         self.view = WebView(self.hold.winfo_id(), (W, H), app.site + "/w.html", on_message=self.on_msg)
         self.win.bind("<FocusOut>", lambda e: send_to_bottom(self.win), add="+")
         self.win.after(150, self._place)
@@ -1038,7 +1663,9 @@ class WidgetWindow:
         elif t == "ready":
             self.ready = True
             self.sent = None
-            self.art_sent = None
+            self.blobs = set()
+            if self.app.gaming:
+                self.view.post({"t": "sleep", "on": True})
             self.refresh()
             if self.w.get("kind") in SYS_KINDS and self.app.last_sys:
                 self.view.post({"t": "sys", "d": self.app.last_sys})
@@ -1046,9 +1673,15 @@ class WidgetWindow:
             self.app.menu(self.w)
         elif t == "media" and self.w.get("kind") == "player":
             media_key(m.get("a"))
+        elif t == "audio" and self.w.get("kind") in ("mixer", "toggles"):
+            self.app.audio.set(m.get("key"), vol=m.get("v"), mute=m.get("mute"))
+        elif t == "qs" and self.w.get("kind") == "toggles":
+            self.app.quick(str(m.get("a")), m.get("v"))
         elif t == "launch":
             self.app.launch(m.get("id"))
             self.win.after(400, lambda: send_to_bottom(self.win))   # нажатие активировало виджет — обратно под окна
+        elif t == "err":
+            print(f"виджет {self.w.get('kind')}:", str(m.get("msg"))[:500], file=sys.stderr)
         elif t == "text":
             self.w["text"] = m.get("v", "")
             self.app.patch_text(m.get("id"), self.w["text"])
@@ -1634,7 +2267,8 @@ class SettingsWindow:
         if t == "hello":
             a.check_updates(repeat=False)
             self.view.post({"t": "state", "token": "local", "login": None, "autostart": autostart_get(), "data": DATA_DIR,
-                            "version": VERSION, "update": a.update_info, "look": a.look})
+                            "version": VERSION, "update": a.update_info, "look": a.look, "gaming": a.gaming,
+                            "mons": a.mon_desk(None).get("mons", [])})
         elif t == "edit":
             a.edit_desk()
         elif t == "theme" and m.get("bar"):
@@ -1664,6 +2298,32 @@ class SettingsWindow:
             a.do_update()
         elif t == "check_update":
             a.check_updates(repeat=False, report=True)
+        elif t == "save_file":
+            self.save_file(str(m.get("name") or "deskwidgets.json"), str(m.get("text") or ""))
+        elif t == "log":
+            self.view.post({"t": "log", "text": private(log_tail())})
+        elif t == "open_log":
+            if os.path.exists(LOG_PATH):
+                os.startfile(LOG_PATH)
+        elif t == "report":
+            webbrowser.open(report_url(str(m.get("note") or "")[:500]))
+        elif t == "err":
+            print("окно программы:", str(m.get("msg"))[:500], file=sys.stderr)
+
+    def save_file(self, name, text):
+        """Экспорт раскладки: обычное окно «Сохранить как» (страница сама скачивать файлы не умеет)."""
+        from tkinter import filedialog
+        path = filedialog.asksaveasfilename(parent=self.win, title="Сохранить раскладку", initialfile=name,
+                                            defaultextension=".json", filetypes=[("Раскладка DeskWidgets", "*.json")],
+                                            initialdir=os.path.join(os.path.expanduser("~"), "Desktop"))
+        if not path:
+            return self.view.post({"t": "saved", "path": None})
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            self.view.post({"t": "saved", "path": path})
+        except OSError as ex:
+            self.view.post({"t": "saved", "path": None, "error": str(ex)})
 
     def show(self, page=None, select=None):
         """Показать окно (из трея, меню, второй копией). Если оно было спрятано или свёрнуто — заставка «консоли»:
@@ -1708,9 +2368,10 @@ class DeskEditor:
     в нём /edit.html?desk=1 рисует виджеты на их местах — тянуть, менять размер, добавлять, удалять.
     Настоящие окна виджетов на это время спрятаны, остальные окна свёрнуты."""
 
-    def __init__(self, app):
+    def __init__(self, app, mon=None):
         self.app = app
-        l, t, r, b = app.desk["work"]
+        self.mon = mon
+        l, t, r, b = self.area()
         self.win = tk.Toplevel(app.root)
         self.win.overrideredirect(True)
         self.win.configure(bg=KEY)
@@ -1723,11 +2384,26 @@ class DeskEditor:
         self.view = WebView(self.hold.winfo_id(), (r - l, b - t), app.site + "/edit.html?desk=1", on_message=self.on_msg)
         self.win.after(150, lambda: hide_from_alttab(self.win))
 
+    def area(self):
+        """Рабочая область монитора, на котором идёт редактирование (абсолютные координаты)."""
+        m = next((x for x in self.app.desk.get("mons") or [] if x["id"] == self.mon), None)
+        return m["work"] if m else self.app.desk["work"]
+
     def on_msg(self, m):
         t = m.get("t")
         if t == "hello":
-            a = self.app
-            self.view.post({"t": "desk", "info": dict(a.desk_info(), wkey=a.state.get("wkey"))})
+            self.view.post({"t": "desk", "info": self.app.mon_desk(self.mon)})
+            self.focus()
+        elif t == "mon" and any(x["id"] == m.get("id") for x in self.app.desk.get("mons") or []):
+            self.mon = m["id"]                               # перейти на другой монитор
+            l, t_, r, b = self.area()
+            try:
+                self.win.geometry(f"{r - l}x{b - t_}+{l}+{t_}")
+                self.win.update_idletasks()
+            except tk.TclError:
+                return
+            self.view.resize(r - l, b - t_)
+            self.view.post({"t": "desk", "info": self.app.mon_desk(self.mon)})
             self.focus()
         elif t == "done":
             self.app.end_edit()
@@ -1802,6 +2478,8 @@ class App:
             pass
         self.root = tk.Tk()
         self.root.withdraw()
+        self.root.report_callback_exception = lambda t, v, tb: print("ОШИБКА в Tk:" + NL + _trace(t, v, tb),
+                                                                     file=sys.stderr)
         self.scale = self.root.winfo_fpixels("1i") / 96.0
         self.state = self._read(STATE_PATH) or {}
         if not self.state.get("local"):      # первый запуск без хостинга
@@ -1823,6 +2501,9 @@ class App:
         self.last_sys = None
         self._prev_cpu = cpu_times()
         self.media = MediaWatch()
+        self.sampler = Sampler()               # сеть и видеокарта
+        self.audio = Audio()                   # микшер и переключатели
+        self.gaming = False                    # игровой режим: что-то на весь экран — виджеты спят
         self.inbox = queue.Queue()         # результаты сетевых запросов из фоновых потоков
         self.update_info = None            # новый релиз на GitHub (check_update), если есть
         self.look = sys_look()             # тема и акцентный цвет Windows (для «как в Windows»)
@@ -1891,7 +2572,25 @@ class App:
             self.open_settings()               # запустили вручную — открыть окно программы
         self.root.after(3000, self.watch_grid)
         self.root.after(5000, self.watch_health)
+        self.root.after(4000, self.watch_game)
         self.check_updates()
+
+    def watch_game(self):
+        """Раз в 2 с: игра/видео на весь экран → виджеты засыпают (страницы гасят таймеры и анимации, программа не
+        опрашивает систему и плеер). Выключается в «Программе» (cfg.game_mode)."""
+        try:
+            full, what = fullscreen_app() if self.cfg.get("game_mode", True) and not self.editor else (False, "")
+            if full != self.gaming:
+                self.gaming = full
+                print("игровой режим:", "виджеты спят (" + what + ")" if full else "виджеты проснулись", file=sys.stderr)
+                for ww in self.wins.values():
+                    if ww.ready:
+                        ww.view.post({"t": "sleep", "on": full})
+                if self.settings:
+                    self.settings.view.post({"t": "gaming", "on": full})
+        except Exception as ex:
+            print("game:", ex, file=sys.stderr)
+        self.root.after(2000, self.watch_game)
 
     # --- файлы
     @staticmethod
@@ -2051,8 +2750,30 @@ class App:
     def read_desk(self, cfg=None):
         W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
         work, s = work_area(W, H), round(self.scale, 4)
-        return {"screen": [W, H], "work": work, "scale": s,
-                "grid": own_grid(work, s, (cfg or self.cfg).get("unit"))}
+        unit = (cfg or self.cfg).get("unit")
+        mons = [dict(m, grid=own_grid(m["work"], s, unit)) for m in monitors()]
+        return {"screen": [W, H], "work": work, "scale": s, "grid": own_grid(work, s, unit), "mons": mons}
+
+    def mon_of(self, w):
+        """На каком мониторе виджет: свой w.mon, если такой монитор есть, иначе основной."""
+        mons = self.desk.get("mons") or []
+        if any(m["id"] == w.get("mon") for m in mons):
+            return w.get("mon")
+        return next((m["id"] for m in mons if m["primary"]), mons[0]["id"] if mons else None)
+
+    def mon_desk(self, mid):
+        """Рабочий стол одного монитора для редактора — в координатах этого монитора (как будто он единственный)."""
+        mons = self.desk.get("mons") or []
+        m = next((x for x in mons if x["id"] == mid), None) or next((x for x in mons if x["primary"]), None)
+        info = dict(self.desk_info(), wkey=self.state.get("wkey"))
+        if not m:
+            return info
+        l, t, r, b = m["rect"]
+        wl, wt, wr, wb = m["work"]
+        info.update(screen=[r - l, b - t], work=[wl - l, wt - t, wr - l, wb - t], mon=m["id"],
+                    mons=[{"id": x["id"], "n": x["n"], "primary": x["primary"], "cols": x["grid"]["cols"],
+                           "rows": x["grid"]["rows"]} for x in mons])
+        return info
 
     def desk_info(self):
         return dict(self.desk, wall=self.state.get("wall") or wallpaper_info()[1], answered=self.state.get("answered", 0),
@@ -2154,9 +2875,16 @@ class App:
         return max(4, int(min(g["cw"], g["ch"]) * 0.07))
 
     def rects(self):
-        g = self.desk["grid"]
         ws = [w for w in self.cfg.get("widgets", []) if w.get("size") and "gx" in w]
-        return layout(ws, g["cw"], g["ch"], g["ox"], g["oy"])
+        mons = self.desk.get("mons") or []
+        if len(mons) < 2:
+            g = self.desk["grid"]
+            return layout(ws, g["cw"], g["ch"], g["ox"], g["oy"])
+        out = {}
+        for m in mons:                    # у каждого монитора своя сетка, «магнит» — только внутри монитора
+            g = m["grid"]
+            out.update(layout([w for w in ws if self.mon_of(w) == m["id"]], g["cw"], g["ch"], g["ox"], g["oy"]))
+        return out
 
     def fix_cells(self, cfg):
         """Старые координаты → в ячейки своей сетки (версия 7). Версия 6 — ячейки значков рабочего стола: виджет
@@ -2300,8 +3028,15 @@ class App:
 
     def tick_sys(self):
         players = [ww for ww in self.wins.values() if ww.w.get("kind") == "player"]
-        self.media.ensure(bool(players))
-        if any(ww.w.get("kind") in SYS_KINDS for ww in self.wins.values()):
+        self.media.ensure(bool(players) and not self.gaming)
+        kinds = {ww.w.get("kind") for ww in self.wins.values()}
+        nets = [ww.w for ww in self.wins.values() if ww.w.get("kind") == "net"]
+        self.sampler.want(set() if self.gaming else kinds & {"net", "gpu"},
+                          ((nets[0].get("opt") or {}).get("host") if nets else "") or "1.1.1.1")
+        self.audio.want(not self.gaming and bool(kinds & {"mixer", "toggles"}))
+        if self.gaming:
+            pass                               # игровой режим: ничего не опрашиваем
+        elif any(ww.w.get("kind") in SYS_KINDS for ww in self.wins.values()):
             i, k, u = cpu_times()
             pi, pk, pu = self._prev_cpu
             self._prev_cpu = (i, k, u)
@@ -2316,16 +3051,61 @@ class App:
             if b is not None:
                 items.append({"k": "bat", "v": round(b, 3), "w": b <= 0.2})
             self.last_sys = {"up": uptime_text(), "sys": items, "secs": kernel32.GetTickCount64() // 1000,
-                             "ac": on_ac(), "media": self.media.info}
-            art = self.media.art
-            for ww in players:
-                if ww.ready and ww.art_sent != art["id"]:
-                    ww.art_sent = art["id"]
-                    ww.view.post({"t": "art", "id": art["id"], "src": art["src"]})
+                             "ac": on_ac(), "media": self.media.info,
+                             "net": self.sampler.data.get("net"), "gpu": self.sampler.data.get("gpu"),
+                             "audio": self.audio.data}
+            if "toggles" in kinds:
+                m = (self.audio.data or {}).get("master") or {}
+                self.last_sys["qs"] = {"mute": m.get("mute"), "vol": m.get("v"), "light": self.look.get("light"),
+                                       "power": power_mode(), "icons": not icons_hidden()}
+            self.send_blobs()
             for ww in self.wins.values():
                 if ww.w.get("kind") in SYS_KINDS and ww.ready:
                     ww.view.post({"t": "sys", "d": self.last_sys})
         self.root.after(1000, self.tick_sys)
+
+    def send_blobs(self):
+        """Картинки для виджетов (обложка трека, значки программ в микшере) — один раз на окно, отдельным сообщением."""
+        art, icons = self.media.art, self.audio.icons
+        apps = ((self.audio.data or {}).get("apps") or [])
+        for ww in self.wins.values():
+            kind = ww.w.get("kind")
+            if not ww.ready or kind not in ("player", "mixer"):
+                continue
+            need = [art["id"]] if kind == "player" and art["id"] else [a["ic"] for a in apps if a.get("ic")] if kind == "mixer" else []
+            for i in need:
+                if i not in ww.blobs:
+                    src = art["src"] if i == art["id"] else icons.get(i)
+                    if src:
+                        ww.blobs.add(i)
+                        ww.view.post({"t": "art", "id": i, "src": src})
+
+    def quick(self, a, v=None):
+        """Кнопка виджета «Переключатели»."""
+        if a == "mute":
+            m = (self.audio.data or {}).get("master") or {}
+            self.audio.set("master", mute=not m.get("mute"))
+        elif a == "vol" and v is not None:
+            self.audio.set("master", vol=v)
+        elif a == "theme":
+            light = not self.look.get("light")
+            threading.Thread(target=set_light_theme, args=(light,), daemon=True).start()
+        elif a == "power":
+            order = ["eff", "bal", "perf"]
+            cur = power_mode() or "bal"
+            set_power_mode(order[(order.index(cur) + 1) % 3])
+        elif a == "icons":
+            toggle_icons()
+        elif a == "lock":
+            user32.LockWorkStation()
+        elif a == "snip":
+            os.startfile("ms-screenclip:")
+        elif a == "bin":
+            threading.Thread(target=lambda: ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0), daemon=True).start()
+        elif a == "taskmgr":
+            subprocess.Popen(["taskmgr.exe"], creationflags=0x08000000)
+        elif a == "settings":
+            os.startfile("ms-settings:")
 
     # --- меню, сайт и выход
     def open_settings(self, page="/", select=None):
@@ -2359,7 +3139,7 @@ class App:
             if h:
                 user32.ShowWindow(h, 0)          # SW_HIDE — на слое те же виджеты, их можно тянуть
         self.desk = self.read_desk()
-        self.editor = DeskEditor(self)
+        self.editor = DeskEditor(self, cursor_monitor())
 
     def end_edit(self):
         """«Готово» / Esc: убрать слой, вернуть виджеты (уже на новых местах) и свёрнутые окна."""
@@ -2524,6 +3304,7 @@ def main():
             os.remove(p)
         except OSError:
             pass
+    install_log()
     App().run()
 
 
