@@ -272,13 +272,14 @@ const wname = w => w.name || K[w.kind].title;
 /** Параметр вида, который выбирается плитками с предпросмотром (вид цифр, полос…) — для этого стиля. */
 const TILE_OPTS = {'clock.digits': 1, 'system.bars': 1, 'progress.bars': 1};
 const isTiles = (kind, o) => o[0] === 'choice' && (o[5] === 'tiles' || TILE_OPTS[kind + '.' + o[1]]);
-const tileOpt = kind => DW.optionsFor(kind, cfg.skin).find(o => isTiles(kind, o)) || null;
+const tileOpt = (kind, skin) => DW.optionsFor(kind, skin || cfg.skin).find(o => isTiles(kind, o)) || null;
 function widgetSub(w) {
   const p = DW.PRESETS[w.style.preset] || DW.PRESETS.vibe;
   let s = p.name + (Object.keys(w.style.colors || {}).length ? ' · свои цвета' : '');
   if (w.kind === 'weather') s = (w.opt.city || 'Киев') + ' · ' + s;
-  const o = tileOpt(w.kind), c = o && o[4].find(x => String(x[0]) === String(DW.opt(w, o[1], cfg.skin)));
+  const o = tileOpt(w.kind, DW.skinOf(w, cfg.skin)), c = o && o[4].find(x => String(x[0]) === String(DW.opt(w, o[1], cfg.skin)));
   if (c) s = c[1] + ' · ' + s;
+  if (w.skin && DW.SKINS[w.skin]) s = DW.SKINS[w.skin].name + ' · ' + s;
   if (w.name) s = K[w.kind].title.toLowerCase() + ' · ' + s;
   return s;
 }
@@ -869,7 +870,34 @@ function renderEditor() {
   E.append(c1);
 
   // параметры вида; «визуальные» — плитками с предпросмотром
-  const opts = DW.optionsFor(w.kind, cfg.skin);
+  // стиль этого виджета: общий или свой (у стиля может быть свой набор виджетов)
+  const cs = card('// стиль этого виджета');
+  const stiles = document.createElement('div');
+  stiles.className = 'tiles';
+  const own = w.skin && DW.SKINS[w.skin] ? w.skin : '';
+  for (const k of [''].concat(Object.keys(DW.SKINS))) {
+    const t = document.createElement('div');
+    t.className = 'tile' + (k === own ? ' on' : '');
+    const tw = JSON.parse(JSON.stringify(w));
+    tw.id = w.id + '_s' + (k || 'all');
+    DW.setWidgetSkin(tw, k, cfg);
+    t.append(previewTile(tw, 150, 84));
+    const nm = k ? DW.SKINS[k].name : 'как у всех · ' + (DW.SKINS[cfg.skin] || {name: ''}).name;
+    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(nm)}</span>`);
+    t.title = k ? DW.SKINS[k].hint : 'общий стиль из «Оформления» — меняется вместе со всеми';
+    t.onclick = () => {
+      if (k === own) return;
+      const before = w.size.join();
+      DW.setWidgetSkin(w, k, cfg);
+      toast('стиль виджета: ' + nm + (w.size.join() !== before ? ' · размер ' + w.size.join('×') : ''));
+      changed(true);
+    };
+    stiles.append(t);
+  }
+  cs.append(stiles);
+  E.append(cs);
+
+  const opts = DW.optionsFor(w.kind, DW.skinOf(w, cfg.skin));
   if (opts.length) {
     const c2 = card('// параметры');
     const f = document.createElement('div');

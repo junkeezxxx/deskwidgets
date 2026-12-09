@@ -63,6 +63,9 @@
   Nothing: точечные цифры `dotSvg`, ряды/сетки точек (`dotRow`/`dotGrid`), моно-подписи капсом `.nl`, акцентная точка `--red`,
   часы `face` dots/thin/stack/hands, система `view` sliders/chart/dots, погода с графиком по часам (13 ч). CMD: каждый виджет —
   строка `C:\>команда` + вывод (`cline`/`cout`/`cbar`), рамка `.dw.cmd`. Карточка с набором получает класс `set-<skin>`.
+- **Стиль у отдельного виджета**: `w.skin` (нет — общий `cfg.skin`); `DW.skinOf(w, skin)` учитывают `opt`/`sizesFor`/`mount`,
+  `setSkin` такие виджеты пропускает, `DW.setWidgetSkin(w, key|'', cfg)` — свой/общий (стиль, пресет, сброс опций стиля, размер).
+  В настройщике — карточка «// стиль этого виджета» с плитками-предпросмотрами.
 - **Акцент и тема Windows**: `cfg.accent` ('' — как у стиля, 'system', '#rrggbb'), `cfg.follow_system` — пресет меняется на
   светлую/тёмную пару (`TO_LIGHT/TO_DARK`). `DW.lookOf(cfg, sys)` → `{light, accent}`; в mount — `ctx.look` или общий `DW.setLook`.
   Программа читает реестр (`sys_look`: AppsUseLightTheme, DWM AccentColor) раз в 3 с (`watch_look`), шлёт виджетам в `cfg`

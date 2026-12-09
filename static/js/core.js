@@ -55,6 +55,8 @@ SKINS.ios.opt['progress.bars'] = 'capsule';
 /** Свои наборы виджетов у стилей: SETS[skin][kind] = {render(W), options?, sizes?} — заполняет sets.js.
     Нет своего — рисуется общий виджет (R[kind]) в цветах стиля. */
 const SETS = {};
+/** Стиль виджета: свой (w.skin) или общий. */
+function skinOf(w, skin) { return w && w.skin && SKINS[w.skin] ? w.skin : skin; }
 function setOf(kind, skin) { return (SETS[skin] || {})[kind] || null; }
 /** Параметры вида для стиля: свой набор может заменить их целиком. */
 function optionsFor(kind, skin) {
@@ -167,6 +169,7 @@ const SIZES_DOUBLE = [[2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
 const SIZES_WIDE = [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [3, 3], [4, 3], [6, 3], [4, 4]];
 /** Разрешённые размеры виджета — у часов зависят от вида цифр. */
 function sizesFor(w, skin) {
+  skin = skinOf(w, skin);
   const K = KINDS[w.kind] || KINDS.notes, set = setOf(w.kind, skin);
   if (set && set.sizes) return typeof set.sizes === 'function' ? set.sizes(w) : set.sizes;
   if (w.kind === 'clock') {
@@ -252,6 +255,7 @@ function sky(kind, day) {
 }
 /** Значение параметра виджета: своё → умолчание глобального стиля → умолчание вида. */
 function opt(w, key, skin) {
+  skin = skinOf(w, skin);
   const o = w.opt || {};
   if (key in o) return o[key];
   const sk = (SKINS[skin] || SKINS.ascii).opt;
@@ -1550,7 +1554,7 @@ function lookOf(cfg, sys) {
 }
 function mount(host, w, ctx = {}) {
   // glass рисуется как ios, cmd — как ascii (плюс свой класс .cmd)
-  const skinKey = SKINS[ctx.skin] ? ctx.skin : 'ascii', skin = {glass: 'ios', cmd: 'ascii'}[skinKey] || skinKey;
+  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : 'ascii'), skin = {glass: 'ios', cmd: 'ascii'}[skinKey] || skinKey;
   const K = KINDS[w.kind] || KINDS.notes;
   let st = Object.assign({}, DEFAULT_STYLE, w.style || {});
   // общий вид: тема как в Windows (светлая/тёмная пара пресета) и акцентный цвет для всех виджетов
@@ -1767,6 +1771,8 @@ function setSkin(cfg, key) {
   cfg.default_style = Object.assign({}, base);
   const skinKeys = new Set(Object.values(SKINS).flatMap(s => Object.keys(s.opt).map(k => k.split('.')[1])));
   for (const w of cfg.widgets) {
+    if (w.skin && SKINS[w.skin]) continue;          // у виджета свой стиль — общий его не трогает
+    delete w.skin;
     const st = Object.assign({}, base, {opacity: (w.style || {}).opacity != null ? w.style.opacity : base.opacity});
     st.preset = sk.kind_preset[w.kind] || base.preset;
     w.style = st;
@@ -1774,6 +1780,20 @@ function setSkin(cfg, key) {
     const sizes = sizesFor(w, key);
     if (w.size && !sizes.some(z => z[0] === w.size[0] && z[1] === w.size[1])) w.size = nearestSize(sizes, w.size).slice();
   }
+}
+/** Свой стиль одного виджета ('' — как у всех). Цвета/параметры стиля сбрасываются, размер подгоняется. */
+function setWidgetSkin(w, key, cfg) {
+  const own = key && SKINS[key] ? key : '';
+  const eff = own || cfg.skin;
+  if (own) w.skin = own; else delete w.skin;
+  const base = own ? applySkinStyle(own, (cfg.default_style || {}).opacity) : Object.assign({}, cfg.default_style || {});
+  const st = Object.assign({}, base, {opacity: (w.style || {}).opacity != null ? w.style.opacity : base.opacity});
+  st.preset = (SKINS[eff] || SKINS.ascii).kind_preset[w.kind] || base.preset;
+  w.style = st;
+  const skinKeys = new Set(Object.values(SKINS).flatMap(s => Object.keys(s.opt).map(k => k.split('.')[1])));
+  for (const k of skinKeys) if (w.opt) delete w.opt[k];
+  const sizes = sizesFor(w, eff);
+  if (w.size && !sizes.some(z => z[0] === w.size[0] && z[1] === w.size[1])) w.size = nearestSize(sizes, w.size).slice();
 }
 /** Приведение старых конфигов (программа на Python) к нынешнему виду. */
 function migrate(cfg) {
@@ -1854,7 +1874,7 @@ function nearestSize(sizes, [c, r]) {
 
 return {PRESETS, SKINS, KINDS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
         mount, resolve, mix, lum, opt, esc, setSkin, migrate, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
-        sizesFor, searchPlaces, applySkinStyle, SETS, optionsFor, setLook, lookOf,
+        sizesFor, searchPlaces, applySkinStyle, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
         // для наборов стилей (sets.js)
         _: {R, el, esc, p2, clamp, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
             DAYS_SHORT, MONTHS, MONTHS_GEN, MONTHS_SHORT, DOT, SYNODIC, NEW_MOON, PHASES}};
