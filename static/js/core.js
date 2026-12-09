@@ -1768,7 +1768,7 @@ function setSkin(cfg, key) {
   cfg.default_style = Object.assign({}, base);
   const skinKeys = new Set(Object.values(SKINS).flatMap(s => Object.keys(s.opt).map(k => k.split('.')[1])));
   for (const w of cfg.widgets) {
-    if (w.skin && SKINS[w.skin]) continue;          // у виджета свой стиль — общий его не трогает
+    if (w.skin && SKINS[w.skin] || w.kind === 'photo') continue;   // свой стиль / фото (у него только скругление) — не трогаем
     delete w.skin;
     const st = Object.assign({}, base, {opacity: (w.style || {}).opacity != null ? w.style.opacity : base.opacity});
     st.preset = sk.kind_preset[w.kind] || base.preset;
@@ -1799,6 +1799,7 @@ function migrate(cfg) {
   if (cfg.skin === 'glass') cfg.skin = 'ios';     // стиля Liquid Glass больше нет — стекло осталось настройкой виджета
   for (const w of cfg.widgets) {
     if (w.skin === 'glass') w.skin = 'ios';
+    if (w.kind === 'photo') delete w.skin;
     if (w.kind === 'web' && w.opt && w.opt.page && w.opt.page !== 'custom' && KINDS[w.opt.page]) { w.kind = w.opt.page; delete w.opt.page; }
     w.opt = w.opt || {};
     w.style = Object.assign({}, DEFAULT_STYLE, w.style || {});

@@ -277,6 +277,7 @@ function widgetSub(w) {
   const p = DW.PRESETS[w.style.preset] || DW.PRESETS.vibe;
   let s = p.name + (Object.keys(w.style.colors || {}).length ? ' · свои цвета' : '');
   if (w.kind === 'weather') s = (w.opt.city || 'Киев') + ' · ' + s;
+  if (w.kind === 'photo') s = w.style.radius ? 'скругление ' + w.style.radius + ' px' : 'прямые углы';
   const o = tileOpt(w.kind, DW.skinOf(w, cfg.skin)), c = o && o[4].find(x => String(x[0]) === String(DW.opt(w, o[1], cfg.skin)));
   if (c) s = c[1] + ' · ' + s;
   if (w.skin && DW.SKINS[w.skin]) s = DW.SKINS[w.skin].name + ' · ' + s;
@@ -852,32 +853,34 @@ function buildEditor(E, w, ed) {
       onText: (id, v) => { w.text = v; ed.save(); }});
   }
 
-  // стиль этого виджета: общий или свой (у стиля может быть свой набор виджетов)
-  const cs = card('// стиль этого виджета');
-  const stiles = document.createElement('div');
-  stiles.className = 'tiles';
-  const own = w.skin && DW.SKINS[w.skin] ? w.skin : '';
-  for (const k of [''].concat(Object.keys(DW.SKINS))) {
-    const t = document.createElement('div');
-    t.className = 'tile' + (k === own ? ' on' : '');
-    const tw = JSON.parse(JSON.stringify(w));
-    tw.id = w.id + '_s' + (k || 'all');
-    DW.setWidgetSkin(tw, k, cfg);
-    t.append(previewTile(tw, 150, 84));
-    const nm = k ? DW.SKINS[k].name : 'как у всех · ' + (DW.SKINS[cfg.skin] || {name: ''}).name;
-    t.insertAdjacentHTML('beforeend', `<span>${DW.esc(nm)}</span>`);
-    t.title = k ? DW.SKINS[k].hint : 'общий стиль из «Оформления» — меняется вместе со всеми';
-    t.onclick = () => {
-      if (k === own) return;
-      const before = w.size.join();
-      DW.setWidgetSkin(w, k, cfg);
-      toast('стиль виджета: ' + nm + (w.size.join() !== before ? ' · размер ' + w.size.join('×') : ''));
-      changed(true);
-    };
-    stiles.append(t);
+  if (w.kind !== 'photo') {      // у фото стилей нет — только скругление
+    // стиль этого виджета: общий или свой (у стиля может быть свой набор виджетов)
+    const cs = card('// стиль этого виджета');
+    const stiles = document.createElement('div');
+    stiles.className = 'tiles';
+    const own = w.skin && DW.SKINS[w.skin] ? w.skin : '';
+    for (const k of [''].concat(Object.keys(DW.SKINS))) {
+      const t = document.createElement('div');
+      t.className = 'tile' + (k === own ? ' on' : '');
+      const tw = JSON.parse(JSON.stringify(w));
+      tw.id = w.id + '_s' + (k || 'all');
+      DW.setWidgetSkin(tw, k, cfg);
+      t.append(previewTile(tw, 150, 84));
+      const nm = k ? DW.SKINS[k].name : 'как у всех · ' + (DW.SKINS[cfg.skin] || {name: ''}).name;
+      t.insertAdjacentHTML('beforeend', `<span>${DW.esc(nm)}</span>`);
+      t.title = k ? DW.SKINS[k].hint : 'общий стиль из «Оформления» — меняется вместе со всеми';
+      t.onclick = () => {
+        if (k === own) return;
+        const before = w.size.join();
+        DW.setWidgetSkin(w, k, cfg);
+        toast('стиль виджета: ' + nm + (w.size.join() !== before ? ' · размер ' + w.size.join('×') : ''));
+        changed(true);
+      };
+      stiles.append(t);
+    }
+    cs.append(stiles);
+    E.append(cs);
   }
-  cs.append(stiles);
-  E.append(cs);
 
   // размер
   const c1 = card('// ' + wname(w).toLowerCase() + ' · размер');
@@ -977,6 +980,24 @@ function buildEditor(E, w, ed) {
     E.append(c2);
   }
 
+  if (!ed.draft) {
+    const del = document.createElement('button');
+    del.className = 'btn danger';
+    del.onclick = () => delWidget(w);
+    del.textContent = '✕  Удалить';
+    ed.acts.append(del);
+  }
+  if (w.kind === 'photo') {         // у фото нет стилей и расцветок — только скругление углов
+    const cr = card('// скругление');
+    const f = document.createElement('div');
+    f.className = 'form';
+    addRow(f, 'Скругление углов', range(0, 100, w.style.radius, v => v ? v + ' px' : 'прямые', v => { w.style.radius = v; changed(); }));
+    cr.append(f);
+    E.append(cr);
+    requestAnimationFrame(drawPreview);
+    return;
+  }
+
   // оформление: темы — плитками с этим же виджетом
   const st = w.style;
   const c3 = card('// оформление');
@@ -1037,17 +1058,13 @@ function buildEditor(E, w, ed) {
   all.className = 'btn';
   all.textContent = 'Оформление — всем виджетам';
   all.onclick = () => {
-    for (const x of cfg.widgets) x.style = Object.assign({}, st, {colors: Object.assign({}, st.colors)});
+    for (const x of cfg.widgets) if (x.kind !== 'photo') x.style = Object.assign({}, st, {colors: Object.assign({}, st.colors)});
     cfg.default_style = Object.assign({}, st);
     changed(true);
     toast('оформление применено ко всем');
   };
-  const del = document.createElement('button');
-  del.className = 'btn danger';
-  del.onclick = () => delWidget(w);
-  del.textContent = '✕  Удалить';
   r3.append(all);
-  if (!ed.draft) { ed.acts.append(del); c3.append(r3); }
+  if (!ed.draft) c3.append(r3);
   E.append(c3);
   requestAnimationFrame(drawPreview);
 }

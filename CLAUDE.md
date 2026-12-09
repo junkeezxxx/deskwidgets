@@ -66,6 +66,7 @@
 - **Стиль у отдельного виджета**: `w.skin` (нет — общий `cfg.skin`); `DW.skinOf(w, skin)` учитывают `opt`/`sizesFor`/`mount`,
   `setSkin` такие виджеты пропускает, `DW.setWidgetSkin(w, key|'', cfg)` — свой/общий (стиль, пресет, сброс опций стиля, размер).
   В настройщике — карточка «// стиль этого виджета» с плитками-предпросмотрами.
+  У «Фото» стилей нет (`w.skin` удаляется, `setSkin` и «Оформление — всем» его не трогают) — только «// скругление» (`style.radius`).
 - **Акцент и тема Windows**: `cfg.accent` ('' — как у стиля, 'system', '#rrggbb'), `cfg.follow_system` — пресет меняется на
   светлую/тёмную пару (`TO_LIGHT/TO_DARK`). `DW.lookOf(cfg, sys)` → `{light, accent}`; в mount — `ctx.look` или общий `DW.setLook`.
   Программа читает реестр (`sys_look`: AppsUseLightTheme, DWM AccentColor) раз в 3 с (`watch_look`), шлёт виджетам в `cfg`
