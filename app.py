@@ -138,7 +138,7 @@ def put_config(c, uid, cfg):
 
 
 # --- конфиги (наборы виджетов): у каждого свои виджеты, стиль, сетка и акцент; на столе — один из них (cfg.profile)
-PROFILE_KEYS = ("skin", "default_style", "unit", "accent", "follow_system", "version")
+PROFILE_KEYS = ("skin", "default_style", "unit", "full_grid", "accent", "follow_system", "version")
 
 
 def layout_of(cfg):

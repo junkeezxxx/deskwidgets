@@ -244,7 +244,7 @@ $('#logout').onclick = async () => {
 /** Сетка значков ПК в логических px (или пример, если ПК ещё не подключали). */
 function grid() {
   const D = desk || {scale: 1, grid: {cw: 76, ch: 100, ox: 0, oy: 0}, screen: [1920, 1080], work: [0, 0, 1920, 1032]};
-  const s = D.scale || 1, g = DW.gridOf(D, cfg && cfg.unit);     // своя сетка на весь экран
+  const s = D.scale || 1, g = DW.gridOf(D, cfg && cfg.unit, !!(cfg && cfg.full_grid));     // своя сетка на весь экран
   const G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s, u: g.cw / s, gap: DW.gapOf(g.cw) / s,
              cols: g.cols, rows: g.rows};
   return G;
@@ -1427,6 +1427,9 @@ function renderGeneral() {
   $('#unit-v').textContent = un.value + ' px';
   un.oninput = () => { cfg.unit = +un.value; $('#unit-v').textContent = un.value + ' px'; save(); };
   un.onchange = () => { renderList(); renderEditor(); };
+  const fsw = $('#full-sw');
+  fsw.innerHTML = '';
+  fsw.append(sw(!!cfg.full_grid, on => { cfg.full_grid = on; save(); renderList(); renderEditor(); }));
   renderAccent();
   for (const p of skinPreviews) p.destroy();
   skinPreviews = [];
@@ -1622,7 +1625,7 @@ function updProgress(m) {
 // Конфиг — виджеты с настройками и местами + стиль, сетка, акцент (сервер: /api/profiles). На столе — один (cfg.profile).
 // Поделиться: код «DW1-…» (сжатый JSON без фото и текста заметок) или файл (всё: фото, заметки, состояние таймеров).
 const CFG_FMT = 'deskwidgets-config', LAYOUT_FMT = 'deskwidgets-layout', CODE_PFX = 'DW1-';
-const PROFILE_KEYS = ['skin', 'default_style', 'unit', 'accent', 'follow_system', 'version'];
+const PROFILE_KEYS = ['skin', 'default_style', 'unit', 'full_grid', 'accent', 'follow_system', 'version'];
 const blobToData = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=46">
+<link rel="stylesheet" href="/css/widgets.css?v=47">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
     font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
@@ -89,8 +89,8 @@
     <div id="ghost" class="ghost"></div>
   </div>
 </div>
-<script src="/js/core.js?v=46"></script>
-<script src="/js/sets.js?v=46"></script>
+<script src="/js/core.js?v=47"></script>
+<script src="/js/sets.js?v=47"></script>
 <script>
 const DESK = new URLSearchParams(location.search).has('desk');
 const shell = window.chrome && window.chrome.webview;
@@ -123,7 +123,7 @@ function status(text, cls) { const s = $('#st'); s.textContent = text; s.classNa
 function useDesk(info) {
   D = info || DEMO;
   const s = D.scale || 1;
-  const g = DW.gridOf(D, cfg && cfg.unit);     // своя сетка на весь экран
+  const g = DW.gridOf(D, cfg && cfg.unit, cfg ? !!cfg.full_grid : D.full);     // своя сетка на весь экран
   G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s};
   G.u = G.cw;
   G.gap = DW.gapOf(g.cw) / s;
@@ -132,6 +132,7 @@ function useDesk(info) {
   G.cols = g.cols; G.rows = g.rows;
   Object.assign(stage.style, {width: G.W + 'px', height: G.H + 'px'});
   $('#task').style.height = Math.max(0, G.H - wk[3] / s) + 'px';
+  $('#task').style.opacity = g.rows * g.ch + g.oy > wk[3] ? .35 : 1;     // клетки и под панелью — видно сквозь неё
   const wall = D.wall || {}, wl = $('#wall');
   wl.style.backgroundColor = wall.color || '#1b2230';
   wl.style.backgroundImage = wall.has && D.shot ? `url(/api/desk/wall?t=${wall.sig || D.shot})` : 'none';
@@ -147,7 +148,7 @@ function useDesk(info) {
 function fit() {
   if (!G) return;
   if (DESK) {     // окно программы закрывает рабочую область экрана, 1 px страницы = 1 логический px экрана
-    const s = D.scale || 1, wk = D.work || [0, 0, 0, 0];
+    const s = D.scale || 1, wk = D.full ? [0, 0] : D.work || [0, 0, 0, 0];     // окно — от начала его области
     k = 1; stage.style.transform = 'none';
     stage.style.left = -wk[0] / s + 'px'; stage.style.top = -wk[1] / s + 'px';
     return;

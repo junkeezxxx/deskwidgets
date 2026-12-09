@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=46">
-<link rel="stylesheet" href="/css/app.css?v=46">
+<link rel="stylesheet" href="/css/widgets.css?v=47">
+<link rel="stylesheet" href="/css/app.css?v=47">
 </head>
 <body>
 <!-- заставка при входе (js/intro.js) -->
 <div id="intro"><pre></pre></div>
-<script src="/js/intro.js?v=46"></script>
+<script src="/js/intro.js?v=47"></script>
 
 <!-- вход -->
 <section id="auth" class="hidden">
@@ -149,6 +149,9 @@
         <p class="muted">Виджеты стоят на своей сетке на весь экран; соседние прилипают друг к другу. Двигать и менять
           размер — прямо на рабочем столе: тяни виджет за середину или за уголок.</p>
         <div class="line"><span>Ячейка сетки</span><input type="range" id="unit" min="40" max="200" step="4"><b id="unit-v"></b></div>
+        <div class="sw-line"><span id="full-sw"></span><div><b>Сетка на весь экран — и под панелью задач</b>
+          <div class="muted">клетки, которые закрыла бы обычная панель задач. Для панели-островка по центру
+            (папка <code>windhawk</code>): по бокам от островка — свободное место под виджеты</div></div></div>
         <button class="btn blue" id="edit2">:: Расставить на столе</button>
       </div>
       <div class="card shell-only">
@@ -214,8 +217,8 @@
 <div class="dlg hidden" id="dlg"><div class="dlg-box" id="dlg-box"></div></div>
 
 <div id="toast"></div>
-<script src="/js/core.js?v=46"></script>
-<script src="/js/sets.js?v=46"></script>
-<script src="/js/app.js?v=46"></script>
+<script src="/js/core.js?v=47"></script>
+<script src="/js/sets.js?v=47"></script>
+<script src="/js/app.js?v=47"></script>
 </body>
 </html>

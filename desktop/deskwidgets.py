@@ -2634,8 +2634,11 @@ class DeskEditor:
 
     def area(self):
         """Рабочая область монитора, на котором идёт редактирование (абсолютные координаты)."""
-        m = next((x for x in self.app.desk.get("mons") or [] if x["id"] == self.mon), None)
-        return m["work"] if m else self.app.desk["work"]
+        d = self.app.desk
+        m = next((x for x in d.get("mons") or [] if x["id"] == self.mon), None)
+        if d.get("full"):                                   # сетка на весь экран — и редактор на весь монитор
+            return m["rect"] if m else [0, 0] + d["screen"]
+        return m["work"] if m else d["work"]
 
     def on_msg(self, m):
         t = m.get("t")
@@ -3012,9 +3015,11 @@ class App:
     def read_desk(self, cfg=None):
         W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
         work, s = work_area(W, H), round(self.scale, 4)
-        unit = (cfg or self.cfg).get("unit")
-        mons = [dict(m, grid=own_grid(m["work"], s, unit)) for m in monitors()]
-        return {"screen": [W, H], "work": work, "scale": s, "grid": own_grid(work, s, unit), "mons": mons}
+        c = cfg or self.cfg
+        unit, full = c.get("unit"), bool(c.get("full_grid"))     # full — сетка и под полосой панели задач
+        mons = [dict(m, grid=own_grid(m["rect"] if full else m["work"], s, unit)) for m in monitors()]
+        return {"screen": [W, H], "work": work, "scale": s, "full": full, "mons": mons,
+                "grid": own_grid([0, 0, W, H] if full else work, s, unit)}
 
     def mon_of(self, w):
         """На каком мониторе виджет: свой w.mon, если такой монитор есть, иначе основной."""

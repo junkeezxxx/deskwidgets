@@ -2733,10 +2733,11 @@ function layout(widgets, g) {
   return out;
 }
 /** Своя сетка на весь экран (не ячейки значков): квадратные ячейки unit логических px, по центру рабочей
-    области D.work (физ. px, D.scale). То же считает программа (own_grid) — менять обе. → физ. px {cw, ch, ox, oy, cols, rows}. */
+    области D.work (физ. px, D.scale; full — всего экрана). То же считает программа (own_grid) — менять обе. → физ. px {cw, ch, ox, oy, cols, rows}. */
 const UNIT = 80;
-function gridOf(D, unit) {
-  const s = D.scale || 1, wk = D.work || [0, 0, D.screen[0], D.screen[1]];
+function gridOf(D, unit, full) {
+  if (full === undefined) full = D.full;            // cfg.full_grid — сетка и под полосой панели задач
+  const s = D.scale || 1, wk = !full && D.work || [0, 0, D.screen[0], D.screen[1]];
   const u = Math.round(Math.min(200, Math.max(40, unit || UNIT)) * s), W = wk[2] - wk[0], H = wk[3] - wk[1];
   const cols = Math.max(1, Math.floor(W / u)), rows = Math.max(1, Math.floor(H / u));
   return {cw: u, ch: u, ox: wk[0] + Math.floor((W - cols * u) / 2), oy: wk[1] + Math.floor((H - rows * u) / 2), cols, rows};
