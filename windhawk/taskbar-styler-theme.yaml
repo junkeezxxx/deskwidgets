@@ -21,14 +21,50 @@ controlStyles:
   - target: Rectangle#BackgroundStroke
     styles:
       - Visibility=Collapsed
-  # трей справа — тоже островок
+  # трей справа — отдельный островок: чёрный, рамка 1 px, скругление 8, отступ от края экрана
   - target: StackPanel#SystemTrayFrameGrid, Grid#SystemTrayFrameGrid
     styles:
       - Background:=<SolidColorBrush Color="#F20C0C0C" />
       - BorderThickness=1
-      - CornerRadius=8
       - BorderBrush:=<SolidColorBrush Color="#FF3A3A3A" />
+      - CornerRadius=8
       - Margin=0,4,6,4
+      - Padding=4,0,4,0
+  # кнопки трея: скругление 6, наведение — светлее, открытое меню (звук/сеть, уведомления) — красный оттенок
+  - target: SystemTray.OmniButton > Grid@CommonStates > Border#BackgroundBorder
+    styles:
+      - CornerRadius=6
+      - Background@PointerOver=#1FFFFFFF
+      - Background@Pressed=#2EFFFFFF
+      - Background@Checked=#40D71921
+      - Background@CheckedPointerOver=#55D71921
+      - Background@CheckedPressed=#66D71921
+  - target: SystemTray.NotifyIconView > Grid#ContainerGrid@ > Border#BackgroundBorder, SystemTray.IconView > Grid#ContainerGrid@ > Border#BackgroundBorder, SystemTray.ChevronIconView > Grid#ContainerGrid@ > Border#BackgroundBorder
+    styles:
+      - CornerRadius=6
+      - Background@PointerOver=#1FFFFFFF
+      - Background@Pressed=#2EFFFFFF
+      - Background@CheckedNormal=#40D71921
+      - Background@CheckedPointerOver=#55D71921
+      - Background@CheckedPressed=#66D71921
+  # значки трея плотнее
+  - target: SystemTray.NotifyIconView#NotifyItemIcon
+    styles:
+      - MinWidth=28
+  - target: SystemTray.ChevronIconView
+    styles:
+      - MinWidth=28
+  # окно скрытых значков (стрелка ^) — в том же стиле
+  - target: Border#OverflowFlyoutBackgroundBorder
+    styles:
+      - Background:=<SolidColorBrush Color="#F20C0C0C" />
+      - BorderThickness=1
+      - BorderBrush:=<SolidColorBrush Color="#FF3A3A3A" />
+      - CornerRadius=8
+  # полоска «свернуть всё» у края — убрать (островок не прилипает к краю экрана)
+  - target: SystemTray.Stack#ShowDesktopStack
+    styles:
+      - Visibility=Collapsed
   # кнопки — скругление 4
   - target: Taskbar.TaskListButtonPanel > Border#BackgroundElement
     styles:
@@ -46,16 +82,16 @@ controlStyles:
       - RadiusY=0
       - Fill@ActiveRunningIndicator=#FFD71921
       - Width@ActiveRunningIndicator=3
-  # Пуск — логотип Windows в натуральный размер (Stretch=None — без размытия); активный — красный
+  # Пуск — логотип Windows; картинка 40×40 = размер кнопки, Uniform её не масштабирует; активный — красный
   - target: Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel@CommonStates > Grid > Border#BackgroundElement, Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel@CommonStates > Border#BackgroundElement
     styles:
       - CornerRadius=6
-      - Background@InactiveNormal:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start.png" />
-      - Background@InactivePointerOver:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-hover.png" />
-      - Background@InactivePressed:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
-      - Background@ActiveNormal:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
-      - Background@ActivePointerOver:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
-      - Background@ActivePressed:=<ImageBrush Stretch="None" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@InactiveNormal:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start.png" />
+      - Background@InactivePointerOver:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-hover.png" />
+      - Background@InactivePressed:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@ActiveNormal:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@ActivePointerOver:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
+      - Background@ActivePressed:=<ImageBrush Stretch="Uniform" ImageSource="C:\Users\mrwon\Downloads\win_widgets\windhawk\assets\start-active.png" />
   - target: Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel > Grid > Microsoft.UI.Xaml.Controls.AnimatedVisualPlayer#Icon, Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel > Microsoft.UI.Xaml.Controls.AnimatedVisualPlayer#Icon
     styles:
       - Visibility=Collapsed
