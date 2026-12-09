@@ -12,6 +12,7 @@
   --mono: "Geist Mono", "Cascadia Mono", ui-monospace, Consolas, monospace;
   --cmd: "Cascadia Mono", Consolas, "Lucida Console", monospace;
 }
+@font-face { font-family: "Departure Mono"; src: url("/fonts/DepartureMono-Regular.otf") format("opentype"); font-display: swap; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 12px/1.45 var(--cmd);
   -webkit-font-smoothing: antialiased; }
@@ -330,6 +331,14 @@ html[data-theme=sand] { --bg: #f4efe7; --side: #eee7dc; --card: #fffaf3; --card-
   --border: #e3d8c8; --border-2: #d2c3ae; --pill: #f2e9dc; --pill-h: #e9dece; --text: #2b241b; --text-2: #4a3f31;
   --muted: #7d6f5d; --dim: #a89985; --accent: #c26a3a; --accent-h: #b05c2e; --chk1: #ebe1d3; --chk2: #f7f0e6;
   --knob: #fff; --shadow: rgba(60, 40, 20, .25); color-scheme: light; }
+/* Departure — чёрно-белая, пиксельный шрифт Departure Mono (OFL, static/fonts); он рисуется чётко при 11 px */
+html[data-theme=departure] { --bg: #000; --side: #000; --card: #000; --card-2: #0a0a0a; --field: #000;
+  --border: #2a2a2a; --border-2: #3a3a3a; --pill: #111; --pill-h: #1c1c1c; --text: #fff; --text-2: #d6d6d6;
+  --muted: #8c8c8c; --dim: #5a5a5a; --accent: #fff; --accent-h: #fff; --chk1: #0c0c0c; --chk2: #050505; --knob: #000;
+  --mono: "Departure Mono", "Cascadia Mono", monospace; --cmd: "Departure Mono", "Cascadia Mono", Consolas, monospace; }
+html[data-theme=departure] body { font-size: 11px; }
+html[data-theme=departure] h1 { font-size: 22px; font-weight: 400; }
+html[data-theme=departure] * { font-weight: 400 !important; }   /* у пиксельного шрифта нет жирного — его подделка размазывает буквы */
 
 /* своё меню по правой кнопке */
 #cmenu { position: fixed; z-index: 90; min-width: 230px; padding: 6px; background: var(--side); border: 1px solid var(--border-2);
@@ -353,6 +362,7 @@ html[data-theme=sand] { --bg: #f4efe7; --side: #eee7dc; --card: #fffaf3; --card-
 /* ===== стиль окна cmd: моноширинный мелкий текст, прямые углы, рамки линиями, выделение инверсией ===== */
 html[data-theme] { --on-accent: #fff; }
 html:not([data-theme]), html[data-theme=midnight] { --on-accent: #0c0c0c; }
+html[data-theme=departure] { --on-accent: #000; }
 .btn, .card, .panel, .topbar, .li, .chip, .tile, .tile .tp, .skin, .theme, .theme .tv i, .kind, .dlg-box, #cmenu, #cmenu .cm-i,
 #toast, input, select, .pv, .pill, .li .g, .ed-top .g, .panel .ph .g, .kind .g, .menu, .menu div, .ap-chip, .ap-app,
 .ap-chosen, .szgrid i, .empty, .photo-pick, .auth-box, .link-box, .link-hint, .tab, .sw, .sw::after { border-radius: 0 !important; }

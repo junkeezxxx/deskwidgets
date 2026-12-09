@@ -60,7 +60,7 @@ function optionsFor(kind, skin) {
   const s = setOf(kind, skin);
   return s && s.options || (KINDS[kind] || {options: []}).options;
 }
-const MONO_FONTS = ['JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'Consolas', 'Lucida Console', 'Courier New'];
+const MONO_FONTS = ['JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'Departure Mono', 'Consolas', 'Lucida Console', 'Courier New'];
 const FONT_CHOICES = MONO_FONTS.concat(['Segoe UI', 'Segoe UI Variable Display', 'Bahnschrift', 'Calibri', 'Arial',
                                          'Verdana', 'Trebuchet MS', 'Georgia']);
 const SANS = "'SF Pro Display','Segoe UI Variable Display','Segoe UI',system-ui,sans-serif";

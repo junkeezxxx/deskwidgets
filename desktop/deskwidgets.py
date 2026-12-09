@@ -1937,7 +1937,17 @@ THEME_BAR = {"midnight": ("#0c0c0c", "#cccccc", "#cccccc", "#4a4a4a", "#262626")
              "oled": ("#050505", "#f2f2f2", "#ee6d75", "#262626", "#1c1c1c"),
              "forest": ("#0d1310", "#e4efe8", "#4fc48d", "#283a30", "#1e2c25"),
              "light": ("#eceef2", "#1a1d24", "#3b6fd8", "#c9ced8", "#e1e4ea"),
-             "sand": ("#eee7dc", "#2b241b", "#c26a3a", "#d2c3ae", "#e5d9c7")}
+             "sand": ("#eee7dc", "#2b241b", "#c26a3a", "#d2c3ae", "#e5d9c7"),
+             "departure": ("#000000", "#ffffff", "#ffffff", "#3a3a3a", "#1c1c1c")}
+THEME_FONT = {"departure": "Departure Mono"}       # тема окна со своим шрифтом — им же шапка, меню, будильник
+
+
+def load_ui_fonts():
+    """Шрифты из static/fonts — только для этой программы (FR_PRIVATE), чтобы Tk мог рисовать ими шапку и меню."""
+    for f in ("DepartureMono-Regular.otf",):
+        path = os.path.join(STATIC_DIR, "fonts", f)
+        if os.path.exists(path):
+            ctypes.windll.gdi32.AddFontResourceExW(ctypes.c_wchar_p(path), 0x10, None)
 
 
 def _mix(a, b, k):
@@ -2014,7 +2024,7 @@ class AlarmPopup:
         dim = _mix(fg, bg, .5)
         s = app.scale
         P = lambda v: max(1, int(v * s + .5))
-        fam = "Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas"
+        fam = app.ui_font() or ("Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas")
         self.win = win = tk.Toplevel(app.root)
         win.withdraw()
         win.overrideredirect(True)
@@ -2108,7 +2118,7 @@ class PopMenu:
         dim, err = _mix(fg, bg, .5), "#e5677a"
         s = app.scale
         P = lambda v: max(1, int(v * s + .5))
-        fam = "Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas"
+        fam = app.ui_font() or ("Cascadia Mono" if "Cascadia Mono" in tkfont.families(app.root) else "Consolas")
         f, fb, fs = (fam, 10), (fam, 10, "bold"), (fam, 9)
         self.win = w = tk.Toplevel(app.root)
         w.withdraw()
@@ -2237,6 +2247,7 @@ class TitleBar:
         lbl = self.lbl = tk.Frame(bar, bg=self.BG)
         lbl.pack(side="left", padx=(self.px(10), 0))
         mono = next((f for f in ("Cascadia Mono", "Consolas") if f in fams), "Courier New")
+        self.mono = mono
         f = (mono, -self.px(11.5), "bold")
         parts = [tk.Label(lbl, text=">", font=f, fg=self.ACCENT, bg=self.BG, bd=0, padx=0, pady=0),
                  tk.Label(lbl, text=" " + title, font=f, fg=self.FG, bg=self.BG, bd=0, padx=0, pady=0)]
@@ -2294,6 +2305,12 @@ class TitleBar:
             frame.configure(bg=bg)
             cell.configure(bg=bg, fg=fg)
         self.apply_style()
+
+    def set_font(self, family=None):
+        """Шрифт надписи «> DESK WIDGETS»: свой у темы (пиксельный — без жирного, кратно 11 px) или обычный."""
+        f = (family, -self.px(11)) if family else (self.mono, -self.px(11.5), "bold")
+        for p_ in self.parts:
+            p_.configure(font=f)
 
     def apply_style(self):
         """Кнопка в панели задач (у окна без рамки её иначе нет), скругление углов и тонкая рамка (DWM)."""
@@ -2447,6 +2464,7 @@ class SettingsWindow:
         bar = THEME_BAR.get(app.cfg.get("app_theme") or "midnight")
         if bar:
             self.bar.recolor(*bar)
+        self.bar.set_font(app.ui_font())
         self.hold = tk.Frame(self.win, bg=self.BG, bd=0, highlightthickness=0)
         self.hold.pack(fill="both", expand=True)
         geo = app.state.get("win")
@@ -2496,6 +2514,8 @@ class SettingsWindow:
                                  m.get("border") or "#283040", m.get("hover") or "#1d2430")
                 self.win.configure(bg=m.get("bg") or self.BG)
                 self.hold.configure(bg=m.get("bg") or self.BG)
+                a.theme_key = m.get("key") or ""
+                self.bar.set_font(a.ui_font())
             except tk.TclError:
                 pass
         elif t == "autostart":
@@ -2706,6 +2726,10 @@ class App:
             pass
         self.root = tk.Tk()
         self.root.withdraw()
+        try:
+            load_ui_fonts()
+        except Exception as ex:
+            print("fonts:", ex, file=sys.stderr)
         self.root.report_callback_exception = lambda t, v, tb: print("ОШИБКА в Tk:" + NL + _trace(t, v, tb),
                                                                      file=sys.stderr)
         self.scale = self.root.winfo_fpixels("1i") / 96.0
@@ -3472,6 +3496,11 @@ class App:
         self.apply(cfg)
         if self.settings:
             self.settings.view.post({"t": "config"})
+
+    def ui_font(self):
+        """Шрифт темы окна для шапки, меню и будильника (None — обычный моноширинный)."""
+        fam = THEME_FONT.get(getattr(self, "theme_key", None) or self.cfg.get("app_theme") or "")
+        return fam if fam and fam in tkfont.families(self.root) else None
 
     def menu_colors(self):
         """Цвета своего меню: тема окна программы (последняя присланная страницей или из cfg.app_theme)."""

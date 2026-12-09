@@ -1352,7 +1352,8 @@ function range(min, max, val, fmt, cb) {
 // ------------------------------------------------------------------ общие
 const THEMES = {midnight: ['CMD', '#0c0c0c', '#151515', '#cccccc'], graphite: ['Графит', '#121214', '#1b1b1e', '#e0a458'],
   oled: ['OLED', '#000000', '#0c0c0c', '#ee6d75'], forest: ['Лес', '#0b100e', '#121a16', '#4fc48d'],
-  light: ['Светлая', '#f3f4f7', '#ffffff', '#3b6fd8'], sand: ['Песок', '#f4efe7', '#fffaf3', '#c26a3a']};
+  light: ['Светлая', '#f3f4f7', '#ffffff', '#3b6fd8'], sand: ['Песок', '#f4efe7', '#fffaf3', '#c26a3a'],
+  departure: ['Departure', '#000000', '#0a0a0a', '#ffffff', 'Departure Mono']};   // 5-й — свой шрифт темы
 /** Тема окна: переменные CSS (data-theme), шапка окна программы перекрашивается под неё. */
 function setTheme(k, store) {
   document.documentElement.dataset.theme = k;
@@ -1360,7 +1361,7 @@ function setTheme(k, store) {
   if (store && cfg) { cfg.app_theme = k; save(); }
   if (shell) {
     const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-    shell.postMessage({t: 'theme', bar: v('--side'), fg: v('--text'), accent: v('--accent'), border: v('--border-2'),
+    shell.postMessage({t: 'theme', key: k, bar: v('--side'), fg: v('--text'), accent: v('--accent'), border: v('--border-2'),
                        hover: v('--pill-h'), bg: v('--bg')});
   }
 }
@@ -1404,11 +1405,11 @@ function renderGeneral() {
   const TH = $('#themes');
   TH.innerHTML = '';
   const cur = document.documentElement.dataset.theme;
-  for (const [k, [name, bg, card, acc]] of Object.entries(THEMES)) {
+  for (const [k, [name, bg, card, acc, font]] of Object.entries(THEMES)) {
     const d = document.createElement('div');
     d.className = 'theme' + (cur === k ? ' on' : '');
     d.innerHTML = `<div class="tv" style="background:${bg}"><i style="background:${card};width:34%"></i>` +
-      `<i style="flex:1;background:${card};border-top:4px solid ${acc}"></i></div><span>${name}</span>`;
+      `<i style="flex:1;background:${card};border-top:4px solid ${acc}"></i></div><span${font ? ` style="font-family:'${font}'"` : ''}>${name}</span>`;
     d.onclick = () => { setTheme(k, true); renderGeneral(); };
     TH.append(d);
   }
