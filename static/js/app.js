@@ -436,17 +436,44 @@ function openAdd() {
   killTiles();
   dlgBox.innerHTML = '';
   dlgBox.append(dlgHead('> Новый виджет'));
-  const g = document.createElement('div');
-  g.className = 'kinds';
-  for (const [k, kk] of Object.entries(K)) {
-    const d = document.createElement('div');
-    d.className = 'kind';
-    d.style.setProperty('--i', g.children.length);
-    d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
-    d.onclick = () => configNew(k);
-    g.append(d);
+  // категории: чипы-фильтр сверху, ниже — разделы с видами
+  const cats = DW.kindCats();
+  const bar = document.createElement('div');
+  bar.className = 'chips kcats';
+  const body = document.createElement('div');
+  let n = 0;
+  const show = id => {
+    for (const c of bar.children) c.classList.toggle('on', c.dataset.c === id);
+    for (const s of body.children) s.style.display = id === 'all' || s.dataset.c === id ? '' : 'none';
+  };
+  for (const [id, title] of [['all', 'Все']].concat(cats.map(c => [c.id, c.title]))) {
+    const b = document.createElement('span');
+    b.className = 'chip';
+    b.dataset.c = id;
+    b.textContent = title;
+    b.onclick = () => show(id);
+    bar.append(b);
   }
-  dlgBox.append(g);
+  for (const c of cats) {
+    const sec = document.createElement('div');
+    sec.className = 'kcat';
+    sec.dataset.c = c.id;
+    sec.innerHTML = `<div class="kcap">// ${DW.esc(c.title.toLowerCase())} <i>${c.kinds.length}</i></div>`;
+    const g = document.createElement('div');
+    g.className = 'kinds';
+    for (const k of c.kinds) {
+      const kk = K[k], d = document.createElement('div');
+      d.className = 'kind';
+      d.style.setProperty('--i', n++);
+      d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
+      d.onclick = () => configNew(k);
+      g.append(d);
+    }
+    sec.append(g);
+    body.append(sec);
+  }
+  dlgBox.append(bar, body);
+  show('all');
   dlg.classList.remove('hidden');
 }
 /** Шаг 2: новый виджет до добавления — стиль, расцветка, размер и все параметры, с живым предпросмотром. */

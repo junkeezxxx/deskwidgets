@@ -487,3 +487,10 @@ input, select { padding: 6px 9px; }
 
 .monsel{display:flex;gap:6px;flex-wrap:wrap}
 .monsel .btn.on{background:var(--fg);color:var(--bg)}
+
+/* окно добавления: категории видов */
+.kcats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.kcats .chip { cursor: pointer; }
+.kcat + .kcat { margin-top: 16px; }
+.kcap { font: 12px var(--cmd, monospace); color: var(--sub, #8a93a3); margin-bottom: 8px; text-transform: none; }
+.kcap i { font-style: normal; opacity: .6; }

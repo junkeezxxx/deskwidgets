@@ -2305,7 +2305,21 @@ function nearestSize(sizes, [c, r]) {
                                        b[0] * b[1] - a[0] * a[1])[0];
 }
 
-return {PRESETS, SKINS, KINDS, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
+/** Категории видов — для окна добавления. Вид, которого нет ни в одной, попадает в «Другое». */
+const CATS = [
+  ['time', 'Время и дата', ['clock', 'world', 'bigdate', 'calendar', 'countdown', 'timer', 'progress']],
+  ['stats', 'Статистика ПК', ['system', 'gpu', 'net', 'uptime', 'battery']],
+  ['control', 'Управление', ['toggles', 'mixer', 'player', 'folder']],
+  ['weather', 'Погода и небо', ['weather', 'wround', 'moon']],
+  ['info', 'Информация', ['rates', 'web']],
+  ['decor', 'Декор и заметки', ['photo', 'notes']],
+];
+function kindCats() {
+  const seen = new Set(CATS.flatMap(c => c[2])), rest = Object.keys(KINDS).filter(k => !seen.has(k));
+  return CATS.map(([id, title, ks]) => ({id, title, kinds: ks.filter(k => KINDS[k])}))
+    .concat(rest.length ? [{id: 'other', title: 'Другое', kinds: rest}] : []).filter(c => c.kinds.length);
+}
+return {PRESETS, SKINS, KINDS, kindCats, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
         mount, resolve, mix, lum, opt, esc, setSkin, migrate, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
         sizesFor, searchPlaces, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
         // для наборов стилей (sets.js)

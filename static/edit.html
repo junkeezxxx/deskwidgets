@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=43">
+<link rel="stylesheet" href="/css/widgets.css?v=44">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
     font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
@@ -51,6 +51,8 @@
   #addm { position: absolute; top: calc(100% + 6px); right: 0; background: #11151c; border: 1px solid #283040;
     border-radius: 12px; padding: 6px; display: none; min-width: 180px; z-index: 20; }
   #addm.on { display: block; }
+  #addm { max-height: 70vh; overflow-y: auto; }
+  #addm .cap { display: block; padding: 8px 10px 3px; font: 600 11px monospace; color: #6b7690; }
   #addm div { padding: 7px 10px; border-radius: 8px; cursor: pointer; color: #c3cad8; }
   #addm div:hover { background: #1d2430; color: #fff; } #addm span { color: #5a86e0; display: inline-block; width: 34px; }
   /* на рабочем столе (программа на ПК, ?desk=1): прозрачный слой поверх стола, без снимков и уменьшения */
@@ -87,8 +89,8 @@
     <div id="ghost" class="ghost"></div>
   </div>
 </div>
-<script src="/js/core.js?v=43"></script>
-<script src="/js/sets.js?v=43"></script>
+<script src="/js/core.js?v=44"></script>
+<script src="/js/sets.js?v=44"></script>
 <script>
 const DESK = new URLSearchParams(location.search).has('desk');
 const shell = window.chrome && window.chrome.webview;
@@ -364,7 +366,14 @@ document.getElementById('done').onclick = async () => {
 addEventListener('keydown', e => { if (e.key === 'Escape') $('#done').click(); });
 $('#snap').onclick = snapshot;
 const addm = $('#addm');
-for (const [kk, K] of Object.entries(DW.KINDS)) {
+for (const c of DW.kindCats()) {
+  const h = document.createElement('b');
+  h.className = 'cap';
+  h.textContent = '// ' + c.title.toLowerCase();
+  addm.append(h);
+  for (const kk of c.kinds) addKind(kk, DW.KINDS[kk]);
+}
+function addKind(kk, K) {
   const d = document.createElement('div');
   d.innerHTML = `<span>${DW.esc(K.icon)}</span>${K.title}`;
   d.onclick = ev => {
