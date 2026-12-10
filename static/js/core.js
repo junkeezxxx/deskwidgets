@@ -2710,6 +2710,12 @@ function fixCells(cfg, g) {
     раскладывается вплотную по u от своей первой ячейки (как одиночный виджет в ней — по центру ячейки). → {id: {x, y, w, h}} в тех же единицах. */
 function layout(widgets, g) {
   const u = Math.min(g.cw, g.ch), n = widgets.length, par = widgets.map((_, i) => i);
+  if (Math.max(g.cw, g.ch) <= u * 1.15) {     // почти квадратные клетки (сетка вплотную) — виджет занимает свои клетки целиком
+    const out = {};
+    for (const w of widgets) out[w.id] = {x: Math.round(g.ox + w.gx * g.cw + (g.cw - u) / 2), y: Math.round(g.oy + w.gy * g.ch + (g.ch - u) / 2),
+                                          w: Math.round(w.size[0] * g.cw - (g.cw - u)), h: Math.round(w.size[1] * g.ch - (g.ch - u))};
+    return out;
+  }
   const find = i => par[i] === i ? i : (par[i] = find(par[i]));
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const a = widgets[i], b = widgets[j];
@@ -2740,12 +2746,13 @@ function gridOf(D, unit, snap) {
   const s = D.scale || 1, sw = D.screen[0], sh = D.screen[1], wk = D.work || [0, 0, sw, sh];
   const u = Math.round(Math.min(200, Math.max(40, unit || UNIT)) * s), W = wk[2] - wk[0], H = wk[3] - wk[1];
   const cols = Math.max(1, Math.floor(W / u)), rows = Math.max(1, Math.floor(H / u));
-  let ox = wk[0] + Math.floor((W - cols * u) / 2), oy = wk[1] + Math.floor((H - rows * u) / 2);
+  const cw = snap ? Math.floor(W / cols) : u, ch = snap ? Math.floor(H / rows) : u;   // вплотную — клетки чуть растянуты
+  let ox = wk[0] + Math.floor((W - cols * cw) / 2), oy = wk[1] + Math.floor((H - rows * ch) / 2);
   if (snap) {
-    if (wk[0] > 0) ox = wk[0]; else if (wk[2] < sw) ox = wk[2] - cols * u;
-    oy = wk[1] > 0 ? wk[1] : wk[3] - rows * u;
+    if (wk[0] > 0) ox = wk[0]; else if (wk[2] < sw) ox = wk[2] - cols * cw;
+    oy = wk[1] > 0 ? wk[1] : wk[3] - rows * ch;
   }
-  return {cw: u, ch: u, ox, oy, cols, rows};
+  return {cw, ch, ox, oy, cols, rows};
 }
 function gapOf(u) { return Math.max(4, Math.floor(u * 0.07)); }
 function nearestSize(sizes, [c, r]) {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=48">
+<link rel="stylesheet" href="/css/widgets.css?v=49">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
     font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
@@ -89,8 +89,8 @@
     <div id="ghost" class="ghost"></div>
   </div>
 </div>
-<script src="/js/core.js?v=48"></script>
-<script src="/js/sets.js?v=48"></script>
+<script src="/js/core.js?v=49"></script>
+<script src="/js/sets.js?v=49"></script>
 <script>
 const DESK = new URLSearchParams(location.search).has('desk');
 const shell = window.chrome && window.chrome.webview;
@@ -125,7 +125,7 @@ function useDesk(info) {
   const s = D.scale || 1;
   const g = DW.gridOf(D, cfg && cfg.unit, cfg ? !!cfg.grid_snap : D.snap);     // своя сетка на весь экран
   G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s};
-  G.u = G.cw;
+  G.u = Math.min(G.cw, G.ch);
   G.gap = DW.gapOf(g.cw) / s;
   G.W = D.screen[0] / s; G.H = D.screen[1] / s;
   const wk = D.work || [0, 0, D.screen[0], D.screen[1]];

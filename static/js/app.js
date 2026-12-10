@@ -245,7 +245,7 @@ $('#logout').onclick = async () => {
 function grid() {
   const D = desk || {scale: 1, grid: {cw: 76, ch: 100, ox: 0, oy: 0}, screen: [1920, 1080], work: [0, 0, 1920, 1032]};
   const s = D.scale || 1, g = DW.gridOf(D, cfg && cfg.unit, !!(cfg && cfg.grid_snap));     // своя сетка на весь экран
-  const G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s, u: g.cw / s, gap: DW.gapOf(g.cw) / s,
+  const G = {cw: g.cw / s, ch: g.ch / s, ox: g.ox / s, oy: g.oy / s, u: Math.min(g.cw, g.ch) / s, gap: DW.gapOf(Math.min(g.cw, g.ch)) / s,
              cols: g.cols, rows: g.rows};
   return G;
 }

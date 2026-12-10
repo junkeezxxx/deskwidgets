@@ -2684,20 +2684,27 @@ def own_grid(work, scale, unit, rect=None):
     u = int(min(200, max(40, unit or UNIT)) * scale + 0.5)
     W, H = work[2] - work[0], work[3] - work[1]
     cols, rows = max(1, W // u), max(1, H // u)
-    ox, oy = work[0] + (W - cols * u) // 2, work[1] + (H - rows * u) // 2
+    cw = ch = u
+    if rect:                          # клетки чуть растягиваются — сетка заполняет всю рабочую область
+        cw, ch = W // cols, H // rows
+    ox, oy = work[0] + (W - cols * cw) // 2, work[1] + (H - rows * ch) // 2
     if rect:
         if work[0] > rect[0]:
             ox = work[0]
         elif work[2] < rect[2]:
-            ox = work[2] - cols * u
-        oy = work[1] if work[1] > rect[1] else work[3] - rows * u
-    return {"cw": u, "ch": u, "ox": ox, "oy": oy, "cols": cols, "rows": rows}
+            ox = work[2] - cols * cw
+        oy = work[1] if work[1] > rect[1] else work[3] - rows * ch
+    return {"cw": cw, "ch": ch, "ox": ox, "oy": oy, "cols": cols, "rows": rows}
 
 
 def layout(widgets, cw, ch, ox, oy):
     """То же, что DW.layout на сайте: виджет занимает ячейки значков, карточка квадратная (u = min(cw, ch)),
     соседние виджеты «магнитятся» — группа раскладывается вплотную по u от своей первой ячейки."""
     u, n = min(cw, ch), len(widgets)
+    rnd = lambda v: int(v + 0.5) if v >= 0 else -int(-v + 0.5)
+    if max(cw, ch) <= u * 1.15:       # почти квадратные клетки (сетка вплотную) — виджет занимает свои клетки целиком
+        return {w["id"]: (rnd(ox + w["gx"] * cw + (cw - u) / 2), rnd(oy + w["gy"] * ch + (ch - u) / 2),
+                          rnd(w["size"][0] * cw - (cw - u)), rnd(w["size"][1] * ch - (ch - u))) for w in widgets}
     par = list(range(n))
 
     def find(i):
@@ -2718,7 +2725,6 @@ def layout(widgets, cw, ch, ox, oy):
         b[0], b[1] = min(b[0], w["gx"]), min(b[1], w["gy"])
         b[2], b[3] = max(b[2], w["gx"] + w["size"][0]), max(b[3], w["gy"] + w["size"][1])
     out = {}
-    rnd = lambda v: int(v + 0.5) if v >= 0 else -int(-v + 0.5)
     for i, w in enumerate(widgets):
         x0, y0, x1, y1 = box[find(i)]
         out[w["id"]] = (rnd(ox + x0 * cw + (cw - u) / 2 + (w["gx"] - x0) * u),
