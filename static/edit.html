@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskWidgets · редактирование</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/widgets.css?v=49">
+<link rel="stylesheet" href="/css/widgets.css?v=50">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; user-select: none;
     font: 13px/1.4 "Geist Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; color: #e6eaf2; }
@@ -32,10 +32,46 @@
   .ew .c4 { right: -1px; bottom: -1px; border-right-width: 4px; border-bottom-width: 4px; border-bottom-right-radius: var(--hr); }
   .ew .szp { position: absolute; left: 50%; transform: translate(-50%, 50%); background: var(--acc); color: #fff;
     font-weight: 700; font-size: 11px; padding: 1px 9px; border-radius: 99px; pointer-events: none; }
-  .ew .del { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: #2a2f39; color: #fff;
-    border: 1px solid #3a4150; display: flex; align-items: center; justify-content: center; cursor: pointer;
-    font: 700 13px/1 system-ui, sans-serif; z-index: 3; opacity: 0; transition: opacity .15s; }
-  .ew:hover .del { opacity: 1; } .ew .del:hover { background: #ee6d75; border-color: transparent; }
+  .ew.sel .hl { opacity: 1; border-style: solid; }
+  .ew.locked { cursor: default; }
+  /* кнопки на виджете: ⚙ настройки, замок, ⇄ монитор, × удалить */
+  .ew .tool { position: absolute; display: flex; gap: 4px; z-index: 3; opacity: 0; transition: opacity .15s; }
+  .ew:hover .tool, .ew.sel .tool { opacity: 1; }
+  .ew .tool i { width: 24px; height: 24px; border-radius: 50%; background: #2a2f39; color: #fff; border: 1px solid #3a4150;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font: 700 12px/1 system-ui, sans-serif;
+    font-style: normal; }
+  .ew .tool i:hover { background: #3a4150; } .ew .tool i.x:hover { background: #ee6d75; border-color: transparent; }
+  .ew .tool i.on { background: #5a86e0; border-color: transparent; }
+  .ew .lk { position: absolute; z-index: 2; background: rgba(10, 12, 16, .85); border: 1px solid #3a4150; color: #c3cad8;
+    border-radius: 6px; font: 600 10px/1 monospace; padding: 3px 5px; pointer-events: none; }
+  .ew:hover .lk, .ew.sel .lk { display: none; }
+  #band { position: absolute; border: 1px dashed #5a86e0; background: rgba(90, 134, 224, .12); display: none; z-index: 6;
+    pointer-events: none; }
+  #tip { position: fixed; z-index: 30; background: #5a86e0; color: #fff; font: 700 11px/1.4 "Cascadia Mono", monospace;
+    padding: 2px 8px; border-radius: 6px; pointer-events: none; display: none; white-space: nowrap; }
+  #wm { position: fixed; z-index: 40; background: #11151c; border: 1px solid #283040; border-radius: 12px; padding: 6px;
+    width: 260px; max-height: 80vh; overflow-y: auto; display: none; box-shadow: 0 18px 50px -12px rgba(0, 0, 0, .9); }
+  #wm.on { display: block; }
+  #wm .hd { padding: 6px 10px 8px; color: #fff; font-weight: 700; border-bottom: 1px solid #1d232e; margin-bottom: 4px; }
+  #wm .cap { display: block; padding: 8px 10px 4px; font: 600 11px monospace; color: #6b7690; }
+  #wm .it { padding: 6px 10px; border-radius: 8px; cursor: pointer; color: #c3cad8; display: flex; align-items: center;
+    gap: 8px; }
+  #wm .it:hover { background: #1d2430; color: #fff; } #wm .it.danger:hover { background: #ee6d75; }
+  #wm .it span { color: #5a86e0; width: 22px; flex: none; text-align: center; }
+  #wm .it em { margin-left: auto; font-style: normal; color: #6b7690; }
+  #wm .it.chk em { width: 28px; height: 14px; border-radius: 8px; background: #283040; position: relative; }
+  #wm .it.chk em::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%;
+    background: #8590a3; transition: left .12s; }
+  #wm .it.chk.on em { background: #5a86e0; } #wm .it.chk.on em::after { left: 16px; background: #fff; }
+  #wm .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 10px 6px; }
+  #wm .chips b { padding: 3px 8px; border-radius: 7px; background: #161b24; border: 1px solid #1d232e; color: #c3cad8;
+    cursor: pointer; font: 600 11.5px monospace; }
+  #wm .chips b:hover { border-color: #3a4150; color: #fff; } #wm .chips b.on { background: #5a86e0; color: #fff; border-color: transparent; }
+  #wm .chips b.no { opacity: .35; }
+  #wm select { margin: 0 10px 6px; width: calc(100% - 20px); background: #161b24; color: #c3cad8; border: 1px solid #283040;
+    border-radius: 7px; padding: 4px 6px; font: 12px monospace; }
+  #wm label { display: block; padding: 2px 10px 2px; color: #8590a3; font-size: 11.5px; }
+  #ur { display: flex; gap: 6px; } #ur .b.off { opacity: .35; pointer-events: none; }
   .ghost { position: absolute; border: 2px solid #5a86e0; border-radius: 14px; background: rgba(90, 134, 224, .16);
     pointer-events: none; z-index: 4; display: none; }
   .ghost.bad { border-color: #ee6d75; background: rgba(238, 109, 117, .16); }
@@ -68,13 +104,13 @@
   html.desk #addm { top: auto; bottom: calc(100% + 6px); }
   #mons { display: flex; gap: 6px; } #mons:empty { display: none; }
   #mons .b.on { background: #5a86e0; color: #fff; border-color: #5a86e0; }
-  .ew .del.mv { font-size: 11px; }
 </style>
 </head>
 <body>
 <div id="bar">
-  <span class="t"><b>[edit]</b> тяни виджет — переместить, за уголок — размер. Соседние виджеты прилипают друг к другу.</span>
+  <span class="t"><b>[edit]</b> тяни — переместить, уголок — размер, рамкой — выделить несколько, стрелки — сдвиг, Shift+стрелки — размер.</span>
   <span id="st"></span>
+  <span id="ur"><span class="b off" id="undo" title="Отменить (Ctrl+Z)">↶</span><span class="b off" id="redo" title="Повторить (Ctrl+Y)">↷</span></span>
   <span id="mons"></span>
   <span class="b" id="snap" title="Попросить ПК снять рабочий стол заново">⟳ Снимок</span>
   <span class="b" id="add">+ Добавить<div id="addm"></div></span>
@@ -87,10 +123,13 @@
     <div id="task"></div>
     <canvas id="grid"></canvas>
     <div id="ghost" class="ghost"></div>
+    <div id="band"></div>
   </div>
 </div>
-<script src="/js/core.js?v=49"></script>
-<script src="/js/sets.js?v=49"></script>
+<div id="tip"></div>
+<div id="wm"></div>
+<script src="/js/core.js?v=50"></script>
+<script src="/js/sets.js?v=50"></script>
 <script>
 const DESK = new URLSearchParams(location.search).has('desk');
 const shell = window.chrome && window.chrome.webview;
@@ -103,6 +142,7 @@ if (DESK) document.documentElement.classList.add('desk');
 const $ = s => document.querySelector(s);
 const stage = $('#stage'), ghost = $('#ghost');
 let cfg, D, G, k = 1, items = {}, drag = null, saveJob = null, rects = {};
+let sel = new Set(), undoS = [], redoS = [], band = null;   // выделение, история (снимки cfg.widgets), рамка
 let MON = null, MONS = [];        // несколько мониторов: редактор показывает один (MON), у каждого своя сетка
 const primaryMon = () => (MONS.find(m => m.primary) || MONS[0] || {}).id;
 const monOf = w => MONS.some(m => m.id === w.mon) ? w.mon : primaryMon();
@@ -158,7 +198,8 @@ function fit() {
   stage.style.left = (v.clientWidth - G.W * k) / 2 + 'px';
   stage.style.top = (v.clientHeight - G.H * k) / 2 + 'px';
 }
-function drawGrid() {
+/** Сетка; moving — Set виджетов, которые сейчас тянут: свободные для них клетки подсвечены. */
+function drawGrid(moving) {
   const cv = $('#grid'), d = 2;
   cv.width = G.W * d; cv.height = G.H * d;
   cv.style.width = G.W + 'px'; cv.style.height = G.H + 'px';
@@ -166,8 +207,16 @@ function drawGrid() {
   x.scale(d, d);
   x.strokeStyle = 'rgba(200,215,240,.22)'; x.fillStyle = 'rgba(200,215,240,.05)'; x.lineWidth = 1;
   const g = G.gap, r = Math.min(10, G.u * 0.14), S = G.u - 2 * g;
+  const busy = new Set();
+  if (moving && cfg) for (const w of mine()) if (!moving.has(w.id))
+    for (let i = 0; i < w.size[0]; i++) for (let j = 0; j < w.size[1]; j++) busy.add((w.gx + i) + ',' + (w.gy + j));
   for (let i = 0; i < G.cols; i++) for (let j = 0; j < G.rows; j++) {
     const X = G.ox + i * G.cw + (G.cw - G.u) / 2 + g, Y = G.oy + j * G.ch + (G.ch - G.u) / 2 + g;
+    if (moving) {
+      const b = busy.has(i + ',' + j);
+      x.fillStyle = b ? 'rgba(200,215,240,.02)' : 'rgba(90,134,224,.16)';
+      x.strokeStyle = b ? 'rgba(200,215,240,.10)' : 'rgba(120,160,240,.55)';
+    }
     x.beginPath(); x.roundRect(X, Y, S, S, r); x.fill(); x.stroke();
   }
 }
@@ -191,9 +240,45 @@ async function snapshot() {
 }
 
 // ------------------------------------------------------------------ виджеты
+/** Влезает ли прямоугольник; id — один id или Set тех, кого не считать помехой (они двигаются вместе). */
 function fits(id, gx, gy, c, r) {
   if (gx < 0 || gy < 0 || gx + c > G.cols || gy + r > G.rows) return false;
-  return !mine().some(w => w.id !== id && gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
+  const skip = id instanceof Set ? id : new Set([id]);
+  return !mine().some(w => !skip.has(w.id) && gx < w.gx + w.size[0] && w.gx < gx + c && gy < w.gy + w.size[1] && w.gy < gy + r);
+}
+
+// ------------------------------------------------------------------ отмена / повтор
+const snapW = () => JSON.stringify(cfg.widgets);
+function pushUndo(before) {
+  if (before === snapW()) return;
+  undoS.push(before);
+  if (undoS.length > 100) undoS.shift();
+  redoS.length = 0;
+  updUR();
+}
+/** Перед изменением: запомнить, как было. */
+function remember() {
+  undoS.push(snapW());
+  if (undoS.length > 100) undoS.shift();
+  redoS.length = 0;
+  updUR();
+}
+function updUR() { $('#undo').classList.toggle('off', !undoS.length); $('#redo').classList.toggle('off', !redoS.length); }
+function history(from, to, what) {
+  if (!from.length) return;
+  to.push(snapW());
+  cfg.widgets = JSON.parse(from.pop());
+  for (const id of Object.keys(items)) { if (items[id].m) items[id].m.destroy(); items[id].e.remove(); delete items[id]; }
+  sel.clear(); closeMenu();
+  layoutAll(); save(); updUR();
+  status(what, 'ok');
+}
+const undo = () => history(undoS, redoS, 'отменено');
+const redo = () => history(redoS, undoS, 'повторено');
+$('#undo').onclick = undo; $('#redo').onclick = redo;
+function setSel(ids) {
+  sel = new Set(ids);
+  for (const [id, it] of Object.entries(items)) it.e.classList.toggle('sel', sel.has(id));
 }
 function freeSpot(c, r) {
   for (let gx = G.cols - c; gx >= 0; gx--) for (let gy = 0; gy + r <= G.rows; gy++) if (fits(null, gx, gy, c, r)) return [gx, gy];
@@ -222,7 +307,8 @@ function place(w) {
   if (!drag || drag.id !== w.id || drag.z) Object.assign(e.style, {left: p.x + 'px', top: p.y + 'px'});
   Object.assign(e.style, {width: p.w + 'px', height: p.h + 'px'});
   const gl = glassCtx(p);
-  const key = JSON.stringify([w.size, p.w, p.h, gl && [Math.round(p.x), Math.round(p.y), gl.src]]);
+  const key = JSON.stringify([w.size, p.w, p.h, gl && [Math.round(p.x), Math.round(p.y), gl.src], w.skin, w.style, w.opt,
+                             !!w.lock, MONS.length]);
   if (key === it.key) return;
   it.key = key;
   if (it.m) it.m.destroy();
@@ -237,11 +323,19 @@ function place(w) {
   e.insertAdjacentHTML('beforeend', `<div class="hl" style="${box}"></div><div style="position:absolute;${box}">` +
     `<i class="cn c1"></i><i class="cn c2"></i><i class="cn c3"></i><i class="cn c4"></i></div>` +
     `<div class="szp" style="bottom:${g + 2}px">${w.size[0]}×${w.size[1]}</div>` +
-    `<div class="del" style="left:${g - 8}px;top:${g - 8}px" title="Удалить">×</div>` +
-    (MONS.length > 1 ? `<div class="del mv" style="left:${g + 14}px;top:${g - 8}px" title="На другой монитор">⇄</div>` : ''));
-  e.querySelector('.del').addEventListener('pointerdown', ev => { ev.stopPropagation(); remove(w.id); });
-  const mv = e.querySelector('.mv');
-  if (mv) mv.addEventListener('pointerdown', ev => { ev.stopPropagation(); toMon(w); });
+    (w.lock ? `<div class="lk" style="right:${g + 6}px;top:${g + 6}px">[#] закреплён</div>` : '') +
+    `<div class="tool" style="right:${g - 8}px;top:${g - 8}px">` +
+    `<i class="gear" title="Настройки виджета">⚙</i>` +
+    `<i class="lock${w.lock ? ' on' : ''}" title="${w.lock ? 'Открепить' : 'Закрепить — не двигать случайно'}">${w.lock ? '■' : '□'}</i>` +
+    (MONS.length > 1 ? `<i class="mv" title="На другой монитор">⇄</i>` : '') +
+    `<i class="x" title="Удалить">×</i></div>`);
+  e.classList.toggle('locked', !!w.lock);
+  e.classList.toggle('sel', sel.has(w.id));
+  const tool = (c, fn) => { const b = e.querySelector('.tool .' + c); if (b) b.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); fn(ev); }); };
+  tool('gear', ev => openMenu(w.id, ev));
+  tool('lock', () => { remember(); w.lock = !w.lock || undefined; if (!w.lock) delete w.lock; layoutAll(); save(); });
+  tool('mv', () => toMon(w));
+  tool('x', () => remove([w.id]));
 }
 /** Обои под «жидким стеклом» — те же, что фон редактора. */
 function glassCtx(p) {
@@ -253,6 +347,7 @@ function glassCtx(p) {
 }
 /** Перенести виджет на следующий монитор — в свободное место его сетки. */
 function toMon(w) {
+  remember();
   const i = MONS.findIndex(m => m.id === MON), to = MONS[(i + 1) % MONS.length];
   const others = cfg.widgets.filter(x => x.id !== w.id && monOf(x) === to.id);
   const free = (gx, gy) => gx + w.size[0] <= to.cols && gy + w.size[1] <= to.rows &&
@@ -277,11 +372,16 @@ function renderMons() {
     box.append(b);
   }
 }
-function remove(id) {
-  if (cfg.widgets.length <= 1) return status('последний виджет удалить нельзя', 'bad');
-  cfg.widgets = cfg.widgets.filter(w => w.id !== id);
-  items[id].m.destroy(); items[id].e.remove(); delete items[id];
+function remove(ids) {
+  ids = ids.filter(id => { const w = cfg.widgets.find(x => x.id === id); return w && !w.lock; });
+  if (!ids.length) return status('закреплённые виджеты не удаляются — сначала открепи', 'bad');
+  if (cfg.widgets.length - ids.length < 1) return status('последний виджет удалить нельзя', 'bad');
+  remember();
+  cfg.widgets = cfg.widgets.filter(w => !ids.includes(w.id));
+  for (const id of ids) { if (items[id]) { items[id].m.destroy(); items[id].e.remove(); delete items[id]; } sel.delete(id); }
+  closeMenu();
   layoutAll(); save();
+  status(ids.length > 1 ? 'удалено: ' + ids.length + ' · Ctrl+Z — вернуть' : 'удалено · Ctrl+Z — вернуть', 'ok');
 }
 function save() {
   clearTimeout(saveJob);
@@ -299,38 +399,69 @@ function zone(ev, w) {
 }
 function start(ev, id) {
   if (ev.button !== 0) return;
+  closeMenu();
   const w = cfg.widgets.find(x => x.id === id);
   ev.preventDefault();
+  ev.stopPropagation();
+  if (ev.ctrlKey || ev.shiftKey) {               // Ctrl/Shift — добавить к выделению или убрать
+    const n = new Set(sel);
+    n.has(id) ? n.delete(id) : n.add(id);
+    return setSel(n);
+  }
+  if (!sel.has(id)) setSel([id]);
+  if (w.lock) return status('виджет закреплён — открепи (□ на нём), чтобы двигать', 'bad');
+  const z = zone(ev, w);
+  const group = z ? [w] : mine().filter(x => sel.has(x.id) && !x.lock);
   items[id].e.setPointerCapture(ev.pointerId);
-  drag = {id, w, z: zone(ev, w), sx: ev.clientX, sy: ev.clientY, gx: w.gx, gy: w.gy, size: w.size.slice(),
-          x0: rects[id].x, y0: rects[id].y, ok: true};
-  items[id].e.classList.add(drag.z ? 'resizing' : 'drag');
+  drag = {id, w, z, sx: ev.clientX, sy: ev.clientY, gx: w.gx, gy: w.gy, size: w.size.slice(),
+          x0: rects[id].x, y0: rects[id].y, ok: true, before: snapW(),
+          group: group.map(x => ({w: x, gx: x.gx, gy: x.gy, x0: rects[x.id].x, y0: rects[x.id].y}))};
+  for (const m of drag.group) items[m.w.id].e.classList.add(z ? 'resizing' : 'drag');
   document.body.classList.add('moving');
+  drawGrid(new Set(drag.group.map(m => m.w.id)));
 }
 /** Рамка будущего места — с учётом «магнита»: раскладка, как если бы виджет уже стоял там. */
-function showGhost(w, gx, gy, c, r, ok) {
-  const t = Object.assign({}, w, {gx, gy, size: [c, r]});
-  const p = DW.layout(mine().map(x => x.id === w.id ? t : x), G)[w.id], g = G.gap;
-  Object.assign(ghost.style, {display: 'block', left: p.x + g + 'px', top: p.y + g + 'px',
-    width: p.w - 2 * g + 'px', height: p.h - 2 * g + 'px'});
-  ghost.classList.toggle('bad', !ok);
+function showGhost(w, gx, gy, c, r, ok) { showGhosts([{w, gx, gy, c, r}], ok); }
+const ghosts = [ghost];
+/** Рамки будущих мест для нескольких виджетов сразу. */
+function showGhosts(list, ok) {
+  const moved = {};
+  for (const m of list) moved[m.w.id] = Object.assign({}, m.w, {gx: m.gx, gy: m.gy, size: [m.c, m.r]});
+  const L = DW.layout(mine().map(x => moved[x.id] || x), G), g = G.gap;
+  list.forEach((m, i) => {
+    if (!ghosts[i]) { const e = ghost.cloneNode(); e.removeAttribute('id'); stage.append(e); ghosts.push(e); }
+    const p = L[m.w.id], e = ghosts[i];
+    Object.assign(e.style, {display: 'block', left: p.x + g + 'px', top: p.y + g + 'px',
+      width: p.w - 2 * g + 'px', height: p.h - 2 * g + 'px'});
+    e.classList.toggle('bad', !ok);
+  });
+  for (let i = list.length; i < ghosts.length; i++) ghosts[i].style.display = 'none';
+}
+function tip(ev, text) {
+  const t = $('#tip');
+  if (!text) { t.style.display = 'none'; return; }
+  t.textContent = text;
+  Object.assign(t.style, {display: 'block', left: ev.clientX + 16 + 'px', top: ev.clientY + 18 + 'px'});
 }
 addEventListener('pointermove', ev => {
+  if (band) return moveBand(ev);
   if (!drag) {
     if (!cfg) return;
     for (const w of mine()) if (items[w.id] && items[w.id].e.matches(':hover')) {
       const z = zone(ev, w);
-      items[w.id].e.style.cursor = z ? (z === 'nw' || z === 'se' ? 'nwse-resize' : 'nesw-resize') : 'grab';
+      items[w.id].e.style.cursor = w.lock ? 'default' : z ? (z === 'nw' || z === 'se' ? 'nwse-resize' : 'nesw-resize') : 'grab';
     }
     return;
   }
   const d = drag, w = d.w, dx = (ev.clientX - d.sx) / k, dy = (ev.clientY - d.sy) / k;
   if (!d.z) {
-    const e = items[w.id].e;
-    e.style.left = d.x0 + dx + 'px'; e.style.top = d.y0 + dy + 'px';
-    const gx = Math.round(d.gx + dx / G.cw), gy = Math.round(d.gy + dy / G.ch);
-    d.tx = gx; d.ty = gy; d.ok = fits(w.id, gx, gy, w.size[0], w.size[1]);
-    showGhost(w, gx, gy, w.size[0], w.size[1], d.ok);
+    const ddx = Math.round(dx / G.cw), ddy = Math.round(dy / G.ch), ids = new Set(d.group.map(m => m.w.id));
+    for (const m of d.group) { const e = items[m.w.id].e; e.style.left = m.x0 + dx + 'px'; e.style.top = m.y0 + dy + 'px'; }
+    d.ddx = ddx; d.ddy = ddy;
+    d.ok = d.group.every(m => fits(ids, m.gx + ddx, m.gy + ddy, m.w.size[0], m.w.size[1]));
+    showGhosts(d.group.map(m => ({w: m.w, gx: m.gx + ddx, gy: m.gy + ddy, c: m.w.size[0], r: m.w.size[1]})), d.ok);
+    tip(ev, (d.group.length > 1 ? d.group.length + ' шт · ' : '') + `клетка ${d.gx + ddx + 1}, ${d.gy + ddy + 1}` +
+        (d.ok ? '' : ' · занято'));
     return;
   }
   // размер: противоположный угол на месте, ближайший разрешённый размер к тому, куда тянут
@@ -340,21 +471,95 @@ addEventListener('pointermove', ev => {
   const gx = west ? d.gx + d.size[0] - c : d.gx, gy = north ? d.gy + d.size[1] - r : d.gy;
   const ok = fits(w.id, gx, gy, c, r);
   showGhost(w, gx, gy, c, r, ok);
+  tip(ev, `${c}×${r}` + (ok ? '' : ' · не влезает'));
   if (ok && (c !== w.size[0] || r !== w.size[1] || gx !== w.gx || gy !== w.gy)) {
     w.size = [c, r]; w.gx = gx; w.gy = gy;
     layoutAll();
   }
 });
-addEventListener('pointerup', () => {
+addEventListener('pointerup', ev => {
+  if (band) return endBand();
   if (!drag) return;
-  const d = drag, w = d.w;
+  const d = drag;
   drag = null;
-  ghost.style.display = 'none';
+  for (const e of ghosts) e.style.display = 'none';
+  tip(ev, '');
   document.body.classList.remove('moving');
-  items[w.id].e.classList.remove('drag', 'resizing');
-  if (!d.z && d.ok && d.tx != null) { w.gx = d.tx; w.gy = d.ty; }
+  drawGrid();
+  for (const m of d.group) items[m.w.id].e.classList.remove('drag', 'resizing');
+  if (!d.z && d.ok && (d.ddx || d.ddy)) for (const m of d.group) { m.w.gx = m.gx + d.ddx; m.w.gy = m.gy + d.ddy; }
   layoutAll();
-  if (w.gx !== d.gx || w.gy !== d.gy || w.size[0] !== d.size[0] || w.size[1] !== d.size[1]) save();
+  if (snapW() !== d.before) { pushUndo(d.before); save(); }
+});
+
+// ------------------------------------------------------------------ рамка выделения
+const stageXY = ev => { const r = stage.getBoundingClientRect(); return [(ev.clientX - r.left) / k, (ev.clientY - r.top) / k]; };
+addEventListener('pointerdown', ev => {
+  if (ev.button !== 0 || !cfg || (ev.target.closest && ev.target.closest('#bar, #wm, .ew, #tip'))) return;
+  closeMenu();
+  const [x, y] = stageXY(ev);
+  band = {x, y, add: ev.ctrlKey || ev.shiftKey, base: new Set(sel)};
+  if (!band.add) setSel([]);
+});
+function moveBand(ev) {
+  const [x, y] = stageXY(ev), b = band;
+  const l = Math.min(x, b.x), t = Math.min(y, b.y), w = Math.abs(x - b.x), h = Math.abs(y - b.y);
+  if (w + h < 4) return;
+  Object.assign($('#band').style, {display: 'block', left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px'});
+  const hit = new Set(b.add ? b.base : []);
+  for (const wd of mine()) { const p = rects[wd.id]; if (p && p.x < l + w && l < p.x + p.w && p.y < t + h && t < p.y + p.h) hit.add(wd.id); }
+  setSel(hit);
+}
+function endBand() {
+  band = null;
+  $('#band').style.display = 'none';
+  if (sel.size > 1) status('выбрано: ' + sel.size + ' · тяни любой, стрелки — сдвиг, Del — удалить', 'ok');
+}
+
+// ------------------------------------------------------------------ клавиатура
+/** Сдвинуть выделенные на (dx, dy) клеток или (Shift) поменять размер одного. */
+function nudge(dx, dy, resize) {
+  const list = mine().filter(w => sel.has(w.id));
+  if (!list.length) return;
+  if (list.some(w => w.lock)) return status('среди выделенных есть закреплённые', 'bad');
+  if (resize) {
+    const w = list[0];
+    const want = [Math.max(1, w.size[0] + dx), Math.max(1, w.size[1] + dy)];
+    const sizes = DW.sizesFor(w, cfg.skin);
+    let [c, r] = DW.nearestSize(sizes, want);
+    if (c === w.size[0] && r === w.size[1]) {      // ближайший — тот же размер: взять следующий в нужную сторону
+      const nx = sizes.filter(z => (dx ? Math.sign(z[0] - w.size[0]) === Math.sign(dx) && z[1] === w.size[1] :
+                                         Math.sign(z[1] - w.size[1]) === Math.sign(dy) && z[0] === w.size[0]))
+                      .sort((a, b) => Math.abs(a[0] - w.size[0]) + Math.abs(a[1] - w.size[1]) - Math.abs(b[0] - w.size[0]) - Math.abs(b[1] - w.size[1]))[0];
+      if (!nx) return status('у этого виджета нет такого размера', 'bad');
+      [c, r] = nx;
+    }
+    if (!fits(w.id, w.gx, w.gy, c, r)) return status(`${c}×${r} не влезает`, 'bad');
+    remember(); w.size = [c, r];
+    status(`размер ${c}×${r}`, 'ok');
+  } else {
+    const ids = new Set(list.map(w => w.id));
+    if (!list.every(w => fits(ids, w.gx + dx, w.gy + dy, w.size[0], w.size[1]))) return status('дальше некуда — занято или край', 'bad');
+    remember();
+    for (const w of list) { w.gx += dx; w.gy += dy; }
+  }
+  layoutAll(); save();
+}
+addEventListener('keydown', e => {
+  if (!cfg || e.target.closest && e.target.closest('input, select, textarea')) return;
+  const key = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && (key === 'z' || key === 'я')) { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if (mod && (key === 'y' || key === 'н')) { e.preventDefault(); return redo(); }
+  if (mod && (key === 'a' || key === 'ф')) { e.preventDefault(); return setSel(mine().map(w => w.id)); }
+  if (key === 'escape') {
+    e.preventDefault();
+    if ($('#wm').classList.contains('on')) return closeMenu();
+    if (sel.size) return setSel([]);
+    return $('#done').click();
+  }
+  if (key === 'delete' || key === 'backspace') { e.preventDefault(); return remove([...sel]); }
+  const dir = {arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1]}[key];
+  if (dir && sel.size) { e.preventDefault(); nudge(dir[0], dir[1], e.shiftKey); }
 });
 
 document.getElementById('done').onclick = async () => {
@@ -363,7 +568,6 @@ document.getElementById('done').onclick = async () => {
   if (DESK && shell) return shell.postMessage({t: 'done'});
   location.href = '/';
 };
-addEventListener('keydown', e => { if (e.key === 'Escape') $('#done').click(); });
 $('#snap').onclick = snapshot;
 const addm = $('#addm');
 for (const c of DW.kindCats()) {
@@ -384,13 +588,117 @@ function addKind(kk, K) {
     if (sk && sk.kind_preset[kk]) st.preset = sk.kind_preset[kk];
     const nw = {id: Math.random().toString(16).slice(2, 10), kind: kk, gx, gy, size, style: st, opt: {}};
     if (MONS.length > 1) nw.mon = MON;
+    remember();
     cfg.widgets.push(nw);
-    layoutAll(); save();
+    layoutAll(); setSel([nw.id]); save();
   };
   addm.append(d);
 }
 $('#add').onclick = e => { e.stopPropagation(); addm.classList.toggle('on'); };
 document.addEventListener('click', () => addm.classList.remove('on'));
+// ------------------------------------------------------------------ ⚙ меню настроек виджета
+const wm = $('#wm');
+let wmId = null;
+function closeMenu() { wm.classList.remove('on'); wmId = null; }
+/** Изменить виджет из меню: запомнить для отмены, перерисовать, сохранить, обновить меню. */
+function wmChange(w, fn) {
+  remember();
+  fn();
+  const sizes = DW.sizesFor(w, cfg.skin);       // новый вид/стиль мог не поддерживать прежний размер
+  if (!sizes.some(z => z[0] === w.size[0] && z[1] === w.size[1])) w.size = DW.nearestSize(sizes, w.size).slice();
+  layoutAll(); save();
+  buildMenu(w);
+}
+function openMenu(id, ev) {
+  const w = cfg.widgets.find(x => x.id === id);
+  if (!w) return;
+  if (wmId === id) return closeMenu();
+  wmId = id;
+  setSel([id]);
+  buildMenu(w);
+  wm.classList.add('on');
+  const r = wm.getBoundingClientRect();
+  const x = Math.min(innerWidth - r.width - 8, Math.max(8, ev.clientX + 10));
+  const y = Math.min(innerHeight - r.height - 8, Math.max(8, ev.clientY - 10));
+  Object.assign(wm.style, {left: x + 'px', top: y + 'px'});
+}
+function buildMenu(w) {
+  const K = DW.KINDS[w.kind] || {title: w.kind}, skin = DW.skinOf(w, cfg.skin);
+  wm.innerHTML = '';
+  const add = (html, cls) => { const d = document.createElement('div'); if (cls) d.className = cls; d.innerHTML = html; wm.append(d); return d; };
+  const cap = t => add(DW.esc(t), 'cap');
+  const item = (ic, text, fn, cls = '') => { const d = add(`<span>${ic}</span>${DW.esc(text)}`, 'it ' + cls); d.onclick = fn; return d; };
+  const check = (text, on, fn) => { const d = add(`${DW.esc(text)}<em></em>`, 'it chk' + (on ? ' on' : '')); d.onclick = fn; return d; };
+  const chips = (list, cur, fn, bad) => {
+    const box = add('', 'chips');
+    for (const [v, n] of list) {
+      const b = document.createElement('b');
+      b.textContent = n;
+      if (String(v) === String(cur)) b.className = 'on';
+      if (bad && bad(v)) b.classList.add('no');
+      b.onclick = () => fn(v);
+      box.append(b);
+    }
+  };
+  add(DW.esc(w.name || K.title), 'hd');
+
+  cap('// размер');
+  const sizes = DW.sizesFor(w, cfg.skin);
+  chips(sizes.map(z => [z.join('×'), z.join('×')]), w.size.join('×'), v => {
+    const [c, r] = v.split('×').map(Number);
+    if (w.lock) return status('виджет закреплён', 'bad');
+    if (!fits(w.id, w.gx, w.gy, c, r)) return status(`${v} здесь не влезает — освободи место рядом`, 'bad');
+    wmChange(w, () => { w.size = [c, r]; });
+  }, v => { const [c, r] = v.split('×').map(Number); return !fits(w.id, w.gx, w.gy, c, r); });
+
+  if (w.kind !== 'photo') {
+    cap('// стиль');
+    chips([['', 'как у всех']].concat(Object.entries(DW.SKINS).map(([k, s]) => [k, s.name])), w.skin || '',
+          v => wmChange(w, () => DW.setWidgetSkin(w, v, cfg)));
+  }
+
+  const opts = DW.optionsFor(w.kind, skin).filter(o => o[0] === 'check' || o[0] === 'choice');
+  if (opts.length) {
+    cap('// параметры');
+    for (const o of opts) {
+      const [type, key, label, , choices] = o, val = DW.opt(w, key, cfg.skin);
+      if (type === 'check') check(label, !!val, () => wmChange(w, () => { w.opt[key] = !val; }));
+      else if (choices.length <= 6) {
+        const l = document.createElement('label'); l.textContent = label; wm.append(l);
+        chips(choices, val, v => wmChange(w, () => { w.opt[key] = v; }));
+      } else {
+        const l = document.createElement('label'); l.textContent = label; wm.append(l);
+        const s = document.createElement('select');
+        for (const [v, n] of choices) s.add(new Option(n, v, false, String(v) === String(val)));
+        s.onchange = () => wmChange(w, () => { w.opt[key] = s.value; });
+        wm.append(s);
+      }
+    }
+  }
+
+  cap('// на столе');
+  check('Закрепить (не двигать)', !!w.lock, () => wmChange(w, () => { if (w.lock) delete w.lock; else w.lock = true; }));
+  check('Не скрывать (виджеты скрыты из трея)', !!w.nohide, () => wmChange(w, () => { if (w.nohide) delete w.nohide; else w.nohide = true; }));
+  item('⧉', 'Дублировать', () => {
+    const [gx, gy] = freeSpot(...w.size);
+    if (!fits(null, gx, gy, ...w.size)) return status('нет места для копии', 'bad');
+    remember();
+    const nw = JSON.parse(JSON.stringify(w));
+    nw.id = Math.random().toString(16).slice(2, 10); nw.gx = gx; nw.gy = gy; delete nw.lock;
+    cfg.widgets.push(nw);
+    closeMenu(); layoutAll(); setSel([nw.id]); save();
+    status('копия добавлена', 'ok');
+  });
+  if (MONS.length > 1) item('⇄', 'На другой монитор', () => { closeMenu(); toMon(w); });
+  if (DESK && shell) item('~/', 'Все настройки в окне программы', async () => {
+    clearTimeout(saveJob);
+    await api('/api/config', {method: 'PUT', body: {cfg}}).catch(() => {});
+    shell.postMessage({t: 'select', id: w.id});
+  });
+  item('×', 'Удалить', () => remove([w.id]), 'danger');
+}
+wm.addEventListener('pointerdown', e => e.stopPropagation());
+
 addEventListener('resize', fit);
 
 /** Программа на ПК присылает свой рабочий стол: экран, рабочая область, сетка значков, обои для стекла. */
@@ -403,7 +711,7 @@ function deskInfo() {
 }
 (async () => {
   if (DESK && shell) {
-    $('#bar .t').innerHTML = '<b>[edit]</b> тяни виджет — переместить, за уголок — размер';
+    $('#bar .t').innerHTML = '<b>[edit]</b> тяни · уголок — размер · рамка — несколько · стрелки · ⚙ — настройки';
     const [r, info] = await Promise.all([api('/api/config'), deskInfo()]);
     cfg = DW.migrate(r.cfg);
     DW.setLook(DW.lookOf(cfg, info && info.look));

@@ -298,6 +298,10 @@ html:not(.in-app) .shell-only { display: none !important; }
 .kind:hover { border-color: var(--accent-line); transform: translateY(-1px); }
 .kind .g { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center;
   background: var(--field); border-radius: 10px; color: var(--accent); font-weight: 700; font-size: 12px; }
+.ksearch { width: 100%; box-sizing: border-box; margin: 0 0 10px; }
+.kempty { padding: 24px 0; text-align: center; }
+.knew { font-style: normal; font-size: 10px; font-weight: 400; padding: 0 5px; margin-left: 4px; vertical-align: 1px;
+  background: var(--accent); color: var(--on-accent, #000); }
 .kind b { display: block; } .kind span { color: var(--muted); font-size: 12px; line-height: 1.35; display: block; }
 .dlg .tiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .add-foot { position: sticky; bottom: -22px; margin: 16px -24px -22px; padding: 12px 24px; display: flex; gap: 10px;

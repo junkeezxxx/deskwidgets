@@ -2658,6 +2658,10 @@ class DeskEditor:
             self.focus()
         elif t == "done":
             self.app.end_edit()
+        elif t == "select" and m.get("id"):                   # ⚙ → «Все настройки»: выйти из редактора, открыть окно
+            wid = m["id"]
+            self.app.end_edit()
+            self.app.open_settings(select=wid)
 
     def focus(self):
         try:
@@ -2765,6 +2769,7 @@ class App:
         self.editor = None                 # режим редактирования на рабочем столе (DeskEditor)
         self.tray = None
         self.minimized = []                # окна, свёрнутые на время редактирования
+        self.hidden = False                # «Скрыть виджеты» из трея (кроме виджетов с w.nohide)
         self.snapping = False
         self.last_sys = None
         self._prev_cpu = cpu_times()
@@ -3357,7 +3362,28 @@ class App:
             if w.get("id") in rects:
                 self.wins[w["id"]] = WidgetWindow(self, w, rects[w["id"]])
 
+    def apply_hidden(self):
+        """Режим «Скрыть виджеты»: окна виджетов прячутся, кроме отмеченных «не скрывать»."""
+        if self.editor:
+            return
+        for ww in self.wins.values():
+            h = ww.hwnd()
+            if not h:
+                continue
+            hide = self.hidden and not ww.w.get("nohide")
+            if hide and user32.IsWindowVisible(h):
+                user32.ShowWindow(h, 0)                              # SW_HIDE
+            elif not hide and not user32.IsWindowVisible(h):
+                user32.ShowWindow(h, 8)                              # SW_SHOWNA
+                send_to_bottom(ww.win)
+                ww.view.unhide()
+
+    def set_hidden(self, on):
+        self.hidden = bool(on)
+        self.apply_hidden()
+
     def tick_sys(self):
+        self.apply_hidden()
         players = [ww for ww in self.wins.values() if ww.w.get("kind") == "player"]
         self.media.ensure(bool(players) and not self.gaming)
         kinds = {ww.w.get("kind") for ww in self.wins.values()}
@@ -3595,6 +3621,7 @@ class App:
                 ("item", "(*)" if p["id"] == act else "( )", p["name"][:32], lambda pid=p["id"]: self.switch_profile(pid))
                 for p in plist[:9]]
         items += [None,
+                  ("check", "(-)", "Скрыть виджеты", self.hidden, self.set_hidden),
                   ("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
                   ("item", "(@)", "Перезапустить виджеты", self.rebuild),
                   None,

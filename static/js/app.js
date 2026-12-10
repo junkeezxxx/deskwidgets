@@ -439,19 +439,47 @@ function dlgHead(title, back) {
   h.append(x);
   return h;
 }
+/** Виды, появившиеся недавно: метка «новое», пока такой виджет ни разу не открыли в окне добавления. */
+const NEW_KINDS = ['alarm', 'ambient', 'ai', 'games'];
+const seenKinds = () => { try { return JSON.parse(localStorage.getItem('dw_seen_kinds') || '[]'); } catch (e) { return []; } };
+function markSeen(k) {
+  const s = seenKinds();
+  if (!s.includes(k)) { s.push(k); localStorage.setItem('dw_seen_kinds', JSON.stringify(s)); }
+}
 function openAdd() {
   killTiles();
   dlgBox.innerHTML = '';
   dlgBox.append(dlgHead('> Новый виджет'));
+  const q = document.createElement('input');
+  q.className = 'ksearch';
+  q.placeholder = 'поиск: погода, игры, громкость…';
+  q.spellcheck = false;
   // категории: чипы-фильтр сверху, ниже — разделы с видами
   const cats = DW.kindCats();
   const bar = document.createElement('div');
   bar.className = 'chips kcats';
   const body = document.createElement('div');
   let n = 0;
+  let cur = 'all';
   const show = id => {
+    cur = id;
+    const t = q.value.trim().toLowerCase();
     for (const c of bar.children) c.classList.toggle('on', c.dataset.c === id);
-    for (const s of body.children) s.style.display = id === 'all' || s.dataset.c === id ? '' : 'none';
+    for (const s of body.children) {
+      let n = 0;
+      for (const d of s.querySelectorAll('.kind')) { const hit = !t || d.dataset.q.includes(t); d.style.display = hit ? '' : 'none'; n += hit; }
+      s.style.display = (id === 'all' || s.dataset.c === id) && n ? '' : 'none';
+    }
+    empty.style.display = [...body.children].some(s => s.style.display !== 'none') ? 'none' : '';
+  };
+  const empty = document.createElement('div');
+  empty.className = 'muted kempty';
+  empty.textContent = 'ничего не нашлось';
+  q.oninput = () => show(q.value.trim() ? 'all' : cur);
+  q.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    const vis = [...body.querySelectorAll('.kind')].filter(d => d.style.display !== 'none' && d.parentElement.parentElement.style.display !== 'none');
+    if (vis.length) vis[0].click();
   };
   for (const [id, title] of [['all', 'Все']].concat(cats.map(c => [c.id, c.title]))) {
     const b = document.createElement('span');
@@ -472,16 +500,20 @@ function openAdd() {
       const kk = K[k], d = document.createElement('div');
       d.className = 'kind';
       d.style.setProperty('--i', n++);
-      d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}</b><span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
-      d.onclick = () => configNew(k);
+      const nw = NEW_KINDS.includes(k) && !seenKinds().includes(k);
+      d.dataset.q = (kk.title + ' ' + (KIND_DESC[k] || '') + ' ' + k + ' ' + c.title).toLowerCase();
+      d.innerHTML = `<div class="g">${kindIcon(k)}</div><div><b>${DW.esc(kk.title)}${nw ? ' <em class="knew">новое</em>' : ''}</b>` +
+        `<span>${DW.esc(KIND_DESC[k] || '')}</span></div>`;
+      d.onclick = () => { markSeen(k); configNew(k); };
       g.append(d);
     }
     sec.append(g);
     body.append(sec);
   }
-  dlgBox.append(bar, body);
+  dlgBox.append(q, bar, body, empty);
   show('all');
   dlg.classList.remove('hidden');
+  setTimeout(() => q.focus(), 50);
 }
 /** Шаг 2: новый виджет до добавления — стиль, расцветка, размер и все параметры, с живым предпросмотром. */
 function configNew(kind) {
@@ -882,6 +914,18 @@ function buildEditor(E, w, ed) {
     host.innerHTML = '';
     preview = DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w),
       onText: (id, v) => { w.text = v; ed.save(); }});
+  }
+
+  if (!ed.draft) {                // на столе: «не скрывать» (режим «Скрыть виджеты» в трее) и замок для редактора стола
+    const cd = card('// на столе');
+    const f = document.createElement('div');
+    f.className = 'form';
+    addRow(f, 'Не скрывать', sw(!!w.nohide, on => { if (on) w.nohide = true; else delete w.nohide; changed(); }));
+    addRow(f, 'Закрепить', sw(!!w.lock, on => { if (on) w.lock = true; else delete w.lock; changed(); }));
+    cd.append(f);
+    cd.insertAdjacentHTML('beforeend', '<small class="muted">«Не скрывать» — виджет остаётся на столе, даже когда в трее ' +
+      'выбрано «Скрыть виджеты». «Закрепить» — в режиме расстановки его нельзя сдвинуть или удалить случайно.</small>');
+    E.append(cd);
   }
 
   const mons = (shellState && shellState.mons) || [];
