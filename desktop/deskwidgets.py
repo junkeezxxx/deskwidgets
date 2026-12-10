@@ -583,7 +583,7 @@ def look_of(cfg, look):
 
 
 # виды виджетов, которым оболочка шлёт данные ПК раз в секунду
-SYS_KINDS = ("system", "uptime", "battery", "player", "net", "gpu", "mixer", "toggles")
+SYS_KINDS = ("system", "uptime", "battery", "player", "net", "gpu", "mixer", "toggles", "devices")
 
 # «Плеер»: что играет — из Windows (SMTC, как плашка громкости) через PowerShell и WinRT, раз в 0,8 с одной строкой JSON;
 # обложка (base64) — только при смене трека.
@@ -816,6 +816,481 @@ class Sampler:
             if pdh:
                 pdh.close()
             self.data = {}
+
+
+# ---------------------------------------------------------------- подключённые устройства (виджет «Устройства»)
+# Заряд: Logitech — через локальный API G HUB (ws://127.0.0.1:9010), без G HUB — напрямую по HID++ 2.0
+# (приёмники LIGHTSPEED/Unifying); Bluetooth — свойство Windows «уровень заряда»; остальное (USB) — просто «подключено».
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
+
+
+class _SPDID(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("guid", _GUID), ("flags", wintypes.DWORD), ("res", ctypes.c_void_p)]
+
+
+class _HIDATTR(ctypes.Structure):
+    _fields_ = [("Size", wintypes.ULONG), ("VendorID", wintypes.USHORT), ("ProductID", wintypes.USHORT),
+                ("Ver", wintypes.USHORT)]
+
+
+class _HIDCAPS(ctypes.Structure):
+    _fields_ = [("Usage", wintypes.USHORT), ("UsagePage", wintypes.USHORT), ("In", wintypes.USHORT),
+                ("Out", wintypes.USHORT), ("Feat", wintypes.USHORT), ("res", wintypes.USHORT * 17),
+                ("n", wintypes.USHORT * 10)]
+
+
+class _OVL(ctypes.Structure):
+    _fields_ = [("Internal", ctypes.c_void_p), ("InternalHigh", ctypes.c_void_p), ("Offset", wintypes.DWORD),
+                ("OffsetHigh", wintypes.DWORD), ("hEvent", wintypes.HANDLE)]
+
+
+def _hid_api():
+    """Свои экземпляры DLL — чтобы argtypes не мешали остальному коду."""
+    sa, hd, k = ctypes.WinDLL("setupapi"), ctypes.WinDLL("hid"), ctypes.WinDLL("kernel32")
+    sa.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(_GUID), wintypes.LPCWSTR, wintypes.HWND, wintypes.DWORD]
+    sa.SetupDiEnumDeviceInterfaces.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(_GUID), wintypes.DWORD,
+                                               ctypes.POINTER(_SPDID)]
+    sa.SetupDiGetDeviceInterfaceDetailW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_SPDID), ctypes.c_void_p,
+                                                    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                              wintypes.DWORD, wintypes.HANDLE]
+    k.CreateEventW.restype = wintypes.HANDLE
+    k.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+    k.ReadFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_OVL)]
+    k.WriteFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_OVL)]
+    k.GetOverlappedResult.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVL), ctypes.POINTER(wintypes.DWORD), wintypes.BOOL]
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k.CancelIo.argtypes = [wintypes.HANDLE]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    hd.HidD_GetHidGuid.argtypes = [ctypes.POINTER(_GUID)]
+    hd.HidD_GetAttributes.argtypes = [wintypes.HANDLE, ctypes.POINTER(_HIDATTR)]
+    hd.HidD_GetPreparsedData.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
+    hd.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+    hd.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(_HIDCAPS)]
+    return sa, hd, k
+
+
+class _HidPP:
+    """Длинные отчёты HID++ (0x11, 20 байт) через интерфейс приёмника FF00:0002."""
+
+    def __init__(self, api, h, outlen):
+        self.sa, self.hd, self.k = api
+        self.h, self.outlen = h, outlen
+        self.ev = self.k.CreateEventW(None, True, False, None)
+
+    def close(self):
+        self.k.CloseHandle(self.ev)
+        self.k.CloseHandle(self.h)
+
+    def _io(self, write, data=None, ms=500):
+        buf = ctypes.create_string_buffer(bytes(data).ljust(self.outlen, b"\0") if write else 64)
+        o, n = _OVL(), wintypes.DWORD()
+        o.hEvent = self.ev
+        (self.k.WriteFile if write else self.k.ReadFile)(self.h, buf, self.outlen if write else 64, None, ctypes.byref(o))
+        if self.k.WaitForSingleObject(self.ev, ms) != 0:
+            self.k.CancelIo(self.h)
+            self.k.GetOverlappedResult(self.h, ctypes.byref(o), ctypes.byref(n), True)
+            return None
+        if not self.k.GetOverlappedResult(self.h, ctypes.byref(o), ctypes.byref(n), False):
+            return None
+        return buf.raw[:n.value]
+
+    def req(self, idx, feat, fn, *params, wait=0.5):
+        if self._io(True, [0x11, idx, feat, (fn << 4) | 0x0A] + list(params)) is None:
+            return None
+        end = time.time() + wait
+        while time.time() < end:
+            r = self._io(False, ms=int((end - time.time()) * 1000) + 1)
+            if not r:
+                return None
+            if len(r) >= 4 and r[1] == idx and r[0] in (0x10, 0x11):
+                if r[2] == 0xFF or (r[2] == 0x8F and r[3] == feat):     # ошибка HID++ 2.0 / 1.0
+                    return None
+                if r[2] == feat and (r[3] & 0x0F) == 0x0A:
+                    return r[4:]
+        return None
+
+
+_HIDPP_TYPES = {0: "keyboard", 3: "mouse", 4: "mouse", 5: "mouse", 8: "headset", 11: "gamepad", 12: "gamepad"}
+
+
+def hidpp_devices():
+    """Беспроводные устройства Logitech за приёмниками: [{name, kind, bat, chg}] (спящие не отвечают — их нет)."""
+    api = _hid_api()
+    sa, hd, k = api
+    g = _GUID()
+    hd.HidD_GetHidGuid(ctypes.byref(g))
+    hs = sa.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x12)
+    paths, i = [], 0
+    while True:
+        d = _SPDID()
+        d.cbSize = ctypes.sizeof(_SPDID)
+        if not sa.SetupDiEnumDeviceInterfaces(hs, None, ctypes.byref(g), i, ctypes.byref(d)):
+            break
+        i += 1
+        n = wintypes.DWORD()
+        sa.SetupDiGetDeviceInterfaceDetailW(hs, ctypes.byref(d), None, 0, ctypes.byref(n), None)
+        buf = ctypes.create_string_buffer(max(8, n.value))
+        ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0] = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6
+        if sa.SetupDiGetDeviceInterfaceDetailW(hs, ctypes.byref(d), buf, n, None, None):
+            p = ctypes.wstring_at(ctypes.addressof(buf) + 4)
+            if "vid_046d" in p.lower():
+                paths.append(p)
+    sa.SetupDiDestroyDeviceInfoList(hs)
+    out = []
+    for p in paths:
+        h = k.CreateFileW(p, 0xC0000000, 3, None, 3, 0x40000000, None)
+        if not h or h == wintypes.HANDLE(-1).value:
+            continue
+        pp, caps = ctypes.c_void_p(), _HIDCAPS()
+        if hd.HidD_GetPreparsedData(h, ctypes.byref(pp)):
+            hd.HidP_GetCaps(pp, ctypes.byref(caps))
+            hd.HidD_FreePreparsedData(pp)
+        if caps.UsagePage != 0xFF00 or caps.Usage != 2 or caps.Out < 20:
+            k.CloseHandle(h)
+            continue
+        dev = _HidPP(api, h, caps.Out)
+        try:
+            for idx in list(range(1, 7)) + [0xFF]:
+                if not dev.req(idx, 0, 1, wait=0.3):            # root.ping — нет ответа: слота нет или устройство спит
+                    continue
+                feat = lambda fid: (dev.req(idx, 0, 0, fid >> 8, fid & 0xFF) or [0])[0]
+                item = {"name": "", "kind": "other", "bat": None, "chg": False, "conn": "wireless"}
+                fi = feat(0x0005)
+                if fi:
+                    r = dev.req(idx, fi, 0)
+                    ln, name = (r[0] if r else 0), b""
+                    for off in range(0, ln, 16):
+                        r = dev.req(idx, fi, 1, off)
+                        if not r:
+                            break
+                        name += bytes(r[:16])
+                    item["name"] = name[:ln].decode("utf-8", "replace").strip("\0 ")
+                    r = dev.req(idx, fi, 2)
+                    if r:
+                        item["kind"] = _HIDPP_TYPES.get(r[0], "other")
+                fi = feat(0x1004)
+                if fi:
+                    r = dev.req(idx, fi, 1)
+                    if r:
+                        item["bat"], item["chg"] = r[0], r[2] in (1, 2, 3)
+                else:
+                    fi = feat(0x1000)
+                    if fi:
+                        r = dev.req(idx, fi, 0)
+                        if r:
+                            item["bat"], item["chg"] = r[0] or None, r[2] in (1, 2, 3)
+                    else:
+                        fi = feat(0x1001)
+                        if fi:
+                            r = dev.req(idx, fi, 0)
+                            if r:
+                                mv = (r[0] << 8) | r[1]
+                                item["bat"] = max(0, min(100, round((mv - 3500) / 7)))   # 3,5…4,2 В
+                                item["chg"] = bool(r[2] & 0x80)
+                if item["name"] or item["bat"] is not None:
+                    item["name"] = item["name"] or "Logitech"
+                    out.append(item)
+        finally:
+            dev.close()
+    return out
+
+
+def _ws_frame(sock):
+    def need(n):
+        b = b""
+        while len(b) < n:
+            c = sock.recv(n - len(b))
+            if not c:
+                raise EOFError
+            b += c
+        return b
+    a, b = need(2)
+    n = b & 0x7F
+    if n == 126:
+        n = struct.unpack(">H", need(2))[0]
+    elif n == 127:
+        n = struct.unpack(">Q", need(8))[0]
+    return a & 0x0F, need(n)
+
+
+def ghub_devices():
+    """Устройства из G HUB (его локальный websocket): [{name, kind, bat, chg, hrs}] или None, если G HUB не запущен."""
+    try:
+        s = socket.create_connection(("127.0.0.1", 9010), timeout=1.5)
+    except OSError:
+        return None
+    try:
+        s.settimeout(3)
+        key = base64.b64encode(os.urandom(16)).decode()
+        s.sendall(("GET / HTTP/1.1\r\nHost: localhost:9010\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Origin: file://\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Protocol: json\r\n"
+                   "Sec-WebSocket-Version: 13\r\n\r\n").encode())
+        hdr = b""
+        while b"\r\n\r\n" not in hdr:
+            c = s.recv(1)
+            if not c:
+                return None
+            hdr += c
+        if b" 101 " not in hdr.split(b"\r\n")[0]:
+            return None
+
+        def send(path):
+            d, m = json.dumps({"msgId": "", "verb": "GET", "path": path}).encode(), os.urandom(4)
+            ln = bytes([0x80 | len(d)]) if len(d) < 126 else bytes([0xFE]) + struct.pack(">H", len(d))
+            s.sendall(b"\x81" + ln + m + bytes(x ^ m[i % 4] for i, x in enumerate(d)))
+        send("/devices/list")
+        devs, bats, wait, end = None, {}, set(), time.time() + 4
+        while time.time() < end and (devs is None or wait):
+            op, data = _ws_frame(s)
+            if op == 8:
+                break
+            if op != 1:
+                continue
+            j = json.loads(data)
+            path, pl = j.get("path") or "", j.get("payload") or {}
+            if path == "/devices/list" and devs is None:
+                devs = [d for d in pl.get("deviceInfos") or [] if d.get("state") == "ACTIVE"]
+                for d in devs:
+                    wait.add(d["id"])
+                    send(f"/battery/{d['id']}/state")
+            elif path.startswith("/battery/"):
+                did = path.split("/")[2]
+                wait.discard(did)
+                if pl.get("percentage") is not None:
+                    bats[did] = pl
+        kinds = {"MOUSE": "mouse", "KEYBOARD": "keyboard", "HEADSET": "headset", "SPEAKER": "audio",
+                 "MICROPHONE": "mic", "CAMERA": "camera", "WEBCAM": "camera", "GAMEPAD": "gamepad", "WHEEL": "gamepad"}
+        out = []
+        for d in devs or []:
+            b = bats.get(d["id"])
+            if not b:
+                continue                  # без заряда — покажется как USB-устройство
+            hrs = b.get("mileage")
+            out.append({"name": d.get("displayName") or d.get("extendedDisplayName") or "Logitech",
+                        "kind": kinds.get(d.get("deviceType"), "other"), "bat": round(b["percentage"]),
+                        "chg": bool(b.get("charging")), "full": bool(b.get("fullyCharged")),
+                        "hrs": round(hrs, 1) if isinstance(hrs, (int, float)) and hrs > 0 and not b.get("charging") else None,
+                        "conn": "wireless"})
+        return out
+    except (OSError, ValueError, EOFError):
+        return None
+    finally:
+        s.close()
+
+
+class _DEVPKEY(ctypes.Structure):
+    _fields_ = [("fmtid", _GUID), ("pid", wintypes.ULONG)]
+
+
+class _SPDEVINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("guid", _GUID), ("inst", wintypes.DWORD), ("res", ctypes.c_void_p)]
+
+
+def _pkey(guid, pid):
+    u = uuid.UUID(guid)
+    k = _DEVPKEY()
+    k.fmtid.a, k.fmtid.b, k.fmtid.c = u.fields[0], u.fields[1], u.fields[2]
+    for i, x in enumerate(u.bytes[8:]):
+        k.fmtid.d[i] = x
+    k.pid = pid
+    return k
+
+
+_DP = "a45c254e-df1c-4efd-8020-67d146a850e0"
+_PKEYS = {"desc": (_DP, 2), "mfr": (_DP, 13), "fname": (_DP, 14), "cls": (_DP, 9),
+          "bus": ("540b947e-8b40-45bc-a8a2-6a0b894cbda2", 4), "cont": ("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c", 2),
+          "bat": ("104ea319-6ee2-4701-bd47-8ddbf425bbe5", 2), "conn": ("83da6326-97a6-4088-9453-a1923f573b29", 15)}
+
+
+def pnp_list():
+    """Все присутствующие устройства (SetupAPI): [{iid, desc, fname, cls, mfr, bus, cont, bat, conn}]."""
+    sa = ctypes.WinDLL("setupapi")
+    sa.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, wintypes.DWORD]
+    sa.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_SPDEVINFO)]
+    sa.SetupDiGetDeviceInstanceIdW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_SPDEVINFO), ctypes.c_wchar_p,
+                                               wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    sa.SetupDiGetDevicePropertyW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_SPDEVINFO), ctypes.POINTER(_DEVPKEY),
+                                             ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p, wintypes.DWORD,
+                                             ctypes.POINTER(wintypes.DWORD), wintypes.DWORD]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+    keys = {n: _pkey(*v) for n, v in _PKEYS.items()}
+    hs = sa.SetupDiGetClassDevsW(None, None, None, 0x6)       # DIGCF_PRESENT | DIGCF_ALLCLASSES
+    out, i, buf = [], 0, ctypes.create_string_buffer(2048)
+    try:
+        while True:
+            d = _SPDEVINFO()
+            d.cbSize = ctypes.sizeof(_SPDEVINFO)
+            if not sa.SetupDiEnumDeviceInfo(hs, i, ctypes.byref(d)):
+                break
+            i += 1
+            iid = ctypes.create_unicode_buffer(512)
+            if not sa.SetupDiGetDeviceInstanceIdW(hs, ctypes.byref(d), iid, 512, None):
+                continue
+            rec = {"iid": iid.value}
+            for n, k in keys.items():
+                t, sz = wintypes.ULONG(), wintypes.DWORD()
+                if not sa.SetupDiGetDevicePropertyW(hs, ctypes.byref(d), ctypes.byref(k), ctypes.byref(t), buf,
+                                                    len(buf), ctypes.byref(sz), 0):
+                    continue
+                if t.value == 0x12:                       # DEVPROP_TYPE_STRING
+                    rec[n] = ctypes.wstring_at(buf)
+                elif t.value == 0x0D:                     # GUID
+                    rec[n] = bytes(buf.raw[:16]).hex()
+                elif t.value == 0x03:                     # BYTE
+                    rec[n] = buf.raw[0]
+                elif t.value == 0x11:                     # BOOLEAN
+                    rec[n] = buf.raw[0] != 0
+            out.append(rec)
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(hs)
+    return out
+
+
+def _dev_kind(text, classes, name=""):
+    """Тип устройства по именам его частей и классам драйверов; name — своё имя (важнее имён частей)."""
+    t = text.lower()
+    if classes & {"camera", "image"}:
+        return "camera"
+    if "receiver" in t or "dongle" in t:
+        return "receiver"
+    if classes & {"xnacomposite"} or any(w in t for w in ("gamepad", "game controller", "joystick", "геймпад", "xbox controller",
+                                                           "dualsense", "dualshock", "wireless controller")):
+        return "gamepad"
+    if classes & {"audioendpoint", "media"} or any(w in t for w in ("headset", "headphone", "speaker", "microphone")):
+        if any(w in t for w in ("headset", "headphone", "earphone", "наушник", "buds", "airpods")):
+            return "headset"
+        if any(w in t for w in ("microphone", "микрофон", " mic")):
+            return "mic"
+        return "audio"
+    own = t[:len(name)] if name else t
+    if "mouse" in own or "мышь" in own:
+        return "mouse"
+    if "keyboard" in own or "клавиатур" in own or "keyboard" in classes:
+        return "keyboard"
+    if "mouse" in classes:
+        return "mouse"
+    if "phone" in t or "android" in t or "iphone" in t:
+        return "phone"
+    if classes & {"bluetooth", "net", "system", "diskdrive", "usbdevice"} or "hub" in t:
+        return ""
+    return "other"
+
+
+def pnp_devices():
+    """USB- и Bluetooth-устройства: [{id, name, kind, bat, chg, conn}]."""
+    allv = pnp_list()
+    sub = {}
+    for d in allv:
+        m = re.search(r"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", d["iid"], re.I)
+        if m:
+            sub.setdefault((m.group(1) + m.group(2)).upper(), []).append(d)
+    res, seen = [], set()
+    for d in allv:
+        m = re.match(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\", d["iid"], re.I)
+        if not m:
+            continue
+        vp = (m.group(1) + m.group(2)).upper()
+        if vp in seen:
+            continue
+        seen.add(vp)
+        kids = sub.get(vp, [])
+        classes = {str(x.get("cls") or "").lower() for x in kids}
+        names = " ".join(str(x.get("fname") or x.get("desc") or "") for x in kids)
+        name = str(d.get("bus") or "").strip()
+        if not name or name.lower().startswith(("usb ", "hid")) and "receiver" not in name.lower():
+            good = [x.get("fname") or x.get("desc") for x in kids if str(x.get("cls")) in ("MEDIA", "Camera", "Image")]
+            name = str((good[0] if good else name or d.get("fname") or d.get("desc") or "")).strip()
+        kind = _dev_kind(name + " " + names, classes, name)
+        if not kind or not name or "virtual" in name.lower():
+            continue
+        mfr = str(d.get("mfr") or "").strip()
+        if kind == "receiver" and mfr and not mfr.startswith("(") and mfr.lower() not in name.lower():
+            name = mfr + " " + name
+        res.append({"id": "usb:" + vp, "name": name, "kind": kind, "bat": None, "chg": False,
+                    "conn": "wireless" if any(w in name.lower() for w in ("wireless", "receiver", "lightspeed", "dongle"))
+                    else "wired", "vid": vp[:4]})
+    groups = {}
+    for d in allv:
+        iid = d["iid"].upper()
+        if not iid.startswith(("BTHENUM\\", "BTHLE\\", "BTHLEDEVICE\\")):
+            continue
+        g = groups.setdefault(d.get("cont") or iid, {"names": [], "bat": None, "conn": None, "cls": set()})
+        nm = d.get("fname") or d.get("desc") or ""
+        if iid.startswith(("BTHENUM\\DEV_", "BTHLE\\DEV_")):
+            g["names"].insert(0, nm)
+        elif nm:
+            g["names"].append(nm)
+        g["cls"].add(str(d.get("cls") or "").lower())
+        if isinstance(d.get("bat"), int):
+            g["bat"] = max(g["bat"] or 0, d["bat"])
+        if isinstance(d.get("conn"), bool):
+            g["conn"] = bool(g["conn"]) or d["conn"]
+    for cid, g in groups.items():
+        name = next((n for n in g["names"] if n and "enumerator" not in n.lower() and "gatt" not in n.lower()), "")
+        if not name or g["conn"] is False or (g["conn"] is None and g["bat"] is None):
+            continue
+        kind = _dev_kind(name, g["cls"] - {"bluetooth"}) or "other"
+        res.append({"id": "bt:" + cid, "name": name, "kind": kind if kind != "receiver" else "other",
+                    "bat": g["bat"], "chg": False, "conn": "bt"})
+    return res
+
+
+class DeviceWatch:
+    """Поток: раз в 45 с собирает устройства и заряд, пока на столе есть виджет «Устройства» (data читает tick_sys)."""
+
+    def __init__(self):
+        self.on, self.seen, self.data, self.thread = False, 0, None, None
+
+    def want(self, on):
+        if not on:
+            return
+        self.seen = time.time()
+        if not (self.thread and self.thread.is_alive()):
+            self.thread = threading.Thread(target=self.run, daemon=True, name="devices")
+            self.thread.start()
+
+    def poll(self):
+        logi = ghub_devices()
+        if logi is None:
+            try:
+                logi = hidpp_devices()
+            except Exception as ex:
+                print("hid++:", ex, file=sys.stderr)
+                logi = []
+        try:
+            pnp = pnp_devices()
+        except Exception as ex:
+            print("устройства:", ex, file=sys.stderr)
+            pnp = []
+        names = {d["name"].lower() for d in logi}
+        out = [dict(d, id="logi:" + d["name"]) for d in logi]
+        for d in pnp:
+            if d["kind"] == "receiver" and logi and d.get("vid") == "046D":
+                continue                  # приёмник Logitech — уже видны устройства за ним
+            if d["name"].lower() in names:
+                continue
+            d.pop("vid", None)
+            out.append(d)
+        return out
+
+    def run(self):
+        last = 0
+        while time.time() - self.seen < 15:
+            if time.time() - last >= 45:
+                last = time.time()
+                try:
+                    self.data = self.poll()
+                except Exception as ex:
+                    print("устройства:", ex, file=sys.stderr)
+            time.sleep(1)
+        self.data = None
 
 
 class MediaWatch:
@@ -1928,7 +2403,7 @@ KIND_RU = {"clock": "Часы", "weather": "Погода", "system": "Систе
            "web": "Сайт", "countdown": "Обратный отсчёт", "world": "Мировое время", "moon": "Луна",
            "progress": "Прогресс", "timer": "Таймер", "wround": "Погода · круг", "bigdate": "Дата",
            "uptime": "Время работы ПК", "battery": "Батарея", "photo": "Фото", "folder": "Папка",
-           "player": "Плеер", "net": "Сеть", "gpu": "Видеокарта", "mixer": "Микшер", "toggles": "Переключатели",
+           "player": "Плеер", "net": "Сеть", "gpu": "Видеокарта", "mixer": "Микшер", "toggles": "Переключатели", "devices": "Устройства",
            "rates": "Курсы", "alarm": "Будильник", "ambient": "Живой фон", "ai": "Лимиты ИИ", "games": "Игры Steam"}
 
 # Цвета шапки окна под тему приложения (как --side, --text, --accent, --border-2, --pill-h в app.css)
@@ -2776,6 +3251,7 @@ class App:
         self.media = MediaWatch()
         self.sampler = Sampler()               # сеть и видеокарта
         self.audio = Audio()                   # микшер и переключатели
+        self.devices = DeviceWatch()           # подключённые устройства и их заряд
         self.gaming = False                    # игровой режим: что-то на весь экран — виджеты спят
         self.profiles = {}                     # конфиги (для меню в трее): {list, active}
         self.alarm_min, self.snoozes, self.ringing = "", [], None
@@ -3391,6 +3867,7 @@ class App:
         self.sampler.want(set() if self.gaming else kinds & {"net", "gpu"},
                           ((nets[0].get("opt") or {}).get("host") if nets else "") or "1.1.1.1")
         self.audio.want(not self.gaming and bool(kinds & {"mixer", "toggles"}))
+        self.devices.want(not self.gaming and "devices" in kinds)
         if self.gaming:
             pass                               # игровой режим: ничего не опрашиваем
         elif any(ww.w.get("kind") in SYS_KINDS for ww in self.wins.values()):
@@ -3410,7 +3887,7 @@ class App:
             self.last_sys = {"up": uptime_text(), "sys": items, "secs": kernel32.GetTickCount64() // 1000,
                              "ac": on_ac(), "media": self.media.info,
                              "net": self.sampler.data.get("net"), "gpu": self.sampler.data.get("gpu"),
-                             "audio": self.audio.data}
+                             "audio": self.audio.data, "devs": self.devices.data}
             if "toggles" in kinds:
                 m = (self.audio.data or {}).get("master") or {}
                 self.last_sys["qs"] = {"mute": m.get("mute"), "vol": m.get("v"), "light": self.look.get("light"),

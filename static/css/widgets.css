@@ -494,6 +494,23 @@
 .dw.ascii .pc-g .a,.dw.cmd .pc-g .a{stroke-linejoin:miter}
 
 /* ---- Микшер */
+.dw .dv{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:.5em;scrollbar-width:none}
+.dw .dv::-webkit-scrollbar{display:none}
+.dw .dv-r{display:flex;align-items:center;gap:.6em;flex:none;min-width:0}
+.dw .dv-i{width:1.9em;height:1.9em;flex:none;border-radius:.45em;display:flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--fg) 9%,transparent);color:var(--fg)} .dw .dv-i svg{width:60%;height:60%}
+.dw .dv-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:.22em}
+.dw .dv-t{display:flex;align-items:baseline;gap:.5em;font-size:.8em;min-width:0}
+.dw .dv-t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.dw .dv-t em{font:normal .9em var(--mono);color:var(--fg);white-space:nowrap}
+.dw .dv-r.nob .dv-t em{color:var(--sub)} .dw .dv-r.nob .dv-i{color:var(--sub)}
+.dw .dv-b{height:.3em;background:color-mix(in srgb,var(--fg) 10%,transparent);border-radius:1em;overflow:hidden}
+.dw .dv-b i{display:block;height:100%;width:0;background:var(--accent);border-radius:1em;transition:width .4s}
+.dw .dv-r.low .dv-b i{background:var(--red)} .dw .dv-r.low .dv-t em,.dw .dv-r.low .dv-i{color:var(--red)}
+.dw .dv-r.chg .dv-t em{color:var(--accent)}
+.dw .dv.one{flex-direction:row;align-items:center;gap:.9em;overflow:hidden}
+.dw .dv.one .dv-r{gap:.35em;flex:0 1 auto} .dw .dv.one .dv-t b{display:none} .dw .dv.one .dv-c{flex:none}
+.dw.ascii .dv-i,.dw.cmd .dv-i,.dw.ascii .dv-b,.dw.cmd .dv-b,.dw.ascii .dv-b i,.dw.cmd .dv-b i{border-radius:0}
 .dw .mx{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:.45em;scrollbar-width:none}
 .dw .mx::-webkit-scrollbar{display:none}
 .dw .mx-r{display:flex;align-items:center;gap:.55em;flex:none}

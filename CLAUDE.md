@@ -175,6 +175,12 @@
 - **Сеть и видеокарта** (`net`, `gpu`): программа (`Sampler`, поток) — PDH-счётчики (Network Interface, GPU Engine/Adapter Memory),
   пинг `IcmpSendEcho` (`ping_ms`), имя/объём VRAM из реестра (`gpu_adapters`); работает, только пока такие виджеты есть.
   Температуры и FPS нет (нужны права администратора/драйверные библиотеки). В `sys.net {down, up, ping, host}`, `sys.gpu {load, name, used, total}`.
+- **Устройства** (`devices`): `DeviceWatch` (поток, раз в 45 с, пока виджет на столе) → `sys.devs [{id, name, kind, bat, chg, hrs, conn}]`.
+  Заряд Logitech — `ghub_devices()` (локальный websocket G HUB `ws://127.0.0.1:9010`, протокол `json`: `/devices/list`,
+  `/battery/<id>/state` — процент, зарядка, `mileage` часы), без G HUB — `hidpp_devices()` (HID++ 2.0 через интерфейс приёмника
+  FF00:0002, фичи 0x0005 имя/тип, 0x1004/0x1000/0x1001 заряд). Bluetooth и USB — `pnp_list()` (SetupAPI, свойства DEVPKEY: батарея
+  BT `{104EA319…} 2`, подключено `{83DA6326…} 15`), тип — `_dev_kind`; USB без заряда — «подключено»; приёмник Logitech прячется,
+  если видны устройства за ним. Гарнитуры Logitech со своим протоколом (G435 SE) заряд не отдают — только «подключено».
 - **Микшер** (`mixer`): Core Audio через ctypes-vtable (`Audio`, свой STA-поток): общая громкость + сессии по программам (ключ — путь exe
   в нижнем регистре, `system`), пики; значки программ — блобами `{t:'art'}` (`send_blobs`, `ww.blobs`). Страница → `{t:'audio', key, v?, mute?}`.
 - **Переключатели** (`toggles`): `{t:'qs', a, v}` → `App.quick`: mute/vol, тема (реестр + WM_SETTINGCHANGE), питание (оверлеи Win11

@@ -310,6 +310,7 @@ const PIX_IC = {
   rates: '0000 0180 07e0 0db0 0d80 0d80 07e0 01b0 01b0 0db0 07e0 0180 0000 6db6 0000 0000',
   alarm: '0000 6006 c003 87e1 0810 1108 2104 2104 21e4 2004 2004 1008 0810 07e0 0810 1008',
   ambient: '0000 4108 490a 480a 0942 4148 494a 484a 0942 4948 410a 494a 0948 4842 414a 0000',
+  devices: '0000 07e0 0990 0990 0ff0 0810 0810 0810 07e0 0000 3ff8 2e0c 2e0c 3ff8 0000 0000',
   ai: '0000 0180 0180 0240 0420 381c 4002 381c 0420 0240 0180 0180 0000 776e 0000 0000',
   games: '0000 0000 0000 3ff0 4008 8824 9c54 8824 8004 8784 8844 7038 0000 0000 0000 0000',
   mixer: '0000 30cc 30cc 30cc 33fc 33f6 30c6 78c6 78c6 30cf 30cf 30c6 30c6 30c6 0000 0000',
@@ -424,6 +425,7 @@ const KIND_DESC = {clock: 'время и дата, десятки стилей �
   net: 'скорость интернета ↓↑, пинг и график', gpu: 'загрузка видеокарты, видеопамять, график',
   folder: 'приложения ПК значками, как на телефоне', alarm: 'будильники по дням недели — звонит программа на ПК',
   ambient: 'живая анимация: матрица, дождь, звёзды, огонь из символов', ai: 'сколько осталось лимитов Claude и Codex',
+  devices: 'заряд беспроводных мыши, наушников, геймпада; что подключено проводом',
   games: 'игры Steam: обложки, наиграно, запуск одним нажатием'};
 const dlg = $('#dlg'), dlgBox = $('#dlg-box');
 function closeDlg() { killTiles(); dlg.classList.add('hidden'); dlgBox.innerHTML = ''; if (cfg) renderEditor(); }
@@ -440,7 +442,7 @@ function dlgHead(title, back) {
   return h;
 }
 /** Виды, появившиеся недавно: метка «новое», пока такой виджет ни разу не открыли в окне добавления. */
-const NEW_KINDS = ['alarm', 'ambient', 'ai', 'games'];
+const NEW_KINDS = ['devices', 'alarm', 'ambient', 'ai', 'games'];
 const seenKinds = () => { try { return JSON.parse(localStorage.getItem('dw_seen_kinds') || '[]'); } catch (e) { return []; } };
 function markSeen(k) {
   const s = seenKinds();

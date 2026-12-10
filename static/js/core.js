@@ -176,6 +176,11 @@ KINDS.gpu = {title: 'Видеокарта', icon: 'gpu', def: [4, 2], ref: [270,
 KINDS.mixer = {title: 'Микшер', icon: 'mix', def: [4, 3], ref: [270, 130], refc: [140, 140],
   sizes: [[3, 2], [4, 2], [3, 3], [4, 3], [4, 4], [5, 3], [6, 3], [6, 4]],
   options: [['check', 'master', 'Общая громкость', true], ['check', 'idle', 'Программы без звука тоже', true]]};
+// Устройства: заряд беспроводных (G HUB / HID++ / Bluetooth) и что подключено проводом — sys.devs от программы.
+KINDS.devices = {title: 'Устройства', icon: 'dev', def: [4, 2], ref: [270, 130], refc: [140, 140],
+  sizes: [[2, 1], [3, 1], [4, 1], [6, 1], [2, 2], [3, 2], [4, 2], [3, 3], [4, 3], [4, 4], [6, 2], [6, 3]],
+  options: [['check', 'wired', 'Устройства без заряда (провод, приёмник)', true], ['check', 'bar', 'Полоса заряда', true],
+    ['check', 'hours', 'Сколько часов осталось (если известно)', true]]};
 const QS = [['mute', 'Звук', true], ['theme', 'Тема', true], ['power', 'Питание', true], ['icons', 'Значки', true],
   ['lock', 'Блокировка', true], ['snip', 'Скриншот', true], ['bin', 'Корзина', false], ['taskmgr', 'Диспетчер', false],
   ['settings', 'Параметры', false]];
@@ -1557,6 +1562,58 @@ function volSlider(onSet) {
   rg.addEventListener('pointerdown', e => e.stopPropagation());
   return rg;
 }
+const DV_IC = {
+  mouse: 'M12 3a5.5 5.5 0 0 1 5.5 5.5v7a5.5 5.5 0 0 1-11 0v-7A5.5 5.5 0 0 1 12 3z M12 7v3.5',
+  keyboard: 'M2.5 7h19v10h-19z M6 10.5h.01 M9.5 10.5h.01 M13 10.5h.01 M16.5 10.5h.01 M7.5 14h9',
+  headset: 'M4 15v-3a8 8 0 0 1 16 0v3 M4 14h3.5v6H4z M16.5 14H20v6h-3.5z',
+  mic: 'M9 3h6v10H9z M5.5 11a6.5 6.5 0 0 0 13 0 M12 17.5V21 M8.5 21h7',
+  camera: 'M12 3.5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M12 8a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z M8 21h8',
+  gamepad: 'M6.5 8h11a4 4 0 0 1 4 4.4l-.6 4.2a2.4 2.4 0 0 1-4.2 1.2L14.5 15.5h-5l-2.2 2.3a2.4 2.4 0 0 1-4.2-1.2l-.6-4.2A4 4 0 0 1 6.5 8z M7.5 11v3 M6 12.5h3 M16 11.5h.01 M17.5 13.5h.01',
+  audio: 'M7 3h10v18H7z M12 12.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z M12 7h.01',
+  phone: 'M7.5 2.5h9v19h-9z M11 18.5h2',
+  receiver: 'M9 3h6v5H9z M7 8h10v8.5a3.5 3.5 0 0 1-3.5 3.5h-3A3.5 3.5 0 0 1 7 16.5z',
+  other: 'M9 3h6v5H9z M7 8h10v8.5a3.5 3.5 0 0 1-3.5 3.5h-3A3.5 3.5 0 0 1 7 16.5z'};
+const dvIc = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${DV_IC[k] || DV_IC.other}"/></svg>`;
+R.devices = W => {
+  const one = W.rows < 2, wired = W.opt('wired') !== false, bar = W.opt('bar') !== false && !one, hrs = W.opt('hours') !== false;
+  const box = el('div', 'dv' + (one ? ' one' : ''));
+  W.body.append(box);
+  let keys = '', rows = {};
+  const row = d => {
+    const r = el('div', 'dv-r', `<span class="dv-i">${dvIc(d.kind)}</span><div class="dv-c"><div class="dv-t"><b></b><em></em></div>` +
+      (bar && d.bat != null ? '<div class="dv-b"><i></i></div>' : '') + '</div>');
+    r.title = d.name;
+    return r;
+  };
+  return {sys(x) {
+    const all = x && x.devs;
+    if (!all) {
+      if (keys !== '?') { keys = '?'; box.innerHTML = `<div class="empty">${esc(W.dtext('ищу устройства…'))}</div>`; }
+      return;
+    }
+    const list = all.filter(d => d.bat != null).concat(wired ? all.filter(d => d.bat == null) : []);
+    const k = list.map(d => d.id + (d.bat != null)).join('|');
+    if (k !== keys) {
+      keys = k;
+      box.innerHTML = '';
+      rows = {};
+      for (const d of list) box.append(rows[d.id] = row(d));
+      if (!list.length) box.innerHTML = `<div class="empty">${esc(W.dtext('нет подключённых устройств'))}</div>`;
+    }
+    for (const d of list) {
+      const r = rows[d.id], has = d.bat != null, low = has && d.bat <= 15 && !d.chg;
+      r.querySelector('b').textContent = W.dtext(d.name);
+      const v = has ? (d.chg ? '⚡' : '') + d.bat + '%' + (hrs && d.hrs && !one ? ' · ~' + Math.round(d.hrs) + W.dtext(' ч') : '')
+                    : W.dtext(one ? '●' : 'подключено');
+      r.querySelector('em').textContent = v;
+      r.classList.toggle('low', low);
+      r.classList.toggle('chg', !!d.chg);
+      r.classList.toggle('nob', !has);
+      const b = r.querySelector('.dv-b i');
+      if (b) b.style.width = Math.max(0, Math.min(100, d.bat)) + '%';
+    }
+  }};
+};
 R.mixer = W => {
   const showMaster = W.opt('master') !== false, showIdle = W.opt('idle') !== false;
   const box = el('div', 'mx');
@@ -2488,7 +2545,7 @@ function mount(host, w, ctx = {}) {
       card.style.fontSize = base * k + 'px';
     }
   };
-  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1, net: 1, gpu: 1, mixer: 1, toggles: 1, rates: 1, ambient: 1, games: 1}[w.kind] && !(set && set.noFit)) {
+  if (!{clock: 1, notes: 1, web: 1, photo: 1, folder: 1, player: 1, net: 1, gpu: 1, mixer: 1, toggles: 1, devices: 1, rates: 1, ambient: 1, games: 1}[w.kind] && !(set && set.noFit)) {
     requestAnimationFrame(autofit);
     fitIt = setInterval(autofit, ctx.demo ? 400 : 1500);
   }
@@ -2611,6 +2668,11 @@ const DEMO_SYS = {up: 'up 8h 19m', secs: 29940, ac: false, sys: [{k: 'cpu', v: 0
                     {key: 'c', name: 'Google Chrome', v: 0.55, mute: true, peak: 0, on: false, ic: ''},
                     {key: 's', name: 'Системные звуки', v: 0.4, mute: false, peak: 0, on: false, ic: '', sys: true}]},
                   qs: {mute: false, vol: 0.62, light: false, power: 'bal', icons: true},
+                  devs: [{id: 'a', name: 'Беспроводная мышь', kind: 'mouse', bat: 23, chg: false, hrs: 16.5, conn: 'wireless'},
+                         {id: 'b', name: 'Геймпад', kind: 'gamepad', bat: 64, chg: true, conn: 'bt'},
+                         {id: 'c', name: 'Наушники', kind: 'headset', bat: 12, chg: false, conn: 'bt'},
+                         {id: 'd', name: 'Клавиатура', kind: 'keyboard', bat: null, conn: 'wired'},
+                         {id: 'e', name: 'Веб-камера', kind: 'camera', bat: null, conn: 'wired'}],
                   media: {title: 'Название трека', artist: 'Исполнитель', app: 'Spotify.exe', playing: true, pos: 74, dur: 213,
                           upd: 0}};
 DEMO_SYS.media.artSrc = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">' +
@@ -2763,7 +2825,7 @@ function nearestSize(sizes, [c, r]) {
 /** Категории видов — для окна добавления. Вид, которого нет ни в одной, попадает в «Другое». */
 const CATS = [
   ['time', 'Время и дата', ['clock', 'world', 'bigdate', 'calendar', 'countdown', 'timer', 'alarm', 'progress']],
-  ['stats', 'Статистика ПК', ['system', 'gpu', 'net', 'uptime', 'battery', 'ai']],
+  ['stats', 'Статистика ПК', ['system', 'gpu', 'net', 'uptime', 'battery', 'devices', 'ai']],
   ['control', 'Управление', ['toggles', 'mixer', 'player', 'folder', 'games']],
   ['weather', 'Погода и небо', ['weather', 'wround', 'moon']],
   ['info', 'Информация', ['rates', 'web']],
