@@ -2638,9 +2638,6 @@ class DeskEditor:
         """Рабочая область монитора, на котором идёт редактирование (абсолютные координаты)."""
         d = self.app.desk
         m = next((x for x in d.get("mons") or [] if x["id"] == self.mon), None)
-        if d.get("full"):                                   # сетка на весь экран — и редактор на весь монитор,
-            l, t, r, b = m["rect"] if m else [0, 0] + d["screen"]
-            return [l, t, r, b - 1]       # без 1 px: окно ровно во весь экран Windows считает полноэкранным — в нём пусто
         return m["work"] if m else d["work"]
 
     def on_msg(self, m):
@@ -2680,14 +2677,21 @@ class DeskEditor:
 UNIT = 80   # ячейка своей сетки по умолчанию, логические px (cfg.unit)
 
 
-def own_grid(work, scale, unit):
+def own_grid(work, scale, unit, rect=None):
     """Своя сетка на весь экран (не ячейки значков): квадратные ячейки unit логических px по центру рабочей
-    области. То же, что DW.gridOf на сайте — менять обе."""
+    области. rect (экран монитора) — сетка вплотную к панели задач: прижата к краю рабочей области со стороны
+    панели (нет панели — к низу). То же, что DW.gridOf на сайте — менять обе."""
     u = int(min(200, max(40, unit or UNIT)) * scale + 0.5)
     W, H = work[2] - work[0], work[3] - work[1]
     cols, rows = max(1, W // u), max(1, H // u)
-    return {"cw": u, "ch": u, "ox": work[0] + (W - cols * u) // 2, "oy": work[1] + (H - rows * u) // 2,
-            "cols": cols, "rows": rows}
+    ox, oy = work[0] + (W - cols * u) // 2, work[1] + (H - rows * u) // 2
+    if rect:
+        if work[0] > rect[0]:
+            ox = work[0]
+        elif work[2] < rect[2]:
+            ox = work[2] - cols * u
+        oy = work[1] if work[1] > rect[1] else work[3] - rows * u
+    return {"cw": u, "ch": u, "ox": ox, "oy": oy, "cols": cols, "rows": rows}
 
 
 def layout(widgets, cw, ch, ox, oy):
@@ -3019,10 +3023,10 @@ class App:
         W, H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
         work, s = work_area(W, H), round(self.scale, 4)
         c = cfg or self.cfg
-        unit, full = c.get("unit"), bool(c.get("full_grid"))     # full — сетка и под полосой панели задач
-        mons = [dict(m, grid=own_grid(m["rect"] if full else m["work"], s, unit)) for m in monitors()]
-        return {"screen": [W, H], "work": work, "scale": s, "full": full, "mons": mons,
-                "grid": own_grid([0, 0, W, H] if full else work, s, unit)}
+        unit, snap = c.get("unit"), bool(c.get("grid_snap"))     # snap — сетка вплотную к панели задач
+        mons = [dict(m, grid=own_grid(m["work"], s, unit, m["rect"] if snap else None)) for m in monitors()]
+        return {"screen": [W, H], "work": work, "scale": s, "snap": snap, "mons": mons,
+                "grid": own_grid(work, s, unit, [0, 0, W, H] if snap else None)}
 
     def mon_of(self, w):
         """На каком мониторе виджет: свой w.mon, если такой монитор есть, иначе основной."""

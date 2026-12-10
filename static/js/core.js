@@ -2733,14 +2733,19 @@ function layout(widgets, g) {
   return out;
 }
 /** Своя сетка на весь экран (не ячейки значков): квадратные ячейки unit логических px, по центру рабочей
-    области D.work (физ. px, D.scale; full — всего экрана). То же считает программа (own_grid) — менять обе. → физ. px {cw, ch, ox, oy, cols, rows}. */
+    области D.work (физ. px, D.scale; snap — вплотную к панели задач: прижата к её краю, нет панели — к низу). То же считает программа (own_grid) — менять обе. → физ. px {cw, ch, ox, oy, cols, rows}. */
 const UNIT = 80;
-function gridOf(D, unit, full) {
-  if (full === undefined) full = D.full;            // cfg.full_grid — сетка и под полосой панели задач
-  const s = D.scale || 1, wk = !full && D.work || [0, 0, D.screen[0], D.screen[1]];
+function gridOf(D, unit, snap) {
+  if (snap === undefined) snap = D.snap;            // cfg.grid_snap — сетка вплотную к панели задач
+  const s = D.scale || 1, sw = D.screen[0], sh = D.screen[1], wk = D.work || [0, 0, sw, sh];
   const u = Math.round(Math.min(200, Math.max(40, unit || UNIT)) * s), W = wk[2] - wk[0], H = wk[3] - wk[1];
   const cols = Math.max(1, Math.floor(W / u)), rows = Math.max(1, Math.floor(H / u));
-  return {cw: u, ch: u, ox: wk[0] + Math.floor((W - cols * u) / 2), oy: wk[1] + Math.floor((H - rows * u) / 2), cols, rows};
+  let ox = wk[0] + Math.floor((W - cols * u) / 2), oy = wk[1] + Math.floor((H - rows * u) / 2);
+  if (snap) {
+    if (wk[0] > 0) ox = wk[0]; else if (wk[2] < sw) ox = wk[2] - cols * u;
+    oy = wk[1] > 0 ? wk[1] : wk[3] - rows * u;
+  }
+  return {cw: u, ch: u, ox, oy, cols, rows};
 }
 function gapOf(u) { return Math.max(4, Math.floor(u * 0.07)); }
 function nearestSize(sizes, [c, r]) {
