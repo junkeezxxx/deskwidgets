@@ -220,6 +220,13 @@ html:not(.in-app) .shell-only { display: none !important; }
 .place-list small { margin-left: 6px; }
 
 /* виджет «Фото»: выбор файла и перетаскивание по предпросмотру */
+.dvp { display: flex; flex-direction: column; gap: 6px; }
+.dvp-r { display: flex; align-items: center; gap: 8px; }
+.dvp-r b { width: 190px; flex: none; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvp-r input { flex: 1; min-width: 80px; }
+.dvp-i { width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); color: var(--muted); }
+.dvp-i img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .photo-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px; margin: -6px;
   border: 1px dashed transparent; border-radius: 10px; }
 .photo-pick.over { border-color: var(--accent); background: var(--accent-soft); }

@@ -1019,6 +1019,44 @@ def _ws_frame(sock):
     return a & 0x0F, need(n)
 
 
+GHUB_THUMBS = {}     # имя устройства (как в G HUB, нижний регистр) → картинка из G HUB
+
+
+def ghub_thumb(name):
+    """Файл картинки G HUB (core_assets/thumbnails/<name>) в его папке depots или None."""
+    if not re.fullmatch(r"[\w.-]+\.png", name or ""):
+        return None
+    root = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "LGHUB", "depots")
+    try:
+        for dep in os.listdir(root):
+            f = os.path.join(root, dep, "core_assets", "thumbnails", name)
+            if os.path.isfile(f):
+                return f
+    except OSError:
+        pass
+    return None
+
+
+def device_image(name):
+    """Картинка устройства из G HUB → копия в data/devimg/<sha1>.png, ключ или None."""
+    low = name.lower()
+    f = GHUB_THUMBS.get(low) or next((v for k, v in GHUB_THUMBS.items() if len(k) >= 4 and k in low), None)
+    if not f:
+        return None
+    try:
+        with open(f, "rb") as fh:
+            data = fh.read()
+        key = hashlib.sha1(data).hexdigest()
+        out = os.path.join(DATA_DIR, "devimg", key + ".png")
+        if not os.path.exists(out):
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as fh:
+                fh.write(data)
+        return key
+    except OSError:
+        return None
+
+
 def ghub_devices():
     """Устройства из G HUB (его локальный websocket): [{name, kind, bat, chg, hrs}] или None, если G HUB не запущен."""
     try:
@@ -1045,7 +1083,7 @@ def ghub_devices():
             ln = bytes([0x80 | len(d)]) if len(d) < 126 else bytes([0xFE]) + struct.pack(">H", len(d))
             s.sendall(b"\x81" + ln + m + bytes(x ^ m[i % 4] for i, x in enumerate(d)))
         send("/devices/list")
-        devs, bats, wait, end = None, {}, set(), time.time() + 4
+        devs, all_devs, bats, wait, end = None, [], {}, set(), time.time() + 4
         while time.time() < end and (devs is None or wait):
             op, data = _ws_frame(s)
             if op == 8:
@@ -1055,7 +1093,8 @@ def ghub_devices():
             j = json.loads(data)
             path, pl = j.get("path") or "", j.get("payload") or {}
             if path == "/devices/list" and devs is None:
-                devs = [d for d in pl.get("deviceInfos") or [] if d.get("state") == "ACTIVE"]
+                all_devs = pl.get("deviceInfos") or []
+                devs = [d for d in all_devs if d.get("state") == "ACTIVE"]
                 for d in devs:
                     wait.add(d["id"])
                     send(f"/battery/{d['id']}/state")
@@ -1064,6 +1103,13 @@ def ghub_devices():
                 wait.discard(did)
                 if pl.get("percentage") is not None:
                     bats[did] = pl
+        for d in all_devs:            # картинки устройств из G HUB (лежат у него на диске): имя → путь
+            th = str(d.get("thumbnail") or "")
+            f = ghub_thumb(th.rsplit("/", 1)[-1]) if th else None
+            if f:
+                for n in (d.get("displayName"), d.get("extendedDisplayName")):
+                    if n:
+                        GHUB_THUMBS[n.lower()] = f
         kinds = {"MOUSE": "mouse", "KEYBOARD": "keyboard", "HEADSET": "headset", "SPEAKER": "audio",
                  "MICROPHONE": "mic", "CAMERA": "camera", "WEBCAM": "camera", "GAMEPAD": "gamepad", "WHEEL": "gamepad"}
         out = []
@@ -1278,6 +1324,13 @@ class DeviceWatch:
                 continue
             d.pop("vid", None)
             out.append(d)
+        for d in out:
+            d["img"] = device_image(d["name"])
+        try:                       # список — и для настройщика (выбор картинок): /api/devices
+            with open(os.path.join(DATA_DIR, "devices.json"), "w", encoding="utf-8") as fh:
+                json.dump({"t": time.time(), "devs": out}, fh, ensure_ascii=False)
+        except OSError:
+            pass
         return out
 
     def run(self):
@@ -3017,6 +3070,11 @@ class SettingsWindow:
                 os.startfile(LOG_PATH)
         elif t == "report":
             webbrowser.open(report_url(str(m.get("note") or "")[:500]))
+        elif t == "devices":                                   # настройщику нужен список устройств
+            a.devices.want(True)
+        elif t == "imgsearch" and m.get("q"):                  # поиск картинки устройства в браузере
+            webbrowser.open("https://www.google.com/search?tbm=isch&q=" +
+                            urllib.parse.quote(str(m["q"])[:120] + " png"))
         elif t == "err":
             print("окно программы:", str(m.get("msg"))[:500], file=sys.stderr)
 

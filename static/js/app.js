@@ -795,6 +795,98 @@ function appsPicker(w, done) {
   return wrap;
 }
 
+/** Картинки устройств для виджета «Устройства»: по имени устройства — ссылка из интернета или загруженный файл.
+    Список устройств — /api/devices (пишет программа, пока их опрашивает; {t:'devices'} просит опросить сейчас). */
+let realDevs = [];          // устройства ПК (последний опрос программы) — для предпросмотра «Устройств»
+fetch('/api/devices').then(r => r.json()).then(j => { realDevs = j.devs || []; }).catch(() => {});
+function devImgsPicker(w, done) {
+  const box = document.createElement('div');
+  box.className = 'dvp';
+  const set = (name, v) => {
+    const m = Object.assign({}, w.opt.imgs || {});
+    if (v) m[name] = v; else delete m[name];
+    w.opt.imgs = m;
+    done();
+    draw(last);
+  };
+  let last = [];
+  const draw = devs => {
+    last = devs;
+    box.innerHTML = '';
+    if (!devs.length) {
+      box.innerHTML = '<span class="muted">ищу устройства… (их видит программа, пока виджет стоит на столе)</span>';
+      return;
+    }
+    for (const d of devs) {
+      const own = (w.opt.imgs || {})[d.name] || '', src = own || (d.img ? `/api/devimg/${d.img}.png` : '');
+      const r = document.createElement('div');
+      r.className = 'dvp-r';
+      r.innerHTML = `<span class="dvp-i">${src ? `<img src="${DW.esc(src)}" alt="">` : '·'}</span>` +
+        `<b title="${DW.esc(d.name)}">${DW.esc(d.name)}</b>`;
+      const url = document.createElement('input');
+      url.placeholder = own ? '' : d.img ? 'картинка из G HUB · ссылка — заменить' : 'ссылка на картинку https://…';
+      url.value = own.startsWith('/api/pic/') ? '' : own;
+      if (own.startsWith('/api/pic/')) url.placeholder = 'загружен файл';
+      url.spellcheck = false;
+      url.onchange = () => {
+        const v = url.value.trim();
+        if (v && !/^https?:\/\/\S+$/i.test(v)) return toast('нужна ссылка https://…', true);
+        set(d.name, v);
+      };
+      const find = document.createElement('button');
+      find.className = 'btn small';
+      find.textContent = 'найти';
+      find.title = 'Открыть поиск картинок в браузере: правый щелчок по картинке → «Копировать адрес изображения» → вставь сюда';
+      find.onclick = () => {
+        if (shell) shell.postMessage({t: 'imgsearch', q: d.name});
+        else window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(d.name + ' png'), '_blank');
+        toast('скопируй адрес картинки и вставь в поле');
+      };
+      const file = document.createElement('input');
+      Object.assign(file, {type: 'file', accept: 'image/*', hidden: true});
+      const up = document.createElement('button');
+      up.className = 'btn small';
+      up.textContent = 'файл…';
+      up.onclick = () => file.click();
+      file.onchange = async () => {
+        const f = file.files[0];
+        if (!f || !/^image\//.test(f.type)) return toast('нужна картинка', true);
+        try {
+          const blob = await shrinkImage(f);
+          const res = await fetch('/api/pic', {method: 'POST', body: blob});
+          const j = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(j.error || res.statusText);
+          set(d.name, '/api/pic/' + j.key);
+        } catch (e) { toast('не загрузилось: ' + e.message, true); }
+      };
+      r.append(url, find, up, file);
+      if (own) {
+        const x = document.createElement('button');
+        x.className = 'btn small';
+        x.textContent = '×';
+        x.title = d.img ? 'Вернуть картинку из G HUB' : 'Убрать картинку';
+        x.onclick = () => set(d.name, '');
+        r.append(x);
+      }
+      box.append(r);
+    }
+  };
+  const load = async () => {
+    const j = await fetch('/api/devices').then(r => r.json()).catch(() => ({devs: []}));
+    const fresh = (j.devs || []).length && !realDevs.length;
+    realDevs = j.devs || realDevs;
+    draw(j.devs || []);
+    if (fresh) done();          // предпросмотр — уже с настоящими устройствами
+    return j;
+  };
+  load().then(j => {
+    if (Date.now() / 1000 - (j.t || 0) > 60 && shell) {      // список старый — попросить программу опросить сейчас
+      shell.postMessage({t: 'devices'});
+      setTimeout(load, 2500); setTimeout(load, 7000);
+    }
+  });
+  return box;
+}
 function photoPicker(w, done, getPreview) {
   const wrap = document.createElement('div');
   wrap.className = 'photo-pick';
@@ -915,6 +1007,7 @@ function buildEditor(E, w, ed) {
                                margin: `${-(H - H * k) / 2}px ${-(W - W * k) / 2}px`});
     host.innerHTML = '';
     preview = DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w),
+      devs: w.kind === 'devices' && realDevs.length ? realDevs : undefined,
       onText: (id, v) => { w.text = v; ed.save(); }});
   }
 
@@ -1066,6 +1159,7 @@ function buildEditor(E, w, ed) {
       else if (type === 'apps') ctl = appsPicker(w, () => changed());
       else if (type === 'alarms') ctl = alarmsPicker(w, () => changed());
       else if (type === 'games') ctl = gamesPicker(w, () => changed());
+      else if (type === 'devimgs') ctl = devImgsPicker(w, () => changed());
       else if (type === 'photo') {
         const P = photoPicker(w, () => changed(true), () => preview);
         ctl = P.el;
@@ -1080,7 +1174,7 @@ function buildEditor(E, w, ed) {
       }
       const box = document.createElement('div');
       box.append(ctl);
-      if (['photo', 'apps', 'alarms', 'games'].includes(type)) { l.classList.add('full'); box.classList.add('full'); }
+      if (['photo', 'apps', 'alarms', 'games', 'devimgs'].includes(type)) { l.classList.add('full'); box.classList.add('full'); }
       f.append(l, box);
     }
     c2.append(f);

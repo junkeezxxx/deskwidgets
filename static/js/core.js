@@ -180,7 +180,8 @@ KINDS.mixer = {title: 'Микшер', icon: 'mix', def: [4, 3], ref: [270, 130],
 KINDS.devices = {title: 'Устройства', icon: 'dev', def: [4, 2], ref: [270, 130], refc: [140, 140],
   sizes: [[2, 1], [3, 1], [4, 1], [6, 1], [2, 2], [3, 2], [4, 2], [3, 3], [4, 3], [4, 4], [6, 2], [6, 3]],
   options: [['check', 'wired', 'Устройства без заряда (провод, приёмник)', true], ['check', 'bar', 'Полоса заряда', true],
-    ['check', 'hours', 'Сколько часов осталось (если известно)', true]]};
+    ['check', 'hours', 'Сколько часов осталось (если известно)', true], ['check', 'pics', 'Картинки устройств', true],
+    ['devimgs', 'imgs', 'Картинки устройств', {}]]};
 const QS = [['mute', 'Звук', true], ['theme', 'Тема', true], ['power', 'Питание', true], ['icons', 'Значки', true],
   ['lock', 'Блокировка', true], ['snip', 'Скриншот', true], ['bin', 'Корзина', false], ['taskmgr', 'Диспетчер', false],
   ['settings', 'Параметры', false]];
@@ -1576,13 +1577,20 @@ const DV_IC = {
 const dvIc = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${DV_IC[k] || DV_IC.other}"/></svg>`;
 R.devices = W => {
   const one = W.rows < 2, wired = W.opt('wired') !== false, bar = W.opt('bar') !== false && !one, hrs = W.opt('hours') !== false;
+  const pics = W.opt('pics') !== false, own = W.opt('imgs') || {};
+  /** Картинка устройства: своя (ссылка/файл из настроек) или из G HUB; нет — значок. */
+  const srcOf = d => pics ? own[d.name] || (d.img ? `/api/devimg/${d.img}.png` : '') : '';
   const box = el('div', 'dv' + (one ? ' one' : ''));
   W.body.append(box);
   let keys = '', rows = {};
   const row = d => {
-    const r = el('div', 'dv-r', `<span class="dv-i">${dvIc(d.kind)}</span><div class="dv-c"><div class="dv-t"><b></b><em></em></div>` +
+    const src = srcOf(d);
+    const r = el('div', 'dv-r', `<span class="dv-i${src ? ' pic' : ''}">${src ? `<img src="${esc(src)}" alt="">` : dvIc(d.kind)}</span>` +
+      `<div class="dv-c"><div class="dv-t"><b></b><em></em></div>` +
       (bar && d.bat != null ? '<div class="dv-b"><i></i></div>' : '') + '</div>');
     r.title = d.name;
+    const im = r.querySelector('img');
+    if (im) im.onerror = () => { const s = im.parentNode; s.classList.remove('pic'); s.innerHTML = dvIc(d.kind); };
     return r;
   };
   return {sys(x) {
@@ -1592,13 +1600,14 @@ R.devices = W => {
       return;
     }
     const list = all.filter(d => d.bat != null).concat(wired ? all.filter(d => d.bat == null) : []);
-    const k = list.map(d => d.id + (d.bat != null)).join('|');
+    const k = list.map(d => d.id + (d.bat != null) + srcOf(d)).join('|');
     if (k !== keys) {
       keys = k;
       box.innerHTML = '';
       rows = {};
       for (const d of list) box.append(rows[d.id] = row(d));
       if (!list.length) box.innerHTML = `<div class="empty">${esc(W.dtext('нет подключённых устройств'))}</div>`;
+      box.classList.toggle('haspic', list.some(d => srcOf(d)));
     }
     for (const d of list) {
       const r = rows[d.id], has = d.bat != null, low = has && d.bat <= 15 && !d.chg;
@@ -2554,7 +2563,8 @@ function mount(host, w, ctx = {}) {
     step();
     if (!r.smooth) it = setInterval(() => r.tick(now()), ctx.demo ? 60 : 1000);
   }
-  if (r.sys) r.sys(ctx.sys || DEMO_SYS);
+  const S0 = ctx.sys || (ctx.devs ? Object.assign({}, DEMO_SYS, {devs: ctx.devs}) : DEMO_SYS);   // devs — настоящие устройства для предпросмотра
+  if (r.sys) r.sys(S0);
   let demoSys = 0;
   if (r.sys && ctx.demo) {          // предпросмотр анимации: нагрузка ходит волнами, иногда — перегрузка
     let k = 0;
@@ -2566,7 +2576,8 @@ function mount(host, w, ctx = {}) {
         net: {down: 4e5 + 3e6 * v(5), up: 6e4 + 4e5 * v(7), ping: Math.round(14 + 12 * v(9)), host: '1.1.1.1'},
         gpu: Object.assign({}, DEMO_SYS.gpu, {load: v(3), used: (2 + 6 * v(4)) * 1073741824}),
         audio: {master: DEMO_SYS.audio.master, apps: DEMO_SYS.audio.apps.map((a, i) => Object.assign({}, a, {peak: a.on ? v(i + 2) : 0}))},
-        qs: DEMO_SYS.qs});
+        qs: DEMO_SYS.qs,
+        devs: (S0.devs || []).map((d, i) => d.bat == null ? d : Object.assign({}, d, {bat: Math.round(v(i + 4) * 100), chg: k % 16 < 5 && i === 1}))});
     }, 450);
   }
   card.addEventListener('contextmenu', e => { if (ctx.onMenu) { e.preventDefault(); ctx.onMenu(w, e); } });

@@ -397,6 +397,22 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 data = f.read()
             return self.send(200, data, "image/png", {"Cache-Control": "public, max-age=31536000, immutable"})
+        if path.startswith("/api/devimg/") and method in ("GET", "HEAD") and LOCAL:
+            # картинка устройства (из G HUB) для виджета «Устройства»: data/devimg/<sha1>.png
+            key = path.rsplit("/", 1)[1].removesuffix(".png")
+            fp = os.path.join(DATA, "devimg", key + ".png")
+            if not is_sha(key) or not os.path.isfile(fp):
+                return self.err(404, "нет картинки")
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self.send(200, data, sniff(data), {"Cache-Control": "public, max-age=31536000, immutable"})
+        if path == "/api/devices" and method == "GET" and LOCAL:
+            # последние найденные устройства (пишет программа, пока опрашивает) — для выбора картинок в настройщике
+            try:
+                with open(os.path.join(DATA, "devices.json"), encoding="utf-8") as f:
+                    return self.send(200, json.load(f))
+            except (OSError, ValueError):
+                return self.send(200, {"t": 0, "devs": []})
         if path.startswith("/api/gameimg/") and method in ("GET", "HEAD") and LOCAL:
             # картинки игр прямо из кэша Steam: /api/gameimg/<appid>/<cover|header|hero|logo|icon>
             parts = path.split("/")

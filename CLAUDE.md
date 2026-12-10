@@ -181,6 +181,11 @@
   FF00:0002, фичи 0x0005 имя/тип, 0x1004/0x1000/0x1001 заряд). Bluetooth и USB — `pnp_list()` (SetupAPI, свойства DEVPKEY: батарея
   BT `{104EA319…} 2`, подключено `{83DA6326…} 15`), тип — `_dev_kind`; USB без заряда — «подключено»; приёмник Logitech прячется,
   если видны устройства за ним. Гарнитуры Logitech со своим протоколом (G435 SE) заряд не отдают — только «подключено».
+  Картинки: из G HUB (`thumbnail` устройства → файл в `%ProgramData%\LGHUB\depots\*\core_assets\thumbnails`, `device_image` копирует
+  в `data/devimg/<sha1>.png`, `/api/devimg/<sha1>.png`), свои — `opt.imgs {имя устройства: https-ссылка | /api/pic/<key>}`
+  (настройщик: `devImgsPicker`, «найти» → `{t:'imgsearch', q}` — поиск картинок Google в браузере; автопоиска нет — у поисковиков
+  нет открытого API, а DuckDuckGo/Bing без браузера отвечают защитой от ботов). Программа пишет последний список в `data/devices.json`
+  (`/api/devices`; `{t:'devices'}` — опросить сейчас); предпросмотр «Устройств» в настройщике — с настоящими устройствами (`ctx.devs`).
 - **Микшер** (`mixer`): Core Audio через ctypes-vtable (`Audio`, свой STA-поток): общая громкость + сессии по программам (ключ — путь exe
   в нижнем регистре, `system`), пики; значки программ — блобами `{t:'art'}` (`send_blobs`, `ww.blobs`). Страница → `{t:'audio', key, v?, mute?}`.
 - **Переключатели** (`toggles`): `{t:'qs', a, v}` → `App.quick`: mute/vol, тема (реестр + WM_SETTINGCHANGE), питание (оверлеи Win11
