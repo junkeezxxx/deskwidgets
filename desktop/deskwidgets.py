@@ -2631,13 +2631,16 @@ class DeskEditor:
         dwm_transparent(self.win)
         self.view = WebView(self.hold.winfo_id(), (r - l, b - t), app.site + "/edit.html?desk=1", on_message=self.on_msg)
         self.win.after(150, lambda: hide_from_alttab(self.win))
+        for ms in (1500, 4000):                             # браузер внутри окна бывает скрытым — показать
+            self.win.after(ms, self.view.unhide)
 
     def area(self):
         """Рабочая область монитора, на котором идёт редактирование (абсолютные координаты)."""
         d = self.app.desk
         m = next((x for x in d.get("mons") or [] if x["id"] == self.mon), None)
-        if d.get("full"):                                   # сетка на весь экран — и редактор на весь монитор
-            return m["rect"] if m else [0, 0] + d["screen"]
+        if d.get("full"):                                   # сетка на весь экран — и редактор на весь монитор,
+            l, t, r, b = m["rect"] if m else [0, 0] + d["screen"]
+            return [l, t, r, b - 1]       # без 1 px: окно ровно во весь экран Windows считает полноэкранным — в нём пусто
         return m["work"] if m else d["work"]
 
     def on_msg(self, m):
