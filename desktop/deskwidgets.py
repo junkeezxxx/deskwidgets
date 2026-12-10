@@ -3621,7 +3621,8 @@ class App:
                 ("item", "(*)" if p["id"] == act else "( )", p["name"][:32], lambda pid=p["id"]: self.switch_profile(pid))
                 for p in plist[:9]]
         items += [None,
-                  ("check", "(-)", "Скрыть виджеты", self.hidden, self.set_hidden),
+                  ("item", "(+)", "Показать виджеты", lambda: self.set_hidden(False)) if self.hidden else
+                  ("item", "(-)", "Скрыть виджеты", lambda: self.set_hidden(True)),
                   ("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
                   ("item", "(@)", "Перезапустить виджеты", self.rebuild),
                   None,
