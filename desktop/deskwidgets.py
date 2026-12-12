@@ -1448,6 +1448,24 @@ def explorer_pid():
     return pid.value
 
 
+def restart_explorer():
+    """Перезапустить Проводник — единственный способ выгрузить наш модуль панели (DLL сама не выгружается).
+    Нужно при выключении панели задач."""
+    try:
+        subprocess.run(["taskkill", "/f", "/im", "explorer.exe"], capture_output=True, timeout=10,
+                       creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for _ in range(20):                       # Windows обычно сам поднимает оболочку; если нет — запустим
+        if explorer_pid():
+            return
+        time.sleep(0.3)
+    try:
+        subprocess.Popen(["explorer.exe"])
+    except OSError:
+        pass
+
+
 def inject_taskbar(pid, dll_path):
     """Загрузить dwtaskbar.dll в Проводник и подключить к XAML панели. True при S_OK.
     Выполнять в отдельном STA-потоке (CoInitialize + COM). Подключение одноразовое на запуск Проводника."""
@@ -3619,17 +3637,25 @@ class App:
         self.root.after(4000, self.watch_taskbar)
 
     def set_taskbar(self, on):
-        """Включить/выключить модуль панели (из настроек/трея)."""
+        """Включить/выключить модуль панели (из трея). Вкл — сразу загрузить модуль; выкл — перезапустить
+        Проводник, иначе модуль не выгрузится и панель останется стилизованной."""
         self.state["taskbar"] = bool(on)
         if on:
             self.state.pop("taskbar_crash", None)
-            self.tb_pid = 0            # заставить watch_taskbar загрузить при ближайшем тике
             self.tb_injects = []
             try:
                 write_taskbar_style(); write_start_assets(); install_departure_font()
             except OSError:
                 pass
-        self._write(STATE_PATH, self.state)
+            self._write(STATE_PATH, self.state)
+            pid = explorer_pid()
+            self.tb_pid = pid
+            if pid:
+                self.taskbar_load(pid)      # загрузить сразу, не ждать тика
+        else:
+            self.tb_pid = 0
+            self._write(STATE_PATH, self.state)
+            restart_explorer()              # снять модуль — вернуть обычную панель (виджеты вернёт watch_health)
 
     def watch_game(self):
         """Раз в 2 с: игра/видео на весь экран → виджеты засыпают (страницы гасят таймеры и анимации, программа не
