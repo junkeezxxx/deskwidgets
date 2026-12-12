@@ -1306,8 +1306,8 @@ TASKBAR_STYLE = """\
 // Центровку DockLike заменяет LayoutCenter в DLL; трей остаётся справа штатной раскладкой.
 #BackgroundFill visibility=collapsed
 #BackgroundStroke visibility=collapsed
-// Остров центра — внутренний Grid у TaskbarBackground (ширину/положение ставит LayoutCenter; тут — вид).
-Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A
+// Остров центра — внутренний Grid у TaskbarBackground (ширину/положение ставит LayoutCenter; высота как у трея — отступ 4).
+Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A margin=0,4,0,4
 // Трей — свой остров справа (вместе с часами).
 #SystemTrayFrameGrid background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A margin=0,4,6,4 padding=4,0,4,0
 // Окно скрытых значков — в том же стиле.
@@ -1322,6 +1322,8 @@ Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>Grid
 Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>Grid>AnimatedVisualPlayer#Icon,Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>AnimatedVisualPlayer#Icon visibility=collapsed
 // Индикатор запущенной программы — серая точка 3×3 (красную-активную не делаем).
 #RunningIndicator fill=#FF8A8A8A height=3 width=3 radiusx=0 radiusy=0
+// Иконки приложений чуть меньше.
+Windows.UI.Xaml.Controls.Grid#IconPanel>Image#Icon width=20 height=20
 // Значки трея плотнее.
 #NotifyItemIcon minwidth=28
 SystemTray.ChevronIconView minwidth=28
