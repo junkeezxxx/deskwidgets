@@ -412,9 +412,13 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
                 }
                 if (n == 0 || left > right)
                     continue;
-                double pad = 8;
+                double pad = 8, nl = left - pad, nr = W - right - pad;
                 Thickness cur = gridE.Margin();
-                gridE.Margin(Thickness{left - pad, cur.Top, W - right - pad, cur.Bottom});
+                double dl = cur.Left - nl, dr = cur.Right - nr;     // ставим, только если заметно изменилось — иначе мерцает
+                if (dl < 0) dl = -dl;
+                if (dr < 0) dr = -dr;
+                if (dl > 0.5 || dr > 0.5)
+                    gridE.Margin(Thickness{nl, cur.Top, nr, cur.Bottom});
             }
         } catch (...) {
         }
