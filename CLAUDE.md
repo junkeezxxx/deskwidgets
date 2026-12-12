@@ -214,7 +214,13 @@
     трей-остров — на `#SystemTrayFrameGrid`, кнопки — `TaskListButtonPanel>Border#BackgroundElement cornerRadius`. Полную
     математику центровки DockLike (живые замеры `DockOffset`/`TrayGap`) не воспроизводил — на этой сборке хватило простого
     центрирования. Цвета как в прежней теме (#F20C0C0C, рамка #FF3A3A3A). Красные точки-индикаторы, шрифт Departure и логотип
-    Пуска (нужны визуальные состояния `@State`, движок их пока не умеет) — на будущее.
+    Пуска. Состояния (`@`) и атрибутные фильтры (`[...]`) в селекторах отбрасываются. Наведение/нажатие — свойства
+    `hover=#цвет`, `press=#цвет` (вешаются обработчики указателя, один раз на элемент); картинка фона — `bgimage=путь`,
+    `bgimagehover=путь` (ImageBrush Uniform, `file:///`, пробелы в пути → `%20`). Логотип Пуска — картинки
+    `start.png`/`start-hover.png` (рисует `_start_png`/`write_start_assets`, как `windhawk/make_assets`, без красной-активной),
+    вешаются на `#BackgroundElement` кнопки `#LaunchListButton`, штатный `AnimatedVisualPlayer#Icon` прячется. Шрифт
+    Departure Mono ставится per-user (`install_departure_font`: копия в `%LOCALAPPDATA%\Microsoft\Windows\Fonts` + HKCU +
+    WM_FONTCHANGE), иначе Consolas. Красные точки-индикаторы не делаем (пожелание пользователя).
 - **Микшер** (`mixer`): Core Audio через ctypes-vtable (`Audio`, свой STA-поток): общая громкость + сессии по программам (ключ — путь exe
   в нижнем регистре, `system`), пики; значки программ — блобами `{t:'art'}` (`send_blobs`, `ww.blobs`). Страница → `{t:'audio', key, v?, mute?}`.
 - **Переключатели** (`toggles`): `{t:'qs', a, v}` → `App.quick`: mute/vol, тема (реестр + WM_SETTINGCHANGE), питание (оверлеи Win11

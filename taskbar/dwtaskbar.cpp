@@ -20,13 +20,16 @@
 #include <winrt/Windows.UI.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Input.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
+#include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 
 #include <chrono>
 #include <cstdarg>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -244,6 +247,9 @@ static void LoadRules() {
                 size_t gt = one.find(L'>', gp);
                 std::wstring segw = one.substr(gp, gt == std::wstring::npos ? std::wstring::npos : gt - gp);
                 gp = (gt == std::wstring::npos) ? one.size() + 1 : gt + 1;
+                size_t br = segw.find(L'[');          // атрибутный фильтр [..=..] — отбрасываем
+                if (br != std::wstring::npos)
+                    segw = segw.substr(0, br);
                 size_t at = segw.find(L'@');          // маркер группы состояний (Type@States) — отбрасываем
                 if (at != std::wstring::npos)
                     segw = segw.substr(0, at);
@@ -280,6 +286,8 @@ struct Node {
 struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::non_agile> {
     winrt::com_ptr<IXamlDiagnostics> diag;
     std::map<InstanceHandle, Node> live;
+    std::set<InstanceHandle> interactive;      // элементы с навешенными обработчиками наведения/нажатия
+    std::set<InstanceHandle> startDone;        // кнопки Пуска, которым уже поставили логотип
     DispatcherTimer timer{nullptr};
 
     explicit Watcher(winrt::com_ptr<IXamlDiagnostics> d) : diag(std::move(d)) {}
@@ -313,6 +321,47 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
         return true;
     }
 
+    static void SetBg(winrt::Windows::Foundation::IInspectable const& i, XM::Brush const& b) {
+        if (auto p = i.try_as<XC::Panel>()) p.Background(b);
+        else if (auto bd = i.try_as<XC::Border>()) bd.Background(b);
+        else if (auto c = i.try_as<XC::Control>()) c.Background(b);
+    }
+    // кисть из значения: путь к картинке (img) → ImageBrush (Uniform), иначе цвет → SolidColorBrush
+    static XM::Brush MakeBrush(const std::wstring& v, bool img) {
+        if (v.empty())
+            return XM::SolidColorBrush{WUI::Color{0, 0, 0, 0}};
+        if (img) {
+            std::wstring u = L"file:///";
+            for (wchar_t ch : v) u += (ch == L'\\') ? L'/' : ch;
+            XM::ImageBrush ib;
+            ib.Stretch(XM::Stretch::Uniform);
+            ib.ImageSource(XM::Imaging::BitmapImage{winrt::Windows::Foundation::Uri{u}});
+            return ib;
+        }
+        return XM::SolidColorBrush{ParseColor(v)};
+    }
+    // Наведение/нажатие и картинка фона через события указателя (аналог @PointerOver/@Pressed в теме).
+    void SetupInteractive(InstanceHandle h, winrt::Windows::Foundation::IInspectable insp,
+                          std::wstring baseV, bool baseImg, std::wstring hovV, bool hovImg, std::wstring prsV) {
+        if (interactive.count(h))
+            return;
+        auto ue = insp.try_as<UIElement>();
+        if (!ue)
+            return;
+        interactive.insert(h);
+        XM::Brush base = MakeBrush(baseV, baseImg);
+        XM::Brush hov = hovV.empty() ? base : MakeBrush(hovV, hovImg);
+        XM::Brush prs = prsV.empty() ? hov : MakeBrush(prsV, false);
+        SetBg(insp, base);
+        using PA = winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs;
+        ue.PointerEntered([insp, hov](winrt::Windows::Foundation::IInspectable const&, PA const&) { SetBg(insp, hov); });
+        ue.PointerExited([insp, base](winrt::Windows::Foundation::IInspectable const&, PA const&) { SetBg(insp, base); });
+        ue.PointerCanceled([insp, base](winrt::Windows::Foundation::IInspectable const&, PA const&) { SetBg(insp, base); });
+        ue.PointerCaptureLost([insp, base](winrt::Windows::Foundation::IInspectable const&, PA const&) { SetBg(insp, base); });
+        ue.PointerPressed([insp, prs](winrt::Windows::Foundation::IInspectable const&, PA const&) { SetBg(insp, prs); });
+        ue.PointerReleased([insp, hov](winrt::Windows::Foundation::IInspectable const&, PA const&) { SetBg(insp, hov); });
+    }
+
     void ApplyToElement(InstanceHandle handle) {
         bool any = false;
         for (auto& r : g_rules)
@@ -322,9 +371,22 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
         winrt::Windows::Foundation::IInspectable insp;
         if (FAILED(diag->GetIInspectableFromHandle(handle, reinterpret_cast<::IInspectable**>(winrt::put_abi(insp)))) || !insp)
             return;
-        for (auto& r : g_rules)
-            if (MatchPath(handle, r.segs))
+        std::wstring baseV, hovV, prsV;      // интерактив: база/наведение/нажатие (цвет или картинка)
+        bool baseImg = false, hovImg = false, hasInter = false;
+        for (auto& r : g_rules) {
+            if (!MatchPath(handle, r.segs))
+                continue;
+            if (r.prop == L"hover") { hovV = r.value; hasInter = true; }
+            else if (r.prop == L"press") { prsV = r.value; hasInter = true; }
+            else if (r.prop == L"bgimage") { baseV = r.value; baseImg = true; hasInter = true; }
+            else if (r.prop == L"bgimagehover") { hovV = r.value; hovImg = true; hasInter = true; }
+            else {
+                if (r.prop == L"background") { baseV = r.value; baseImg = false; }
                 ApplyProp(insp, r.prop, r.value);
+            }
+        }
+        if (hasInter)
+            SetupInteractive(handle, insp, baseV, baseImg, hovV, hovImg, prsV);
     }
 
     void RefreshAll() {

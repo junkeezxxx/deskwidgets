@@ -1314,10 +1314,13 @@ Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F2
 #OverflowFlyoutBackgroundBorder background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A
 // Убрать полоску «свернуть всё» у края.
 #ShowDesktopStack visibility=collapsed
-// Скругление кнопок панели и трея.
+// Скругление кнопок панели и трея + подсветка кнопок трея при наведении/нажатии.
 #BackgroundElement cornerRadius=4
-#BackgroundBorder cornerRadius=6
-// Индикатор запущенной программы — серая точка 3×3 (красная-активная нужна через состояния).
+#BackgroundBorder cornerRadius=6 hover=#1FFFFFFF press=#2EFFFFFF
+// Логотип Пуска картинкой (обычный серый, при наведении — белый); штатный анимированный значок прячем.
+Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>Grid>Border#BackgroundElement,Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>Border#BackgroundElement cornerRadius=6 bgimage={START} bgimagehover={STARTHOVER}
+Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>Grid>AnimatedVisualPlayer#Icon,Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>AnimatedVisualPlayer#Icon visibility=collapsed
+// Индикатор запущенной программы — серая точка 3×3 (красную-активную не делаем).
 #RunningIndicator fill=#FF8A8A8A height=3 width=3 radiusx=0 radiusy=0
 // Значки трея плотнее.
 #NotifyItemIcon minwidth=28
@@ -1335,8 +1338,93 @@ def write_taskbar_style(force=False):
     path = os.path.join(CFG_DIR, "taskbar", "style.txt")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if force or not os.path.exists(path):
+        def pic(n):          # абсолютный путь к картинке; пробелы → %20 (значение в стиле без пробелов)
+            return os.path.join(CFG_DIR, "taskbar", n).replace(" ", "%20")
+        text = TASKBAR_STYLE.replace("{START}", pic("start.png")).replace("{STARTHOVER}", pic("start-hover.png"))
         with open(path, "w", encoding="utf-8") as f:
-            f.write(TASKBAR_STYLE)
+            f.write(text)
+
+
+def font_dir():
+    return os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts")
+
+
+def install_departure_font():
+    """Поставить Departure Mono для пользователя (без прав админа), чтобы шрифт видел explorer (панель задач).
+    Копия в %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts + запись в реестр HKCU + WM_FONTCHANGE."""
+    src = os.path.join(HERE, "static", "fonts", "DepartureMono-Regular.otf")
+    if not os.path.isfile(src) or not os.environ.get("LOCALAPPDATA"):
+        return
+    name = "Departure Mono (OpenType)"
+    dst = os.path.join(font_dir(), "DepartureMono-Regular.otf")
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts") as k:
+            cur, _ = winreg.QueryValueEx(k, name)
+        if cur and os.path.isfile(cur if os.path.isabs(cur) else os.path.join(font_dir(), cur)):
+            return                                  # уже установлен
+    except OSError:
+        pass
+    try:
+        os.makedirs(font_dir(), exist_ok=True)
+        if not os.path.exists(dst):
+            shutil.copyfile(src, dst)
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts", 0,
+                                winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, name, 0, winreg.REG_SZ, dst)
+        gdi32.AddFontResourceW(dst)
+        user32.SendMessageTimeoutW(0xFFFF, 0x001D, 0, 0, 2, 1000, ctypes.byref(ctypes.c_size_t()))  # WM_FONTCHANGE
+    except OSError as ex:
+        print("шрифт Departure:", ex, file=sys.stderr)
+
+
+def _start_png(color, plate, S=48):
+    """PNG логотипа Пуска (4 квадрата Windows), как в windhawk/make_assets: обычный серый / белый на подложке."""
+    scale = S / 40.0
+    sq, gap = round(8 * scale), max(1, round(scale))
+    L = 2 * sq + gap
+    o = (S - L) // 2
+    ss = 4
+
+    def cover(x, y):          # доля пикселя под скруглённой подложкой (сглаживание ss×ss)
+        n = 0
+        for sy in range(ss):
+            for sx in range(ss):
+                px, py = x + (sx + .5) / ss, y + (sy + .5) / ss
+                x0, y0, x1, y1, r = 2 * scale, 2 * scale, S - 2 * scale, S - 2 * scale, 6 * scale
+                if not (x0 <= px <= x1 and y0 <= py <= y1):
+                    continue
+                cx, cy = min(max(px, x0 + r), x1 - r), min(max(py, y0 + r), y1 - r)
+                if (px - cx) ** 2 + (py - cy) ** 2 <= r * r:
+                    n += 1
+        return n / ss / ss
+
+    rows = []
+    for y in range(S):
+        row = bytearray(b"\x00")
+        for x in range(S):
+            a = cover(x, y) * 0.08 if plate else 0.0
+            c = (255, 255, 255)
+            inx, iny = x - o, y - o
+            if 0 <= inx < L and 0 <= iny < L and (inx < sq or inx >= sq + gap) and (iny < sq or iny >= sq + gap):
+                c, a = color, 1.0
+            row += bytes((*c, round(a * 255)))
+        rows.append(bytes(row))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", S, S, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
+def write_start_assets():
+    """Картинки логотипа Пуска для модуля панели (обычная и при наведении); без красной-активной — её не делаем."""
+    d = os.path.join(CFG_DIR, "taskbar")
+    os.makedirs(d, exist_ok=True)
+    for name, color, plate in (("start", (0xE6, 0xE6, 0xE6), False), ("start-hover", (255, 255, 255), True)):
+        p = os.path.join(d, name + ".png")
+        if not os.path.exists(p):
+            with open(p, "wb") as f:
+                f.write(_start_png(color, plate))
 
 
 def taskbar_dll_src():
@@ -3501,8 +3589,10 @@ class App:
                 return
         try:
             write_taskbar_style()          # стиль «островами» — если файла ещё нет (ручные правки не затираем)
+            write_start_assets()           # картинки логотипа Пуска
+            install_departure_font()       # шрифт CMD для панели
         except OSError as ex:
-            print("модуль панели: не записать стиль:", ex, file=sys.stderr)
+            print("модуль панели: подготовка:", ex, file=sys.stderr)
         dll = self.tb_dll
         threading.Thread(target=lambda: inject_taskbar(pid, dll), daemon=True, name="taskbar").start()
 
@@ -3534,7 +3624,7 @@ class App:
             self.tb_pid = 0            # заставить watch_taskbar загрузить при ближайшем тике
             self.tb_injects = []
             try:
-                write_taskbar_style()
+                write_taskbar_style(); write_start_assets(); install_departure_font()
             except OSError:
                 pass
         self._write(STATE_PATH, self.state)
