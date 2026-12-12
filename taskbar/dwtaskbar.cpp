@@ -400,6 +400,8 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
                     if (w <= 0)
                         continue;
                     auto p0 = fe.TransformToVisual(tbbE).TransformPoint(winrt::Windows::Foundation::Point{0, 0});
+                    if (p0.X < -200 || p0.X > W + 200)     // скрытые/виртуализированные кнопки за экраном — пропустить
+                        continue;
                     if (p0.X < left) left = p0.X;
                     if (p0.X + w > right) right = p0.X + w;
                     n++;
