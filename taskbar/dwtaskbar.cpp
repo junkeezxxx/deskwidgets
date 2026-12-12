@@ -26,6 +26,7 @@
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdarg>
 #include <limits>
 #include <map>
@@ -292,6 +293,7 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
     std::map<InstanceHandle, Node> live;
     std::set<InstanceHandle> interactive;      // элементы с навешенными обработчиками наведения/нажатия
     std::set<InstanceHandle> startDone;        // кнопки Пуска, которым уже поставили логотип
+    std::map<InstanceHandle, std::pair<double, double>> pending;  // последний замер центра (для стабилизации)
     DispatcherTimer timer{nullptr};
 
     explicit Watcher(winrt::com_ptr<IXamlDiagnostics> d) : diag(std::move(d)) {}
@@ -478,9 +480,16 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
                 }
                 if (n == 0 || left > right)
                     continue;
+                // стабилизация: применяем только когда замер устоялся (совпал с прошлым тиком) — иначе при
+                // появлении/исчезновении иконки анимация даёт скачущие значения и остров мерцает
+                auto& pv = pending[gh];
+                bool settled = (fabs(pv.first - left) < 0.5 && fabs(pv.second - right) < 0.5);
+                pv = {left, right};
+                if (!settled)
+                    continue;
                 double pad = 8, nl = left - pad, nr = W - right - pad;
                 Thickness cur = gridE.Margin();
-                double dl = cur.Left - nl, dr = cur.Right - nr;     // ставим, только если заметно изменилось — иначе мерцает
+                double dl = cur.Left - nl, dr = cur.Right - nr;     // ставим, только если заметно изменилось
                 if (dl < 0) dl = -dl;
                 if (dr < 0) dr = -dr;
                 if (dl > 0.5 || dr > 0.5)
