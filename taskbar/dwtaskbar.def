@@ -1,4 +1,0 @@
-LIBRARY dwtaskbar
-EXPORTS
-    DllGetClassObject = DwGetClassObject PRIVATE
-    DllCanUnloadNow = DwCanUnloadNow PRIVATE
