@@ -77,6 +77,7 @@ struct Rule {
 };
 static std::vector<Rule> g_rules;
 static FILETIME g_styleTime{};
+static bool g_layoutLogged = false;
 
 static std::wstring StylePath() {
     wchar_t p[MAX_PATH];
@@ -243,6 +244,9 @@ static void LoadRules() {
                 size_t gt = one.find(L'>', gp);
                 std::wstring segw = one.substr(gp, gt == std::wstring::npos ? std::wstring::npos : gt - gp);
                 gp = (gt == std::wstring::npos) ? one.size() + 1 : gt + 1;
+                size_t at = segw.find(L'@');          // маркер группы состояний (Type@States) — отбрасываем
+                if (at != std::wstring::npos)
+                    segw = segw.substr(0, at);
                 Seg s;
                 size_t hp = segw.find(L'#');
                 if (hp == std::wstring::npos) s.type = segw;
@@ -334,54 +338,82 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
         return insp;
     }
 
+    // первый предок заданного типа (по цепочке parent) или 0
+    InstanceHandle AncestorOfType(InstanceHandle h, const std::wstring& type) {
+        auto it = live.find(h);
+        if (it == live.end())
+            return 0;
+        InstanceHandle p = it->second.parent;
+        for (int i = 0; i < 40 && p; i++) {
+            auto pit = live.find(p);
+            if (pit == live.end())
+                return 0;
+            if (TypeMatch(pit->second.type, type))
+                return p;
+            p = pit->second.parent;
+        }
+        return 0;
+    }
+
     // Подгоняем остров-фон центра под группу значков (Start + кнопки), не трогая трей (он остаётся справа
-    // штатной раскладкой). Так воспроизводим центровку DockLike без смены положения трея. Запускается по таймеру.
+    // штатной раскладкой) — центровка DockLike без сдвига трея. Для каждой панели (TaskbarFrame) отдельно,
+    // чтобы правильно работать на нескольких мониторах. По таймеру.
     void LayoutCenter() {
         try {
-            InstanceHandle rootH = 0, centerH = 0, repH = 0;
-            for (auto& [h, nd] : live) {
-                if (nd.name == L"RootGrid" && TypeMatch(nd.type, L"Grid"))
-                    rootH = h;
-                else if (nd.name == L"TaskbarFrameRepeater")
-                    repH = h;
-                else if (TypeMatch(nd.type, L"Grid") && nd.name.empty()) {
-                    auto p = live.find(nd.parent);
-                    if (p != live.end() && TypeMatch(p->second.type, L"TaskbarBackground"))
-                        centerH = h;
+            for (auto& [gh, gnd] : live) {       // каждый «остров центра» = Grid без имени, родитель TaskbarBackground
+                if (!(TypeMatch(gnd.type, L"Grid") && gnd.name.empty()))
+                    continue;
+                auto pp = live.find(gnd.parent);
+                if (pp == live.end() || !TypeMatch(pp->second.type, L"TaskbarBackground"))
+                    continue;
+                InstanceHandle tbb = gnd.parent;
+                InstanceHandle frame = AncestorOfType(gh, L"TaskbarFrame");
+                if (!frame)
+                    continue;
+                InstanceHandle rep = 0;
+                for (auto& [h2, nd2] : live)
+                    if (nd2.name == L"TaskbarFrameRepeater" && AncestorOfType(h2, L"TaskbarFrame") == frame) {
+                        rep = h2;
+                        break;
+                    }
+                if (!rep)
+                    continue;
+                auto tbbE = ElemOf(tbb).try_as<FrameworkElement>();
+                auto gridE = ElemOf(gh).try_as<FrameworkElement>();
+                if (!tbbE || !gridE)
+                    continue;
+                double W = tbbE.ActualWidth();
+                if (W <= 1)
+                    continue;
+                double left = 1e9, right = -1e9;
+                int n = 0;
+                for (auto& [hb, ndb] : live) {
+                    if (ndb.parent != rep)
+                        continue;
+                    if (!(TypeMatch(ndb.type, L"TaskListButton") || TypeMatch(ndb.type, L"TaskListLabeledButton") ||
+                          TypeMatch(ndb.type, L"ExperienceToggleButton")))
+                        continue;
+                    auto fe = ElemOf(hb).try_as<FrameworkElement>();
+                    if (!fe)
+                        continue;
+                    double w = fe.ActualWidth();
+                    if (w <= 0)
+                        continue;
+                    auto p0 = fe.TransformToVisual(tbbE).TransformPoint(winrt::Windows::Foundation::Point{0, 0});
+                    if (p0.X < left) left = p0.X;
+                    if (p0.X + w > right) right = p0.X + w;
+                    n++;
                 }
+                if (!g_layoutLogged) {
+                    g_layoutLogged = true;
+                    Log(L"LayoutCenter: кнопок=%d W=%.0f left=%.0f right=%.0f", n, W, left, right);
+                }
+                if (n == 0 || left > right)
+                    continue;
+                double pad = 8;
+                Thickness cur = gridE.Margin();
+                gridE.Margin(Thickness{left - pad, cur.Top, W - right - pad, cur.Bottom});
             }
-            if (!rootH || !centerH || !repH)
-                return;
-            auto root = ElemOf(rootH).try_as<FrameworkElement>();
-            auto center = ElemOf(centerH).try_as<FrameworkElement>();
-            if (!root || !center)
-                return;
-            double W = root.ActualWidth();
-            if (W <= 1)
-                return;
-            double left = 1e9, right = -1e9;
-            for (auto& [h, nd] : live) {
-                if (nd.parent != repH)
-                    continue;
-                if (!(TypeMatch(nd.type, L"TaskListButton") || TypeMatch(nd.type, L"TaskListLabeledButton") ||
-                      TypeMatch(nd.type, L"ExperienceToggleButton")))
-                    continue;
-                auto fe = ElemOf(h).try_as<FrameworkElement>();
-                if (!fe)
-                    continue;
-                double w = fe.ActualWidth();
-                if (w <= 0)
-                    continue;
-                auto t = fe.TransformToVisual(root);
-                auto p0 = t.TransformPoint(winrt::Windows::Foundation::Point{0, 0});
-                if (p0.X < left) left = p0.X;
-                if (p0.X + w > right) right = p0.X + w;
-            }
-            if (left > right)
-                return;
-            double pad = 8;
-            Thickness cur = center.Margin();
-            center.Margin(Thickness{left - pad, cur.Top, W - right - pad, cur.Bottom});
         } catch (...) {
         }
     }

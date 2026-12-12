@@ -1302,24 +1302,31 @@ _CLSID_DWTAP = "d8e3a1c2-4b7f-4e21-9c3a-7f1b2e5d6a90"
 # несколько через запятую. Свойства: background/fill/stroke/foreground/borderbrush (цвет), cornerRadius/margin/padding/
 # borderthickness (число или l,t,r,b), width(auto|число)/minwidth/height, halign/valign, visibility, radiusx/radiusy.
 TASKBAR_STYLE = """\
-// DeskWidgets — панель задач «островами» (упрощённый DockLike), без Windhawk.
-// Трей остаётся справа штатной раскладкой; центр-остров подгоняется под значки замером в DLL (LayoutCenter).
-// Прячем родной фон полосы.
+// DeskWidgets — панель задач 1:1 с темой DockLike (статичные части; @-состояния — отдельно), без Windhawk.
+// Центровку DockLike заменяет LayoutCenter в DLL; трей остаётся справа штатной раскладкой.
 #BackgroundFill visibility=collapsed
 #BackgroundStroke visibility=collapsed
 // Остров центра — внутренний Grid у TaskbarBackground (ширину/положение ставит LayoutCenter; тут — вид).
-Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=9 borderthickness=1 borderbrush=#FF3A3A3A
-// Трей — свой остров, на своём месте справа (вместе с часами).
-StackPanel#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=10 borderthickness=1 borderbrush=#FF3A3A3A margin=6,3,6,4 padding=4,0,4,0
-Grid#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=10 borderthickness=1 borderbrush=#FF3A3A3A margin=6,3,6,4 padding=4,0,4,0
-// Скругление кнопок.
-Taskbar.TaskListButtonPanel>Border#BackgroundElement cornerRadius=4
-Taskbar.TaskListLabeledButtonPanel>Border#BackgroundElement cornerRadius=4
-// Шрифты в стиле CMD (Cascadia Mono → Consolas).
-TextBlock#TimeInnerTextBlock fontfamily=Cascadia_Mono,Consolas
-TextBlock#DateInnerTextBlock fontfamily=Cascadia_Mono,Consolas
-TextBlock#LabelControl fontfamily=Cascadia_Mono,Consolas
-SystemTray.AdaptiveTextBlock#LanguageInnerTextBlock>TextBlock#InnerTextBlock fontfamily=Cascadia_Mono,Consolas
+Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A
+// Трей — свой остров справа (вместе с часами).
+#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A margin=0,4,6,4 padding=4,0,4,0
+// Окно скрытых значков — в том же стиле.
+#OverflowFlyoutBackgroundBorder background=#F20C0C0C cornerRadius=8 borderthickness=1 borderbrush=#FF3A3A3A
+// Убрать полоску «свернуть всё» у края.
+#ShowDesktopStack visibility=collapsed
+// Скругление кнопок панели и трея.
+#BackgroundElement cornerRadius=4
+#BackgroundBorder cornerRadius=6
+// Индикатор запущенной программы — серая точка 3×3 (красная-активная нужна через состояния).
+#RunningIndicator fill=#FF8A8A8A height=3 width=3 radiusx=0 radiusy=0
+// Значки трея плотнее.
+#NotifyItemIcon minwidth=28
+SystemTray.ChevronIconView minwidth=28
+// Шрифты CMD (Departure Mono если установлен, иначе Consolas).
+#LabelControl fontfamily=Departure_Mono,Consolas
+#TimeInnerTextBlock fontfamily=Departure_Mono,Consolas foreground=#FFE6E6E6
+#DateInnerTextBlock fontfamily=Departure_Mono,Consolas foreground=#FF8A8A8A
+#LanguageInnerTextBlock>TextBlock#InnerTextBlock fontfamily=Departure_Mono,Consolas
 """
 
 
