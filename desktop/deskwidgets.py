@@ -1303,20 +1303,23 @@ _CLSID_DWTAP = "d8e3a1c2-4b7f-4e21-9c3a-7f1b2e5d6a90"
 # borderthickness (число или l,t,r,b), width(auto|число)/minwidth/height, halign/valign, visibility, radiusx/radiusy.
 TASKBAR_STYLE = """\
 // DeskWidgets — панель задач «островами» (упрощённый DockLike), без Windhawk.
-// Центрируем весь док по содержимому — как делает DockLike (ключевой трюк).
-Taskbar.TaskbarFrame width=auto halign=center
+// Трей остаётся справа штатной раскладкой; центр-остров подгоняется под значки замером в DLL (LayoutCenter).
 // Прячем родной фон полосы.
 #BackgroundFill visibility=collapsed
 #BackgroundStroke visibility=collapsed
-// Остров центра — внутренний Grid у TaskbarBackground.
-Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=9 borderthickness=1 borderbrush=#FF3A3A3A margin=-6,0,-6,0
-Taskbar.TaskbarFrame>Grid#RootGrid padding=6,0,6,0
-// Трей — свой остров.
+// Остров центра — внутренний Grid у TaskbarBackground (ширину/положение ставит LayoutCenter; тут — вид).
+Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=9 borderthickness=1 borderbrush=#FF3A3A3A
+// Трей — свой остров, на своём месте справа (вместе с часами).
 StackPanel#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=10 borderthickness=1 borderbrush=#FF3A3A3A margin=6,3,6,4 padding=4,0,4,0
 Grid#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=10 borderthickness=1 borderbrush=#FF3A3A3A margin=6,3,6,4 padding=4,0,4,0
 // Скругление кнопок.
 Taskbar.TaskListButtonPanel>Border#BackgroundElement cornerRadius=4
 Taskbar.TaskListLabeledButtonPanel>Border#BackgroundElement cornerRadius=4
+// Шрифты в стиле CMD (Cascadia Mono → Consolas).
+TextBlock#TimeInnerTextBlock fontfamily=Cascadia_Mono,Consolas
+TextBlock#DateInnerTextBlock fontfamily=Cascadia_Mono,Consolas
+TextBlock#LabelControl fontfamily=Cascadia_Mono,Consolas
+SystemTray.AdaptiveTextBlock#LanguageInnerTextBlock>TextBlock#InnerTextBlock fontfamily=Cascadia_Mono,Consolas
 """
 
 

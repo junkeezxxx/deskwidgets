@@ -142,6 +142,12 @@ static void ApplyProp(winrt::Windows::Foundation::IInspectable const& insp,
             XM::SolidColorBrush br{ParseColor(val)};
             if (auto t = insp.try_as<XC::TextBlock>()) t.Foreground(br);
             else if (auto c = insp.try_as<XC::Control>()) c.Foreground(br);
+        } else if (prop == L"fontfamily") {
+            std::wstring fam = val;               // '_' → пробел (в файле у названий шрифтов нет пробелов)
+            for (auto& ch : fam) if (ch == L'_') ch = L' ';
+            XM::FontFamily ff{fam};
+            if (auto t = insp.try_as<XC::TextBlock>()) t.FontFamily(ff);
+            else if (auto c = insp.try_as<XC::Control>()) c.FontFamily(ff);
         } else if (prop == L"cornerradius") {
             Thickness t = ParseThickness(val);          // одно число → все углы; четыре → tl,tr,br,bl
             CornerRadius cr{t.Left, t.Top, t.Right, t.Bottom};
@@ -322,6 +328,64 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
             ApplyToElement(handle);
     }
 
+    winrt::Windows::Foundation::IInspectable ElemOf(InstanceHandle h) {
+        winrt::Windows::Foundation::IInspectable insp;
+        diag->GetIInspectableFromHandle(h, reinterpret_cast<::IInspectable**>(winrt::put_abi(insp)));
+        return insp;
+    }
+
+    // Подгоняем остров-фон центра под группу значков (Start + кнопки), не трогая трей (он остаётся справа
+    // штатной раскладкой). Так воспроизводим центровку DockLike без смены положения трея. Запускается по таймеру.
+    void LayoutCenter() {
+        try {
+            InstanceHandle rootH = 0, centerH = 0, repH = 0;
+            for (auto& [h, nd] : live) {
+                if (nd.name == L"RootGrid" && TypeMatch(nd.type, L"Grid"))
+                    rootH = h;
+                else if (nd.name == L"TaskbarFrameRepeater")
+                    repH = h;
+                else if (TypeMatch(nd.type, L"Grid") && nd.name.empty()) {
+                    auto p = live.find(nd.parent);
+                    if (p != live.end() && TypeMatch(p->second.type, L"TaskbarBackground"))
+                        centerH = h;
+                }
+            }
+            if (!rootH || !centerH || !repH)
+                return;
+            auto root = ElemOf(rootH).try_as<FrameworkElement>();
+            auto center = ElemOf(centerH).try_as<FrameworkElement>();
+            if (!root || !center)
+                return;
+            double W = root.ActualWidth();
+            if (W <= 1)
+                return;
+            double left = 1e9, right = -1e9;
+            for (auto& [h, nd] : live) {
+                if (nd.parent != repH)
+                    continue;
+                if (!(TypeMatch(nd.type, L"TaskListButton") || TypeMatch(nd.type, L"TaskListLabeledButton") ||
+                      TypeMatch(nd.type, L"ExperienceToggleButton")))
+                    continue;
+                auto fe = ElemOf(h).try_as<FrameworkElement>();
+                if (!fe)
+                    continue;
+                double w = fe.ActualWidth();
+                if (w <= 0)
+                    continue;
+                auto t = fe.TransformToVisual(root);
+                auto p0 = t.TransformPoint(winrt::Windows::Foundation::Point{0, 0});
+                if (p0.X < left) left = p0.X;
+                if (p0.X + w > right) right = p0.X + w;
+            }
+            if (left > right)
+                return;
+            double pad = 8;
+            Thickness cur = center.Margin();
+            center.Margin(Thickness{left - pad, cur.Top, W - right - pad, cur.Bottom});
+        } catch (...) {
+        }
+    }
+
     void StartTimer() {
         if (timer)
             return;
@@ -337,6 +401,8 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2, winrt::
                     self->RefreshAll();
                 }
             }
+            if (!g_rules.empty())
+                self->LayoutCenter();          // держим центр-остров подогнанным под значки
         });
         timer.Start();
         g_styleTime = FILETIME{};
