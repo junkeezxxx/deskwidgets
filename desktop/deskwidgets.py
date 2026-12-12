@@ -1297,6 +1297,37 @@ def pnp_devices():
 
 _CLSID_DWTAP = "d8e3a1c2-4b7f-4e21-9c3a-7f1b2e5d6a90"
 
+# Стиль панели «островами» (упрощённый DockLike): dwtaskbar.dll читает это из %APPDATA%\DeskWidgets\taskbar\style.txt
+# и перечитывает при изменении файла. Селектор — цепочка «Тип#Имя>Тип#Имя» (последний — сам элемент, раньше — предки),
+# несколько через запятую. Свойства: background/fill/stroke/foreground/borderbrush (цвет), cornerRadius/margin/padding/
+# borderthickness (число или l,t,r,b), width(auto|число)/minwidth/height, halign/valign, visibility, radiusx/radiusy.
+TASKBAR_STYLE = """\
+// DeskWidgets — панель задач «островами» (упрощённый DockLike), без Windhawk.
+// Центрируем весь док по содержимому — как делает DockLike (ключевой трюк).
+Taskbar.TaskbarFrame width=auto halign=center
+// Прячем родной фон полосы.
+#BackgroundFill visibility=collapsed
+#BackgroundStroke visibility=collapsed
+// Остров центра — внутренний Grid у TaskbarBackground.
+Taskbar.TaskbarFrame>Grid#RootGrid>Taskbar.TaskbarBackground>Grid background=#F20C0C0C cornerRadius=9 borderthickness=1 borderbrush=#FF3A3A3A margin=-6,0,-6,0
+Taskbar.TaskbarFrame>Grid#RootGrid padding=6,0,6,0
+// Трей — свой остров.
+StackPanel#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=10 borderthickness=1 borderbrush=#FF3A3A3A margin=6,3,6,4 padding=4,0,4,0
+Grid#SystemTrayFrameGrid background=#F20C0C0C cornerRadius=10 borderthickness=1 borderbrush=#FF3A3A3A margin=6,3,6,4 padding=4,0,4,0
+// Скругление кнопок.
+Taskbar.TaskListButtonPanel>Border#BackgroundElement cornerRadius=4
+Taskbar.TaskListLabeledButtonPanel>Border#BackgroundElement cornerRadius=4
+"""
+
+
+def write_taskbar_style(force=False):
+    """Записать файл стиля панели (если нет или force). Пользователь может править его вручную — тогда не затираем."""
+    path = os.path.join(CFG_DIR, "taskbar", "style.txt")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if force or not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(TASKBAR_STYLE)
+
 
 def taskbar_dll_src():
     """Путь к вшитой dwtaskbar.dll (в exe — рядом в HERE/taskbar; из исходника — taskbar/build)."""
@@ -3458,6 +3489,10 @@ class App:
             except OSError as ex:
                 print("модуль панели: не скопировать dll:", ex, file=sys.stderr)
                 return
+        try:
+            write_taskbar_style()          # стиль «островами» — если файла ещё нет (ручные правки не затираем)
+        except OSError as ex:
+            print("модуль панели: не записать стиль:", ex, file=sys.stderr)
         dll = self.tb_dll
         threading.Thread(target=lambda: inject_taskbar(pid, dll), daemon=True, name="taskbar").start()
 
@@ -3488,6 +3523,10 @@ class App:
             self.state.pop("taskbar_crash", None)
             self.tb_pid = 0            # заставить watch_taskbar загрузить при ближайшем тике
             self.tb_injects = []
+            try:
+                write_taskbar_style()
+            except OSError:
+                pass
         self._write(STATE_PATH, self.state)
 
     def watch_game(self):

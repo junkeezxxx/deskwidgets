@@ -200,6 +200,21 @@
   сам выключается), `set_taskbar`; копия DLL со своим sha-именем в `%APPDATA%\DeskWidgets\taskbar`. Включение — в трее
   «Панель задач (опытно)». `build.py` вшивает DLL (`--add-data … taskbar`). Выключение полностью снимает модуль лишь после
   перезапуска Проводника (`DllCanUnloadNow` = S_FALSE — объекты живут в Проводнике).
+  - **Движок стилей (этап 2):** DLL читает `%APPDATA%\DeskWidgets\taskbar\style.txt` (пишет программа — `TASKBAR_STYLE` +
+    `write_taskbar_style`, не затирает ручные правки) и перечитывает по изменению файла (таймер 0,4 с на UI-потоке). Правило —
+    `селектор свойство=значение …`; селектор — цепочка `Тип#Имя>Тип#Имя` (последний сегмент — сам элемент, раньше — предки по
+    прямой линии, как `>` в Windhawk; тип совпадает по хвосту: `Grid` ↔ `Windows.UI.Xaml.Controls.Grid`), несколько селекторов
+    через запятую. Свойства: background/fill/stroke/foreground/borderbrush (цвет), cornerRadius/margin/padding/borderthickness
+    (число или `l,t,r,b`), width(`auto`|число)/minwidth/height/maxheight, halign/valign, visibility, opacity, radiusx/radiusy.
+    `Watcher` хранит дерево (`live`: handle→{type,name,parent}), сопоставляет цепочку по родителям, применяет на Add и `RefreshAll`.
+  - **Вид «островами»** (упрощённый DockLike из мода Windhawk; исходная тема — `windhawk/taskbar-styler-theme.yaml`): ключ —
+    центровать **сам `Taskbar.TaskbarFrame`** (`width=auto` + `halign=center`) — док сжимается по содержимому и центрируется,
+    не ломая раскладку (сдвигать/растягивать репитер или трей нельзя — трей наезжает на центр). Родной фон прячется
+    (`#BackgroundFill`/`#BackgroundStroke` collapsed), остров центра — на `…TaskbarBackground>Grid` (bg/скругление/рамка),
+    трей-остров — на `#SystemTrayFrameGrid`, кнопки — `TaskListButtonPanel>Border#BackgroundElement cornerRadius`. Полную
+    математику центровки DockLike (живые замеры `DockOffset`/`TrayGap`) не воспроизводил — на этой сборке хватило простого
+    центрирования. Цвета как в прежней теме (#F20C0C0C, рамка #FF3A3A3A). Красные точки-индикаторы, шрифт Departure и логотип
+    Пуска (нужны визуальные состояния `@State`, движок их пока не умеет) — на будущее.
 - **Микшер** (`mixer`): Core Audio через ctypes-vtable (`Audio`, свой STA-поток): общая громкость + сессии по программам (ключ — путь exe
   в нижнем регистре, `system`), пики; значки программ — блобами `{t:'art'}` (`send_blobs`, `ww.blobs`). Страница → `{t:'audio', key, v?, mute?}`.
 - **Переключатели** (`toggles`): `{t:'qs', a, v}` → `App.quick`: mute/vol, тема (реестр + WM_SETTINGCHANGE), питание (оверлеи Win11
