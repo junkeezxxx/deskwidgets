@@ -1326,10 +1326,10 @@ Taskbar.ExperienceToggleButton#LaunchListButton>Taskbar.TaskListButtonPanel>Grid
 #NotifyItemIcon minwidth=28
 SystemTray.ChevronIconView minwidth=28
 // Шрифты CMD (Departure Mono если установлен, иначе Consolas).
-#LabelControl fontfamily=Departure_Mono,Consolas
-#TimeInnerTextBlock fontfamily=Departure_Mono,Consolas foreground=#FFE6E6E6
-#DateInnerTextBlock fontfamily=Departure_Mono,Consolas foreground=#FF8A8A8A
-#LanguageInnerTextBlock>TextBlock#InnerTextBlock fontfamily=Departure_Mono,Consolas
+#LabelControl fontfamily=Departure_Mono,Consolas fontsize=11
+#TimeInnerTextBlock fontfamily=Departure_Mono,Consolas foreground=#FFE6E6E6 fontsize=11
+#DateInnerTextBlock fontfamily=Departure_Mono,Consolas foreground=#FF8A8A8A fontsize=11
+#LanguageInnerTextBlock>TextBlock#InnerTextBlock fontfamily=Departure_Mono,Consolas fontsize=11
 """
 
 

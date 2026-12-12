@@ -152,6 +152,10 @@ static void ApplyProp(winrt::Windows::Foundation::IInspectable const& insp,
             XM::FontFamily ff{fam};
             if (auto t = insp.try_as<XC::TextBlock>()) t.FontFamily(ff);
             else if (auto c = insp.try_as<XC::Control>()) c.FontFamily(ff);
+        } else if (prop == L"fontsize") {
+            double fs = _wtof(val.c_str());
+            if (auto t = insp.try_as<XC::TextBlock>()) t.FontSize(fs);
+            else if (auto c = insp.try_as<XC::Control>()) c.FontSize(fs);
         } else if (prop == L"cornerradius") {
             Thickness t = ParseThickness(val);          // одно число → все углы; четыре → tl,tr,br,bl
             CornerRadius cr{t.Left, t.Top, t.Right, t.Bottom};
