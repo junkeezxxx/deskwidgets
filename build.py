@@ -161,18 +161,39 @@ def source():
     return os.path.join(ROOT, "desktop", "deskwidgets.py")
 
 
+def build_taskbar():
+    """Модуль панели задач dwtaskbar.dll (C++). Нужен компилятор llvm-mingw; нет — берём ранее собранный,
+    нет и его — собираемся без модуля панели (функция просто не включится)."""
+    dll = os.path.join(ROOT, "taskbar", "build", "dwtaskbar.dll")
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "taskbar"))
+        import build_tap
+        build_tap.build()
+    except SystemExit as ex:
+        print(f"> модуль панели задач не собран ({ex}) — беру готовый" if os.path.exists(dll)
+              else f"> модуль панели задач не собран ({ex}) — exe будет без панели задач")
+    except Exception as ex:
+        print(f"> модуль панели задач: {ex}")
+    return dll if os.path.exists(dll) else None
+
+
 def main():
     os.makedirs(BUILD, exist_ok=True)
     src = source()
     ico = os.path.join(BUILD, "deskwidgets.ico")
     print("> иконка…")
     make_ico(ico)
+    print("> модуль панели задач…")
+    tb_dll = build_taskbar()
     print("> PyInstaller…")
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--noconsole",
            "--name", "DeskWidgets", "--icon", ico,
            "--distpath", os.path.join(BUILD, "dist"), "--workpath", os.path.join(BUILD, "work"),
            "--specpath", BUILD, "--paths", ROOT, "--hidden-import", "app", "--hidden-import", "pcdata", "--hidden-import", "compression.zstd",
-           "--add-data", os.path.join(ROOT, "static") + os.pathsep + "static", src]
+           "--add-data", os.path.join(ROOT, "static") + os.pathsep + "static"]
+    if tb_dll:
+        cmd += ["--add-data", tb_dll + os.pathsep + "taskbar"]
+    cmd += [src]
     r = subprocess.run(cmd, cwd=ROOT)
     if r.returncode:
         print("! PyInstaller завершился с ошибкой", r.returncode)

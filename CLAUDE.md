@@ -186,6 +186,20 @@
   (настройщик: `devImgsPicker`, «найти» → `{t:'imgsearch', q}` — поиск картинок Google в браузере; автопоиска нет — у поисковиков
   нет открытого API, а DuckDuckGo/Bing без браузера отвечают защитой от ботов). Программа пишет последний список в `data/devices.json`
   (`/api/devices`; `{t:'devices'}` — опросить сейчас); предпросмотр «Устройств» в настройщике — с настоящими устройствами (`ctx.devs`).
+- **Панель задач без Windhawk** (`taskbar/`, опытно, по умолчанию выкл): программа загружает свою `dwtaskbar.dll` в
+  `explorer.exe` штатным XAML Diagnostics (`InitializeXamlDiagnosticsEx` из `Windows.UI.Xaml.dll` — им же пользуется VS;
+  имя подключения ровно `VisualDiagConnection1`, 3-й арг NULL, 4-й — полный путь к DLL, `CoInitialize` заранее, одно
+  подключение на запуск Проводника). DLL (`dwtaskbar.cpp`, C++/WinRT, собирается llvm-mingw через `taskbar/build_tap.py`;
+  компилятор — `~/tools/llvm-mingw` или `DW_LLVM`, нет — `build.py` берёт готовую `taskbar/build/dwtaskbar.dll` или собирает без
+  модуля) реализует `IObjectWithSite`+`IVisualTreeServiceCallback2`, в `SetSite` берёт `IXamlDiagnostics` и
+  `AdviseVisualTreeChange` (из отдельного потока — иначе ждёт UI-поток), получает дерево панели (`Taskbar.TaskbarFrame`,
+  `Taskbar.TaskbarBackground`, `Taskbar.TaskListButton`, `SystemTray.*`, часы `#TimeInnerTextBlock`…) и меняет свойства
+  (проверено на Opacity). Этап 1 — только надёжная загрузка и подключение (лог `%TEMP%\dwtaskbar.log`); перекраска и свои
+  элементы — дальше. Программа: `taskbar_dll_src`, `explorer_pid`, `inject_taskbar`, `App.watch_taskbar` (раз в 4 с: включено
+  `state["taskbar"]` и Проводник сменил pid → `taskbar_load` в фоновом потоке; >4 загрузок за 90 с → `state["taskbar_crash"]`,
+  сам выключается), `set_taskbar`; копия DLL со своим sha-именем в `%APPDATA%\DeskWidgets\taskbar`. Включение — в трее
+  «Панель задач (опытно)». `build.py` вшивает DLL (`--add-data … taskbar`). Выключение полностью снимает модуль лишь после
+  перезапуска Проводника (`DllCanUnloadNow` = S_FALSE — объекты живут в Проводнике).
 - **Микшер** (`mixer`): Core Audio через ctypes-vtable (`Audio`, свой STA-поток): общая громкость + сессии по программам (ключ — путь exe
   в нижнем регистре, `system`), пики; значки программ — блобами `{t:'art'}` (`send_blobs`, `ww.blobs`). Страница → `{t:'audio', key, v?, mute?}`.
 - **Переключатели** (`toggles`): `{t:'qs', a, v}` → `App.quick`: mute/vol, тема (реестр + WM_SETTINGCHANGE), питание (оверлеи Win11

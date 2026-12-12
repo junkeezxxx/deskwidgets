@@ -1288,6 +1288,55 @@ def pnp_devices():
     return res
 
 
+# ---------------------------------------------------------------- модуль панели задач (dwtaskbar.dll)
+# Своя панель без Windhawk: программа загружает dwtaskbar.dll в explorer.exe штатным интерфейсом
+# XAML Diagnostics (InitializeXamlDiagnosticsEx — им же пользуется Visual Studio). DLL получает дерево
+# элементов панели и меняет его. Этап 1 — только надёжная загрузка и подключение; перекраска и свои
+# элементы — дальше. По умолчанию выключено (state["taskbar"]); при подозрении на падения Проводника
+# модуль сам себя отключает (state["taskbar_crash"]).
+
+_CLSID_DWTAP = "d8e3a1c2-4b7f-4e21-9c3a-7f1b2e5d6a90"
+
+
+def taskbar_dll_src():
+    """Путь к вшитой dwtaskbar.dll (в exe — рядом в HERE/taskbar; из исходника — taskbar/build)."""
+    for p in (os.path.join(HERE, "taskbar", "dwtaskbar.dll"),
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "taskbar", "build", "dwtaskbar.dll")):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def explorer_pid():
+    """pid Проводника, которому принадлежит панель задач (окно Shell_TrayWnd)."""
+    tray = user32.FindWindowW("Shell_TrayWnd", None)
+    if not tray:
+        return 0
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(tray, ctypes.byref(pid))
+    return pid.value
+
+
+def inject_taskbar(pid, dll_path):
+    """Загрузить dwtaskbar.dll в Проводник и подключить к XAML панели. True при S_OK.
+    Выполнять в отдельном STA-потоке (CoInitialize + COM). Подключение одноразовое на запуск Проводника."""
+    try:
+        xaml = ctypes.WinDLL("Windows.UI.Xaml.dll")
+    except OSError:
+        return False
+    f = xaml.InitializeXamlDiagnosticsEx
+    f.restype = ctypes.HRESULT
+    f.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, _GUID, wintypes.LPCWSTR]
+    _ole32.CoInitializeEx(None, 2)
+    for _ in range(6):
+        try:
+            f("VisualDiagConnection1", pid, None, dll_path, _guid(_CLSID_DWTAP), "")
+            return True
+        except OSError:
+            time.sleep(1.0)
+    return False
+
+
 class DeviceWatch:
     """Поток: раз в 45 с собирает устройства и заряд, пока на столе есть виджет «Устройства» (data читает tick_sys)."""
 
@@ -3303,6 +3352,9 @@ class App:
         self.tray = None
         self.minimized = []                # окна, свёрнутые на время редактирования
         self.hidden = False                # «Скрыть виджеты» из трея (кроме виджетов с w.nohide)
+        self.tb_pid = 0                    # Проводник, в который загружен модуль панели (0 — не загружен)
+        self.tb_dll = None                 # копия dwtaskbar.dll в CFG_DIR (готовится при первой загрузке)
+        self.tb_injects = []               # время последних загрузок — защита от цикла падений Проводника
         self.snapping = False
         self.last_sys = None
         self._prev_cpu = cpu_times()
@@ -3384,7 +3436,59 @@ class App:
         self.root.after(4000, self.watch_game)
         self.root.after(30000, self.watch_memory)
         self.root.after(1000, self.watch_alarms)
+        self.root.after(6000, self.watch_taskbar)
         self.check_updates()
+
+    def taskbar_load(self, pid):
+        """Загрузить модуль панели в Проводник pid в отдельном потоке (COM не на потоке Tk)."""
+        if not self.tb_dll:
+            src = taskbar_dll_src()
+            if not src:
+                print("модуль панели: dwtaskbar.dll не найден", file=sys.stderr)
+                return
+            try:                              # копия со своим именем (старую Проводник держит до перезапуска)
+                data = open(src, "rb").read()
+                dst_dir = os.path.join(CFG_DIR, "taskbar")
+                os.makedirs(dst_dir, exist_ok=True)
+                dst = os.path.join(dst_dir, "dwtaskbar-%s.dll" % hashlib.sha1(data).hexdigest()[:10])
+                if not os.path.exists(dst):
+                    with open(dst, "wb") as f:
+                        f.write(data)
+                self.tb_dll = dst
+            except OSError as ex:
+                print("модуль панели: не скопировать dll:", ex, file=sys.stderr)
+                return
+        dll = self.tb_dll
+        threading.Thread(target=lambda: inject_taskbar(pid, dll), daemon=True, name="taskbar").start()
+
+    def watch_taskbar(self):
+        """Раз в 4 с: модуль панели включён и Проводник (пере)запущен → загрузить в него заново.
+        Если Проводник быстро перезапускается снова и снова — вероятно, падает из-за модуля, выключаем."""
+        try:
+            if self.state.get("taskbar") and not self.state.get("taskbar_crash"):
+                pid = explorer_pid()
+                if pid and pid != self.tb_pid:
+                    now = time.time()
+                    self.tb_injects = [t for t in self.tb_injects if now - t < 90] + [now]
+                    if len(self.tb_injects) > 4:        # >4 загрузок за 90 с — цикл падений
+                        self.state["taskbar_crash"] = True
+                        self._write(STATE_PATH, self.state)
+                        print("модуль панели отключён: Проводник перезапускается слишком часто", file=sys.stderr)
+                    else:
+                        self.tb_pid = pid
+                        self.taskbar_load(pid)
+        except Exception as ex:
+            print("watch_taskbar:", ex, file=sys.stderr)
+        self.root.after(4000, self.watch_taskbar)
+
+    def set_taskbar(self, on):
+        """Включить/выключить модуль панели (из настроек/трея)."""
+        self.state["taskbar"] = bool(on)
+        if on:
+            self.state.pop("taskbar_crash", None)
+            self.tb_pid = 0            # заставить watch_taskbar загрузить при ближайшем тике
+            self.tb_injects = []
+        self._write(STATE_PATH, self.state)
 
     def watch_game(self):
         """Раз в 2 с: игра/видео на весь экран → виджеты засыпают (страницы гасят таймеры и анимации, программа не
@@ -4157,8 +4261,10 @@ class App:
                 for p in plist[:9]]
         items += [None,
                   ("item", "(+)", "Показать виджеты", lambda: self.set_hidden(False)) if self.hidden else
-                  ("item", "(-)", "Скрыть виджеты", lambda: self.set_hidden(True)),
-                  ("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
+                  ("item", "(-)", "Скрыть виджеты", lambda: self.set_hidden(True))]
+        if taskbar_dll_src():              # опытная панель задач — только если модуль вшит
+            items.append(("check", "[=]", "Панель задач (опытно)", bool(self.state.get("taskbar")), self.set_taskbar))
+        items += [("check", ">_", "Запуск вместе с Windows", autostart_get(), self.set_autostart),
                   ("item", "(@)", "Перезапустить виджеты", self.rebuild),
                   None,
                   ("item", "[x]", "Выход", self.quit, "danger")]
