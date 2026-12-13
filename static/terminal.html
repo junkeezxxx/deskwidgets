@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DW_TERMINAL</title>
+<link rel="stylesheet" href="/css/widgets.css?v=53">
+<style>
+  :root { --fg: #ffffff; --bg: #000000; --dim: #6a6a6a; --line: #2e2e2e; --hl: #ffffff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+  body { font: 13px/1.35 'Cascadia Mono', ui-monospace, 'Consolas', monospace; padding: 2ch 2ch 5ch; overflow-y: auto;
+         text-transform: uppercase; -webkit-font-smoothing: none; }
+  pre { margin: 0; font: inherit; line-height: 1; }
+  .dim { color: var(--dim); } .hl { color: var(--hl); }
+  a { color: var(--dim); text-decoration: none; } a:hover { color: var(--fg); }
+  .box { border: 1px solid var(--fg); }
+  .row { display: flex; align-items: center; gap: 1ch; white-space: pre; }
+  /* шапка */
+  #logo { color: var(--fg); line-height: 1; margin-bottom: 1.2ch; }
+  #ver { color: var(--dim); margin-bottom: .4ch; }
+  #dev { display: flex; align-items: center; gap: 1ch; margin: 1.2ch 0; }
+  .btn { border: 1px solid var(--fg); padding: 0 1ch; cursor: pointer; color: var(--fg); background: transparent;
+         font: inherit; text-transform: uppercase; }
+  .btn:hover { background: var(--fg); color: var(--bg); }
+  .bat b { font-size: .8em; } .bat .off { color: var(--line); }
+  /* вкладки */
+  #tabs { display: flex; gap: 3ch; margin: 1.6ch 0 2ch; padding-left: 2ch; }
+  .tab { border: 1px solid transparent; padding: 0 1ch; cursor: pointer; }
+  .tab:hover { border-color: var(--fg); }
+  .tab.on { background: var(--fg); color: var(--bg); }
+  /* сетка карточек */
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2ch; padding-left: 2ch;
+          max-width: 1300px; }
+  .card { border: 1px solid var(--line); display: flex; flex-direction: column; cursor: pointer; }
+  .card:hover { border-color: var(--fg); }
+  .card.on { border-color: var(--fg); }
+  .card .ch { display: flex; align-items: center; justify-content: space-between; padding: .4ch 1ch;
+              border-bottom: 1px solid var(--line); }
+  .card.on .ch { background: var(--fg); color: var(--bg); }
+  .card .ch .pick { color: var(--dim); } .card.on .ch .pick { color: var(--bg); }
+  .pv { height: 120px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+        background: #050505; position: relative; }
+  .pv .tp { position: relative; }
+  .leader { flex: 1; overflow: hidden; white-space: nowrap; color: var(--line); }
+  .cf { display: flex; align-items: center; gap: 1ch; padding: .4ch 1ch; border-top: 1px solid var(--line);
+        color: var(--dim); font-size: .85em; }
+  /* нижние панели как в терминале */
+  #foot { position: fixed; left: 2ch; bottom: 0; display: flex; gap: 3ch; align-items: center; }
+  #foot .p { border-top: 1px solid var(--fg); border-left: 1px solid var(--fg); border-right: 1px solid var(--fg);
+             padding: .2ch 1ch; display: flex; gap: 1ch; align-items: center; }
+  #right { position: fixed; right: 2ch; bottom: 0; }
+  #right .p { border-top: 1px solid var(--fg); border-left: 1px solid var(--fg); border-right: 1px solid var(--fg);
+              padding: .2ch 1ch; }
+  .cur { color: var(--fg); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="logo"><pre>  ____   __        __
+ |  _ \  \ \      / /
+ | | | |  \ \ /\ / /
+ | |_| |   \ V  V /
+ |____/    _\_/\_/_____________
+          DESK WIDGETS · TERMINAL</pre></div>
+<div id="ver">DW_TERMINAL V2.0.0 — DESKWIDGETS 2026 · ТЕСТОВАЯ КОНСОЛЬНАЯ ВЕРСИЯ<span class="cur">█</span></div>
+<div class="dim">NAVIGATE WITH MOUSE — SELECT A STYLE OR COLOR, PREVIEWS ARE LIVE</div>
+
+<div id="dev">
+  <button class="btn" title="закрыть">X</button>
+  <span><span class="hl">◆</span> DESKWIDGETS · <span id="dev-stat">LOCAL</span>
+    <span class="bat" id="bat"></span> — V2.0.0</span>
+</div>
+
+<div id="tabs">
+  <div class="tab on" data-t="styles">STYLES</div>
+  <div class="tab" data-t="colors">COLORS</div>
+  <div class="tab" data-t="widgets">WIDGETS</div>
+</div>
+
+<div id="grid"></div>
+
+<div id="foot">
+  <div class="p">HELP ⌃</div>
+  <div class="row"><span class="dim">LANG</span> <span class="hl">RU</span> <span class="dim">EN</span></div>
+  <a href="/">↩ ОБЫЧНЫЙ ВИД</a>
+</div>
+<div id="right"><div class="p">INPUT LOGGER ⌃</div></div>
+
+<script src="/js/core.js?v=53"></script>
+<script src="/js/sets.js?v=53"></script>
+<script>
+'use strict';
+const grid = document.getElementById('grid');
+const previews = [];
+let skin = 'nothing', preset = 'nothing';   // выбранные (прототип: без сохранения)
+
+// батарейка-точки в шапке (декор)
+(function(){ let s='', on=4; for(let i=0;i<5;i++) s+=`<b class="${i<on?'':'off'}">●</b>`; document.getElementById('bat').innerHTML=s; })();
+
+/** смонтировать настоящее превью виджета w в бокс box, масштабируя под его размер */
+function mountPreview(box, w, mskin) {
+  const u = 70, W = w.size[0]*u, H = w.size[1]*u;
+  const bw = box.clientWidth || 210, bh = box.clientHeight || 120;
+  const k = Math.min(bw/W, bh/H, 1);
+  const host = document.createElement('div');
+  host.className = 'tp';
+  host.style.cssText = `width:${W}px;height:${H}px;transform:scale(${k});transform-origin:center`;
+  box.innerHTML = ''; box.append(host);
+  try { previews.push(DW.mount(host, w, {skin: mskin, gap: 3, width: W, height: H, glass: null})); } catch(e){}
+}
+
+function card(title, hint, onName, mountFn, selected) {
+  const d = document.createElement('div');
+  d.className = 'card' + (selected ? ' on' : '');
+  d.innerHTML = `<div class="ch"><b>[ ${title} ]</b><span class="pick">${selected?'&lt;&lt;ВЫБРАНО&gt;&gt;':'&lt; выбрать &gt;'}</span></div>`
+    + `<div class="pv"></div>`
+    + `<div class="cf"><span>${onName}</span><span class="leader"> ${'.'.repeat(60)}</span><span class="hl">${hint}</span></div>`;
+  grid.append(d);
+  const pv = d.querySelector('.pv');
+  requestAnimationFrame(() => mountFn(pv));
+  return d;
+}
+
+function clearPreviews(){ for(const p of previews) { try{p.destroy();}catch(e){} } previews.length=0; grid.innerHTML=''; }
+
+function showStyles() {
+  clearPreviews();
+  for (const [k, sk] of Object.entries(DW.SKINS)) {
+    const st = DW.applySkinStyle(k);
+    const w = {id:'s'+k, kind:'clock', size:[4,2], style: st, opt:{seconds:false}};
+    const d = card(sk.name, DW.SETS[k] ? 'НАБОР' : 'СТИЛЬ', (sk.hint||'').toUpperCase(), pv => mountPreview(pv, w, k), k===skin);
+    d.onclick = () => { skin=k; showStyles(); };
+  }
+}
+function showColors() {
+  clearPreviews();
+  const base = DW.applySkinStyle(skin);
+  for (const [k, p] of Object.entries(DW.PRESETS)) {
+    if (p.hidden) continue;
+    const w = {id:'c'+k, kind:'clock', size:[4,2], style: Object.assign({}, base, {preset:k, colors:{}}), opt:{seconds:false}};
+    const d = card(p.name, (p.card||'').toUpperCase(), 'PRESET='+k.toUpperCase(), pv => mountPreview(pv, w, skin), k===preset);
+    d.onclick = () => { preset=k; showColors(); };
+  }
+}
+function showWidgets() {
+  clearPreviews();
+  const st = DW.applySkinStyle(skin);
+  for (const [k, K] of Object.entries(DW.KINDS)) {
+    if (k==='photo' || k==='web') continue;
+    const sz = (K.def && K.def.slice()) || [2,2];
+    const w = {id:'w'+k, kind:k, size: sz[0]>4?[4,2]:sz, style: st, opt:{}};
+    card((K.title||k).toUpperCase(), (sz.join('×')), 'KIND='+k.toUpperCase(), pv => mountPreview(pv, w, skin), false);
+  }
+}
+
+const views = {styles: showStyles, colors: showColors, widgets: showWidgets};
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x===t));
+  views[t.dataset.t]();
+});
+showStyles();
+</script>
+</body>
+</html>
