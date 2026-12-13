@@ -1248,7 +1248,7 @@ function buildEditor(E, w, ed) {
   addRow(f3, 'Шрифт', font);
   addRow(f3, 'Скругление', range(0, 40, st.radius, v => v + ' px', v => { st.radius = v; changed(); }));
   addRow(f3, 'Непрозрачность', range(30, 100, Math.round(st.opacity * 100), v => v + ' %', v => { st.opacity = v / 100; changed(); }));
-  addRow(f3, 'Жидкое стекло', sw(!!st.glass || st.preset === 'glass', v => { st.glass = v; if (!v && st.preset === 'glass') st.preset = 'ios'; changed(true); }));
+  addRow(f3, 'Жидкое стекло', sw(!!st.glass || st.preset === 'glass', v => { st.glass = v; if (!v && st.preset === 'glass') st.preset = 'nothing'; changed(true); }));
   addRow(f3, 'Рамка и уголки', sw(st.frame !== false, v => { st.frame = v; changed(); }));
   addRow(f3, 'Прозрачный фон', sw(!!st.transparent, v => { st.transparent = v; changed(); }));
   c3.append(f3);

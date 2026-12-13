@@ -21,10 +21,7 @@ const PRESETS = {
   cmd_light: {name: 'CMD светлый', card: '#f2f2f2', fg: '#0c0c0c', sub: '#6a6a6a', accent: '#0c0c0c', note: '#0c0c0c'},
   nothing:  {name: 'Nothing',   card: '#161616', fg: '#ffffff', sub: '#8a8a8a', accent: '#d71921', note: '#ffffff', red: '#d71921'},
   nothing_light: {name: 'Nothing светл.', card: '#f2f2f2', fg: '#111111', sub: '#7a7a7a', accent: '#d71921', note: '#111111', red: '#d71921'},
-  ios:      {name: 'iOS',       card: '#1c1c1e', fg: '#ffffff', sub: '#8e8e93', accent: '#0a84ff', note: '#ffd60a', red: '#ff453a'},
-  ios_light: {name: 'iOS светлый', card: '#ffffff', fg: '#000000', sub: '#8e8e93', accent: '#007aff', note: '#ff9f0a', red: '#ff3b30'},
   glass:    {name: 'Стекло',    card: '#ffffff', fg: '#ffffff', sub: '#e4e9f2', accent: '#ffffff', note: '#ffd60a', red: '#ff453a'},
-  ios_blue: {name: 'iOS погода', card: '#2f6fd0', fg: '#ffffff', sub: '#cfe0ff', accent: '#ffffff', note: '#ffd60a', red: '#ff453a'},
   purple:   {name: 'Фиолетовый', card: '#2a1747', fg: '#f3e9ff', sub: '#b39ad6', accent: '#bf5af2', note: '#ff9ff3', hidden: true},
   mint:     {name: 'Мята',      card: '#e3f6ef', fg: '#0d3b2e', sub: '#4f7d6e', accent: '#00a37a', note: '#00a37a', hidden: true},
   sunset:   {name: 'Закат',     card: '#3b1d1a', fg: '#fff1e6', sub: '#d5a38f', accent: '#ff9f0a', note: '#ffcc00', hidden: true},
@@ -32,8 +29,8 @@ const PRESETS = {
 };
 // Тёмная тема ↔ светлая — для «как в Windows» (системная тема приложений).
 const TO_LIGHT = {vibe: 'light', terminal: 'light', midnight: 'light', dark: 'light', amoled: 'light', amber: 'paper',
-                  cmd: 'cmd_light', nothing: 'nothing_light', ios: 'ios_light', purple: 'rose', sunset: 'paper'};
-const TO_DARK = {light: 'vibe', paper: 'amber', cmd_light: 'cmd', nothing_light: 'nothing', ios_light: 'ios', rose: 'purple',
+                  cmd: 'cmd_light', nothing: 'nothing_light', purple: 'rose', sunset: 'paper'};
+const TO_DARK = {light: 'vibe', paper: 'amber', cmd_light: 'cmd', nothing_light: 'nothing', rose: 'purple',
                  mint: 'terminal'};
 // Глобальные стили: меняют не только цвета, но и то, КАК рисуются виджеты. tags — для фильтра в настройщике.
 const SKINS = {
@@ -44,11 +41,7 @@ const SKINS = {
   nothing: {name: 'Nothing OS', hint: 'свой набор: точечные цифры, графики из точек, красная точка', tags: ['dark', 'dots'],
             style: {preset: 'nothing', font: null, radius: 26, frame: false}, kind_preset: {},
             opt: {'bigdate.font': 'dots', 'calendar.past': true}},
-  ios:     {name: 'iOS', hint: 'крупный шрифт, кольца', tags: ['dark', 'round'],
-            style: {preset: 'ios', font: 'sans', radius: 26, frame: false}, kind_preset: {weather: 'ios_blue'},
-            opt: {'clock.digits': 'analog', 'system.bars': 'capsule', 'calendar.past': false}},
 };
-SKINS.ios.opt['progress.bars'] = 'capsule';
 /** Свои наборы виджетов у стилей: SETS[skin][kind] = {render(W), options?, sizes?} — заполняет sets.js.
     Нет своего — рисуется общий виджет (R[kind]) в цветах стиля. */
 const SETS = {};
@@ -77,7 +70,7 @@ const FACES = [['face_date', 'циферблат: дата'], ['face_scallop', '
   ['face_minimal', 'минимализм'], ['face_radar', 'радар']];
 
 const BARS = ['choice', 'bars', 'Вид полос', 'ascii', [['ascii', '#####.....'], ['block', '█████░░░░░'], ['pipe', '|||||·····'],
-  ['pill', 'пилюля (Nothing)'], ['capsule', 'капсула (iOS)']]];
+  ['pill', 'пилюля (Nothing)'], ['capsule', 'капсула']]];
 // Виды виджетов: размеры в ячейках (колонки × ряды), «эталонный» размер карточки для масштаба шрифтов
 // (ref — обычный, refc — узкий 2×N) и параметры для настройщика: [тип, ключ, подпись, по умолчанию, варианты].
 const KINDS = {
@@ -86,7 +79,7 @@ const KINDS = {
     options: [
       ['choice', 'digits', 'Цифры', 'tiles', [['tiles', 'плитки'], ['serif', 'с засечками'], ['dots', 'мелкие точки'],
         ['thin', 'тонкие цифры'],
-        ['sans', 'крупный шрифт (iOS)'], ['analog', 'стрелочные (iOS)'], ['plain', 'обычным шрифтом'],
+        ['sans', 'крупный шрифт'], ['analog', 'стрелочные'], ['plain', 'обычным шрифтом'],
         ['segment', 'LED-сегменты'], ['flip', 'перекидные карточки'], ['neon', 'неон'], ['outline', 'контур'],
         ['binary', 'двоичные'], ['words', 'словами']].concat(FACES)],
       ['choice', 'colon', 'Двоеточие', 'auto', [['auto', 'авто'], ['on', 'показывать'], ['off', 'скрыть']]],
@@ -373,7 +366,7 @@ async function searchPlaces(q) {
     label: [x.name, x.admin1, x.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ')}));
 }
 
-/** Значок погоды линиями (SVG 64×64). P: цвета солнца, облака, капель; fill — залитые (iOS). */
+/** Значок погоды линиями (SVG 64×64). P: цвета солнца, облака, капель; fill — залитые. */
 function wxIcon(k, P) {
   const sw = 'stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"';
   const cloud = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M18 46h28a10 10 0 0 0 1-20 15 15 0 0 0-28-4 12 12 0 0 0-1 24z" fill="${P.fill ? P.cl : 'none'}" stroke="${P.cl}" ${sw}/>`;
@@ -2473,7 +2466,7 @@ function lookOf(cfg, sys) {
 }
 function mount(host, w, ctx = {}) {
   // cmd рисуется как ascii (плюс свой класс .cmd); «жидкое стекло» — настройка оформления (st.glass)
-  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : ctx.skin === 'glass' ? 'ios' : 'ascii'), skin = skinKey === 'cmd' ? 'ascii' : skinKey;
+  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : ctx.skin === 'glass' ? 'nothing' : 'ascii'), skin = skinKey === 'cmd' ? 'ascii' : skinKey;
   const K = KINDS[w.kind] || KINDS.notes;
   let st = Object.assign({}, DEFAULT_STYLE, w.style || {});
   // общий вид: тема как в Windows (светлая/тёмная пара пресета) и акцентный цвет для всех виджетов
@@ -2502,8 +2495,8 @@ function mount(host, w, ctx = {}) {
   const transparent = !glass && !!st.transparent && !ctx.editing;
   if (transparent) { t.solid = t.card; for (const k of ['sub', 'dim', 'note', 'art']) t[k] = t.fg; }
   let font = st.font;
-  const fontCss = !font || font === 'sans' ? (skin === 'ios' ? SANS : MONO) : `'${font}'`;
-  const mono = isMono(font) ? `'${font}',${MONO}` : skin === 'ios' ? SANS : MONO;
+  const fontCss = !font ? MONO : font === 'sans' ? SANS : `'${font}'`;
+  const mono = isMono(font) ? `'${font}',${MONO}` : font === 'sans' ? SANS : MONO;
   const radius = K.round ? Math.min(cw, ch) / 2 : Math.min(st.radius, cw / 2, ch / 2);
 
   const card = el('div', `dw ${skin}${set ? ' set-' + skinKey : ''}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''}${skinKey === 'cmd' && !K.bare ? ' cmd' : ''} k-${w.kind}`);   // у фото (bare) углы — только своё скругление
@@ -2525,7 +2518,7 @@ function mount(host, w, ctx = {}) {
   const W = {w, ctx, skin, skinKey, t, st, card, body, cols, rows, compact, f, transparent, glass, now, w0: cw, h0: ch,
     iw: cw - 2 * pad, ih: ch - 2 * pad, cw: 0,
     opt: key => opt(w, key, skinKey),
-    dtext: s => skin === 'nothing' ? String(s).toUpperCase() : skin === 'ios' ? String(s).replace(/(^|\n)(.)/g, (m, a, b) => a + b.toUpperCase()) : String(s)};
+    dtext: s => skin === 'nothing' ? String(s).toUpperCase() : String(s)};
   // ширина символа моноширинного шрифта подписей — для полос из символов
   const probe = el('span', 'probe', '0000000000');
   card.append(probe);
@@ -2744,9 +2737,9 @@ function setWidgetSkin(w, key, cfg) {
 function migrate(cfg) {
   cfg = cfg || defaultConfig();
   cfg.widgets = (cfg.widgets || []).filter(w => KINDS[w.kind] || w.kind === 'web');
-  if (cfg.skin === 'glass') cfg.skin = 'ios';     // стиля Liquid Glass больше нет — стекло осталось настройкой виджета
+  if (cfg.skin === 'glass' || cfg.skin === 'ios') cfg.skin = 'nothing';  // стилей Liquid Glass и iOS больше нет; стекло — настройка виджета
   for (const w of cfg.widgets) {
-    if (w.skin === 'glass') w.skin = 'ios';
+    if (w.skin === 'glass' || w.skin === 'ios') w.skin = 'nothing';
     if (w.kind === 'photo') delete w.skin;
     if (w.kind === 'web' && w.opt && w.opt.page && w.opt.page !== 'custom' && KINDS[w.opt.page]) { w.kind = w.opt.page; delete w.opt.page; }
     w.opt = w.opt || {};

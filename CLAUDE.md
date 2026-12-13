@@ -107,7 +107,7 @@
   нет; GET — список для настройщика; файл `data/desk/<uid>.apps.json`), `desk/appicons` (PUT `{icons:{sha1: base64 png}}`,
   sha1 проверяется), `appicon/<sha1>.png` — значок без входа (`data/appicons/`, общий для всех). Фото, на которые не ссылается конфиг, удаляются при PUT конфига (`pics_gc`, старше 10 мин).
   Статика с `Cache-Control: no-cache`.
-- `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/cmd/nothing/ios (Liquid Glass — не стиль, а настройка `style.glass`; старый `skin:'glass'` → ios), `FACES`, цифры `D3/D7`, `ART`,
+- `static/js/core.js` — модуль `DW`: данные (`PRESETS`, `SKINS` ascii/cmd/nothing (стиль iOS удалён; Liquid Glass — не стиль, а настройка `style.glass`; старые `skin:'glass'`/`'ios'` → nothing), `FACES`, цифры `D3/D7`, `ART`,
   `WEATHER`, `KINDS` — clock/weather/system/calendar/notes/web/countdown/world/moon/progress/timer/wround/bigdate/uptime/battery (последние пять — «точечные», по мотивам Nothing Widgets; `round` — круглая карточка; точечный текст `dotSvg`, погода точками `wxDot`; таймер хранит состояние в localStorage); `folder` — папка приложений как на телефоне (`opt.apps = [{id,name,ic}]`, сетка значков
   подбирается под размер, не влезло — «+k»; заголовок/«+k» раскрывают все значки поверх карточки; нажатие →
   `ctx.onLaunch(app)`; выбор в настройщике — `appsPicker` в `app.js`, сам просит ПК прислать список, если он старше 10 мин);
