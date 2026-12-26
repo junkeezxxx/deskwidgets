@@ -1,0 +1,70 @@
+# Сборка на Windows. Ветка claude/** — только пробная сборка и проверка запуска; тег vX.Y.Z — ещё и публикация релиза
+# (описание релиза — текст аннотированного тега). Локально то же делает release.py.
+name: release
+on:
+  push:
+    tags: ['v*']
+    branches: ['claude/**']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install pyinstaller
+      - name: Тег совпадает с VERSION
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "v$(python -c 'import sys; sys.path.insert(0, "installer"); import build_setup; print(build_setup.version())')" = "$GITHUB_REF_NAME"
+      - run: python build.py --no-run
+      - run: python installer/build_setup.py
+      - name: Программа запускается
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $p = Start-Process .\DeskWidgets.exe -PassThru
+          $me = $null
+          foreach ($i in 1..45) { Start-Sleep 2; try { $me = Invoke-RestMethod http://127.0.0.1:47615/api/me; break } catch {} }
+          Start-Sleep 20
+          $core = (Invoke-WebRequest http://127.0.0.1:47615/js/core.js -UseBasicParsing).Content
+          $cfg = Invoke-RestMethod http://127.0.0.1:47615/api/config
+          Write-Host "me: $($me | ConvertTo-Json -Compress)"
+          Write-Host "skin: $($cfg.cfg.skin), widgets: $($cfg.cfg.widgets.Count), exited: $($p.HasExited)"
+          Write-Host '--- log.txt'; Get-Content "$env:APPDATA\DeskWidgets\log.txt" -Encoding utf8 -ErrorAction SilentlyContinue
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$pwd\screen.png")
+          if (-not $me.local -or $p.HasExited -or $core -notmatch 'b_ultra' -or $cfg.cfg.skin -ne 'nothing') { throw 'программа не поднялась как надо' }
+          taskkill /IM DeskWidgets.exe /F /T | Out-Null; exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: setup
+          path: |
+            DeskWidgets-Setup.exe
+            screen.png
+          retention-days: 7
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+          gh release create "$GITHUB_REF_NAME" DeskWidgets-Setup.exe --verify-tag --title "DeskWidgets ${GITHUB_REF_NAME#v}" --notes-file notes.txt
