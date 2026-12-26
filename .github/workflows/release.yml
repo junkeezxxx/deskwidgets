@@ -1,5 +1,5 @@
 # Сборка на Windows. Ветка claude/** — только пробная сборка и проверка запуска; тег vX.Y.Z — ещё и публикация релиза
-# (описание релиза — текст аннотированного тега). Локально то же делает release.py.
+# (релиз уже создан на сайте — к нему прикладывается установщик, иначе описание — текст аннотированного тега). Локально то же делает release.py.
 name: release
 on:
   push:
@@ -65,6 +65,10 @@ jobs:
         with:
           name: setup
       - run: |
-          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
-          gh release create "$GITHUB_REF_NAME" DeskWidgets-Setup.exe --verify-tag --title "DeskWidgets ${GITHUB_REF_NAME#v}" --notes-file notes.txt
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then      # релиз создан на сайте — приложить установщик
+            gh release upload "$GITHUB_REF_NAME" DeskWidgets-Setup.exe --clobber
+          else
+            git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+            gh release create "$GITHUB_REF_NAME" DeskWidgets-Setup.exe --verify-tag --title "DeskWidgets ${GITHUB_REF_NAME#v}" --notes-file notes.txt
+          fi

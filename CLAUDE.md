@@ -164,6 +164,8 @@
   закрывает программу флагом `quit` и запускает новую. Выпуск: поднять `VERSION`, закоммитить, `python release.py "что нового; ещё"`
   (собирает exe и установщик, `gh release create vX.Y.Z`; `--draft` — черновик). Тест установщика: `DW_SETUP_DRY=1`
   (+ `DW_SETUP_DIR`) — без реестра/ярлыков и не в настоящую папку.
+  Без ПК: `.github/workflows/release.yml` — тег `vX.Y.Z` (или новый релиз на сайте GitHub) собирает установщик на Windows, проверяет запуск и
+  прикладывает к релизу; пуш в `claude/**` — та же сборка без публикации.
 - `build.py` — PyInstaller `--onefile --noconsole`, иконка рисуется сама; рабочие файлы в `build/`.
 - `Собрать exe.bat` (CRLF, `chcp 65001`) — сборка. Запуск из исходника: `python desktop/deskwidgets.py`.
 - Часы: цифры (`opt.digits`) — matrix ascii/block/tiles/bubbles/dots, текстом thin/sans/serif/plain, а также
