@@ -123,7 +123,7 @@
 .dw .cal .w{color:var(--sub);font-size:.85em} .dw .cal .we{color:var(--accent)} .dw .cal .past{color:var(--dim)}
 .dw .cal .d{width:1.95em;height:1.95em;display:flex;align-items:center;justify-content:center;border-radius:50%}
 .dw.ascii .cal .today{background:var(--accent);color:var(--solid);border-radius:3px;font-weight:700}
-.dw.nothing .cal .today{background:var(--red);color:#fff;font-weight:600}
+.dw.nothing .cal .today{background:var(--red);color:var(--on);font-weight:600}
 .dw .big{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
 .dw .big .wd{font:600 .82em var(--sans);color:var(--red);text-transform:uppercase;white-space:nowrap;overflow:hidden}
 .dw.ascii .big .wd{font:.78em var(--mono);color:var(--accent)}
@@ -135,7 +135,7 @@
 .dw .tx{flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--fg);caret-color:var(--accent);
   font-family:var(--mono);line-height:1.45;margin-top:.15em;user-select:text;cursor:text;min-height:0}
 .dw .tx[readonly]{cursor:default}
-.dw .tx::selection{background:var(--accent);color:#fff}
+.dw .tx::selection{background:var(--accent);color:var(--solid)}
 .dw .tx::-webkit-scrollbar{width:4px} .dw .tx::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
 
 /* сайт */
@@ -549,7 +549,7 @@
 .dw .rt-r span{font:600 .72em var(--mono);min-width:4.2em} .dw .rt-r span i{font-style:normal;color:var(--sub);font-weight:400}
 .dw .rt-r b{font-weight:650;font-variant-numeric:tabular-nums;margin-left:auto} .dw .rt-r b small{font-size:.7em;color:var(--sub);margin-left:.15em;font-weight:400}
 .dw .rt-r em{font:normal .66em var(--mono);color:var(--sub);min-width:4.4em;text-align:right}
-.dw .rt-r em.up{color:#30d158} .dw .rt-r em.dn{color:var(--red)}
+.dw .rt-r em.up{color:var(--up)} .dw .rt-r em.dn{color:var(--red)}
 .dw .rt.big .rt-r{flex-wrap:wrap} .dw .rt.big .rt-r b{font-size:2em;margin-left:0;flex-basis:100%;order:2}
 .dw .rt.big .rt-r em{order:1;margin-left:auto}
 .dw .rt.one{justify-content:center}

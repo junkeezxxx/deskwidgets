@@ -1,4 +1,4 @@
-/* DeskWidgets — настройщик. Палитра и элементы — как у сайта VIBE STORE Helper; интерфейс моноширинный (ASCII). */
+/* DeskWidgets — настройщик. Интерфейс моноширинный (ASCII). */
 :root {
   /* по умолчанию — как окно cmd: чёрный фон, серый текст, без скруглений; выделение — инверсией */
   --bg: #0c0c0c; --side: #0c0c0c; --card: #0c0c0c; --card-2: #151515; --field: #000000;
@@ -378,7 +378,7 @@ html[data-theme=departure] { --on-accent: #000; }
 #toast, input, select, .pv, .pill, .li .g, .ed-top .g, .panel .ph .g, .kind .g, .menu, .menu div, .ap-chip, .ap-app,
 .ap-chosen, .szgrid i, .empty, .photo-pick, .auth-box, .link-box, .link-hint, .tab, .sw, .sw::after { border-radius: 0 !important; }
 h1 { font-size: 15px; font-weight: 700; margin-bottom: 14px; }
-h1::before { content: "C:\DeskWidgets"; color: var(--muted); font-weight: 400; }
+h1::before { content: "C:\\DeskWidgets"; color: var(--muted); font-weight: 400; }
 .cap { font-size: 11.5px; }
 .btn { font-size: 12px; padding: 6px 12px; font-weight: 600; }
 .btn.blue, .sw.on::after { color: var(--on-accent); }

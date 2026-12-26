@@ -8,39 +8,74 @@
 const DW = (() => {
 
 // ------------------------------------------------------------------ темы и стили
+/* g — группа для фильтра в настройщике: dark, light, bright (яркий фон), neon (тёмный фон, светящийся текст). */
 const PRESETS = {
-  vibe:     {name: 'VIBE',      card: '#0f131a', fg: '#e6eaf2', sub: '#7d889b', accent: '#5a86e0', note: '#8fb0f0'},
-  terminal: {name: 'Терминал',  card: '#0a0f0c', fg: '#cfe8d5', sub: '#6f8a76', accent: '#5fbf7f', note: '#8fcf9c'},
-  amber:    {name: 'Янтарь',    card: '#110d08', fg: '#f0dcb4', sub: '#978462', accent: '#e3b35a', note: '#e3b35a'},
-  midnight: {name: 'Полночь',   card: '#0d1626', fg: '#e1e8f5', sub: '#7f8fae', accent: '#4f7fd9', note: '#8fb0f0'},
-  dark:     {name: 'Графит',    card: '#17181b', fg: '#ececec', sub: '#8b8d93', accent: '#9aa4b5', note: '#c9ced8'},
-  amoled:   {name: 'AMOLED',    card: '#000000', fg: '#f2f2f2', sub: '#7c7c80', accent: '#5a86e0', note: '#8fb0f0'},
-  light:    {name: 'Светлый',   card: '#f1f2f4', fg: '#16181d', sub: '#6b707a', accent: '#3d63b8', note: '#3d63b8'},
-  paper:    {name: 'Бумага',    card: '#ece8df', fg: '#2a2722', sub: '#7a7368', accent: '#8a6a3a', note: '#8a6a3a'},
-  cmd:      {name: 'CMD',       card: '#0c0c0c', fg: '#cccccc', sub: '#767676', accent: '#f2f2f2', note: '#cccccc'},
-  cmd_light: {name: 'CMD светлый', card: '#f2f2f2', fg: '#0c0c0c', sub: '#6a6a6a', accent: '#0c0c0c', note: '#0c0c0c'},
-  nothing:  {name: 'Nothing',   card: '#161616', fg: '#ffffff', sub: '#8a8a8a', accent: '#d71921', note: '#ffffff', red: '#d71921'},
-  nothing_light: {name: 'Nothing светл.', card: '#f2f2f2', fg: '#111111', sub: '#7a7a7a', accent: '#d71921', note: '#111111', red: '#d71921'},
-  glass:    {name: 'Стекло',    card: '#ffffff', fg: '#ffffff', sub: '#e4e9f2', accent: '#ffffff', note: '#ffd60a', red: '#ff453a'},
-  purple:   {name: 'Фиолетовый', card: '#2a1747', fg: '#f3e9ff', sub: '#b39ad6', accent: '#bf5af2', note: '#ff9ff3', hidden: true},
-  mint:     {name: 'Мята',      card: '#e3f6ef', fg: '#0d3b2e', sub: '#4f7d6e', accent: '#00a37a', note: '#00a37a', hidden: true},
-  sunset:   {name: 'Закат',     card: '#3b1d1a', fg: '#fff1e6', sub: '#d5a38f', accent: '#ff9f0a', note: '#ffcc00', hidden: true},
-  rose:     {name: 'Розовый',   card: '#fde7ee', fg: '#4a1427', sub: '#9c6577', accent: '#ff2d55', note: '#ff2d55', hidden: true},
+  nothing:       {g: 'dark', name: 'Nothing', card: '#161616', fg: '#ffffff', sub: '#8a8a8a', accent: '#d71921', note: '#ffffff', red: '#d71921'},
+  nothing_light: {g: 'light', name: 'Nothing светл.', card: '#f2f2f2', fg: '#111111', sub: '#6e6e6e', accent: '#d71921', note: '#111111', red: '#d71921'},
+  // тёмные
+  dark:          {g: 'dark', name: 'Графит', card: '#17181b', fg: '#ececec', sub: '#8b8d93', accent: '#9aa4b5', note: '#c9ced8'},
+  amoled:        {g: 'dark', name: 'AMOLED', card: '#000000', fg: '#f2f2f2', sub: '#7c7c80', accent: '#5a86e0', note: '#8fb0f0'},
+  cmd:           {g: 'dark', name: 'CMD', card: '#0c0c0c', fg: '#cccccc', sub: '#7c7c7c', accent: '#f2f2f2', note: '#cccccc'},
+  midnight:      {g: 'dark', name: 'Полночь', card: '#0d1626', fg: '#e1e8f5', sub: '#7f8fae', accent: '#4f7fd9', note: '#8fb0f0'},
+  terminal:      {g: 'dark', name: 'Терминал', card: '#0a0f0c', fg: '#cfe8d5', sub: '#6f8a76', accent: '#5fbf7f', note: '#8fcf9c'},
+  amber:         {g: 'dark', name: 'Янтарь', card: '#110d08', fg: '#f0dcb4', sub: '#978462', accent: '#e3b35a', note: '#e3b35a'},
+  ocean:         {g: 'dark', name: 'Океан', card: '#06283d', fg: '#e3f4fb', sub: '#83aec2', accent: '#2ec4e6', note: '#9be3f5'},
+  forest:        {g: 'dark', name: 'Лес', card: '#12291d', fg: '#e6f3e8', sub: '#8aab93', accent: '#7ed957', note: '#b9e8a5'},
+  wine:          {g: 'dark', name: 'Вино', card: '#33101d', fg: '#fbe6ec', sub: '#c08f9e', accent: '#ff5c7a', note: '#ffb0bf'},
+  coffee:        {g: 'dark', name: 'Кофе', card: '#2a1d15', fg: '#f6e9dc', sub: '#b3967f', accent: '#e59a55', note: '#f0c498'},
+  purple:        {g: 'dark', name: 'Фиолетовый', card: '#2a1747', fg: '#f3e9ff', sub: '#b39ad6', accent: '#bf5af2', note: '#ff9ff3'},
+  sunset:        {g: 'dark', name: 'Закат', card: '#3b1d1a', fg: '#fff1e6', sub: '#d5a38f', accent: '#ff9f0a', note: '#ffcc00'},
+  // светлые
+  light:         {g: 'light', name: 'Светлый', card: '#f1f2f4', fg: '#16181d', sub: '#646973', accent: '#3d63b8', note: '#3d63b8'},
+  cmd_light:     {g: 'light', name: 'CMD светлый', card: '#f2f2f2', fg: '#0c0c0c', sub: '#6a6a6a', accent: '#0c0c0c', note: '#0c0c0c'},
+  paper:         {g: 'light', name: 'Бумага', card: '#ece8df', fg: '#2a2722', sub: '#6e675d', accent: '#8a6a3a', note: '#8a6a3a'},
+  mint:          {g: 'light', name: 'Мята', card: '#d8f5e9', fg: '#0d3b2e', sub: '#41705f', accent: '#008060', note: '#008060'},
+  sky:           {g: 'light', name: 'Небо', card: '#d9ecff', fg: '#0c2b4a', sub: '#476a8c', accent: '#0a6cd6', note: '#0a6cd6'},
+  lavender:      {g: 'light', name: 'Лаванда', card: '#e8e0ff', fg: '#2a1a55', sub: '#66588f', accent: '#7440e0', note: '#7440e0'},
+  rose:          {g: 'light', name: 'Розовый', card: '#fde0ea', fg: '#4a1427', sub: '#8d5467', accent: '#d81b4f', note: '#d81b4f'},
+  peach:         {g: 'light', name: 'Персик', card: '#ffe3d1', fg: '#47200c', sub: '#8a5a41', accent: '#cc4a0c', note: '#cc4a0c'},
+  lemon:         {g: 'light', name: 'Лимонад', card: '#fff6bf', fg: '#3a3000', sub: '#746617', accent: '#a35c00', note: '#a35c00'},
+  // яркие: сочный фон на всю карточку
+  b_red:         {g: 'bright', name: 'Алый', card: '#d71921', fg: '#ffffff', sub: '#ffecec', accent: '#ffe45c', note: '#ffffff'},
+  b_coral:       {g: 'bright', name: 'Коралл', card: '#ff6b57', fg: '#2b0703', sub: '#54160d', accent: '#5a0096', note: '#2b0703'},
+  b_orange:      {g: 'bright', name: 'Апельсин', card: '#ff8a00', fg: '#241200', sub: '#4d2800', accent: '#a8001c', note: '#241200'},
+  b_yellow:      {g: 'bright', name: 'Жёлтый', card: '#ffd400', fg: '#1a1600', sub: '#574a00', accent: '#c81400', note: '#1a1600'},
+  b_lime:        {g: 'bright', name: 'Лайм', card: '#b8f000', fg: '#141c00', sub: '#435700', accent: '#6a00d6', note: '#141c00'},
+  b_green:       {g: 'bright', name: 'Зелёный', card: '#00c853', fg: '#00210d', sub: '#00401a', accent: '#5200c2', note: '#00210d'},
+  b_teal:        {g: 'bright', name: 'Бирюза', card: '#00c9b7', fg: '#00231f', sub: '#00453f', accent: '#8a00b8', note: '#00231f'},
+  b_cyan:        {g: 'bright', name: 'Голубой', card: '#35c3ff', fg: '#00202e', sub: '#004461', accent: '#b3003c', note: '#00202e'},
+  b_blue:        {g: 'bright', name: 'Синий', card: '#0a5cff', fg: '#ffffff', sub: '#e6efff', accent: '#ffe14a', note: '#ffffff'},
+  b_ultra:       {g: 'bright', name: 'Ультрамарин', card: '#3a1cff', fg: '#ffffff', sub: '#dad5ff', accent: '#5dffc4', note: '#ffffff'},
+  b_violet:      {g: 'bright', name: 'Фиалка', card: '#8a2be2', fg: '#ffffff', sub: '#f0dfff', accent: '#ffe14a', note: '#ffffff'},
+  b_fuchsia:     {g: 'bright', name: 'Фуксия', card: '#d4009a', fg: '#ffffff', sub: '#fff0fa', accent: '#ffe95c', note: '#ffffff'},
+  b_pink:        {g: 'bright', name: 'Барби', card: '#ff5fa8', fg: '#2e0016', sub: '#57042e', accent: '#5500b3', note: '#2e0016'},
+  // неоновые: тёмный фон, светящиеся цифры и текст
+  n_lime:        {g: 'neon', name: 'Неон лайм', card: '#0b0d08', fg: '#b6ff00', sub: '#86a63f', accent: '#ffffff', note: '#b6ff00'},
+  n_green:       {g: 'neon', name: 'Неон зелёный', card: '#060d09', fg: '#00ff85', sub: '#3fa673', accent: '#ffffff', note: '#00ff85'},
+  n_cyan:        {g: 'neon', name: 'Неон голубой', card: '#060c10', fg: '#00e5ff', sub: '#3f98a6', accent: '#ff2e93', note: '#00e5ff'},
+  n_blue:        {g: 'neon', name: 'Неон синий', card: '#070a14', fg: '#5c93ff', sub: '#6a80b8', accent: '#00ffc8', note: '#5c93ff'},
+  n_violet:      {g: 'neon', name: 'Неон фиолетовый', card: '#0c0714', fg: '#bb7bff', sub: '#8f6bb8', accent: '#ffe600', note: '#bb7bff'},
+  n_pink:        {g: 'neon', name: 'Неон розовый', card: '#12060d', fg: '#ff4fa3', sub: '#b0628a', accent: '#00e5ff', note: '#ff4fa3'},
+  n_orange:      {g: 'neon', name: 'Неон оранжевый', card: '#110904', fg: '#ff7a1a', sub: '#b0714a', accent: '#ffe600', note: '#ff7a1a'},
+  n_yellow:      {g: 'neon', name: 'Неон жёлтый', card: '#0e0d05', fg: '#ffe600', sub: '#a3963f', accent: '#ff3b30', note: '#ffe600'},
+  n_cyber:       {g: 'neon', name: 'Киберпанк', card: '#1a0b2e', fg: '#00f0ff', sub: '#7f8fd0', accent: '#ff2bd6', note: '#00f0ff'},
+  n_synth:       {g: 'neon', name: 'Синтвейв', card: '#241046', fg: '#ff7af5', sub: '#b795dd', accent: '#ffd319', note: '#ff7af5'},
+  glass:         {name: 'Стекло', card: '#ffffff', fg: '#ffffff', sub: '#e4e9f2', accent: '#ffffff', note: '#ffd60a', red: '#ff453a'},
 };
-// Тёмная тема ↔ светлая — для «как в Windows» (системная тема приложений).
-const TO_LIGHT = {vibe: 'light', terminal: 'light', midnight: 'light', dark: 'light', amoled: 'light', amber: 'paper',
-                  cmd: 'cmd_light', nothing: 'nothing_light', purple: 'rose', sunset: 'paper'};
-const TO_DARK = {light: 'vibe', paper: 'amber', cmd_light: 'cmd', nothing_light: 'nothing', rose: 'purple',
-                 mint: 'terminal'};
+// Тёмная тема ↔ светлая — для «как в Windows» (системная тема приложений). Яркие от неё не зависят.
+const TO_LIGHT = {nothing: 'nothing_light', terminal: 'mint', midnight: 'sky', dark: 'light', amoled: 'light', amber: 'paper',
+                  cmd: 'cmd_light', ocean: 'sky', forest: 'mint', wine: 'rose', coffee: 'paper', purple: 'lavender', sunset: 'peach',
+                  n_lime: 'nothing_light', n_green: 'mint', n_cyan: 'sky', n_blue: 'sky', n_violet: 'lavender', n_pink: 'rose',
+                  n_orange: 'peach', n_yellow: 'lemon', n_cyber: 'lavender', n_synth: 'lavender'};
+const TO_DARK = {nothing_light: 'nothing', light: 'dark', paper: 'amber', cmd_light: 'cmd', mint: 'forest', sky: 'ocean',
+                 lavender: 'purple', rose: 'wine', peach: 'sunset', lemon: 'coffee'};
 // Глобальные стили: меняют не только цвета, но и то, КАК рисуются виджеты. tags — для фильтра в настройщике.
 const SKINS = {
-  ascii:   {name: 'VIBE · ASCII', hint: 'терминал, символы, уголки', tags: ['dark', 'mono'],
-            style: {preset: 'vibe', font: null, radius: 20, frame: true}, kind_preset: {}, opt: {}},
-  cmd:     {name: 'CMD', hint: 'свой набор: каждый виджет — вывод команды в консоли', tags: ['dark', 'mono'],
-            style: {preset: 'cmd', font: 'Cascadia Mono', radius: 0, frame: false}, kind_preset: {}, opt: {}},
   nothing: {name: 'Nothing OS', hint: 'свой набор: точечные цифры, графики из точек, красная точка', tags: ['dark', 'dots'],
             style: {preset: 'nothing', font: null, radius: 26, frame: false}, kind_preset: {},
             opt: {'bigdate.font': 'dots', 'calendar.past': true}},
+  cmd:     {name: 'CMD', hint: 'свой набор: каждый виджет — вывод команды в консоли', tags: ['dark', 'mono'],
+            style: {preset: 'cmd', font: 'Cascadia Mono', radius: 0, frame: false}, kind_preset: {}, opt: {}},
 };
 /** Свои наборы виджетов у стилей: SETS[skin][kind] = {render(W), options?, sizes?} — заполняет sets.js.
     Нет своего — рисуется общий виджет (R[kind]) в цветах стиля. */
@@ -60,7 +95,7 @@ const SANS = "'SF Pro Display','Segoe UI Variable Display','Segoe UI',system-ui,
 const THIN = "'Segoe UI Light','Segoe UI Variable Display Light','Segoe UI Semilight','Bahnschrift Light','Helvetica Neue',sans-serif";
 const SERIF = "'Bodoni MT','DM Serif Display','Playfair Display',Georgia,'Times New Roman',serif";
 const MONO = "'Cascadia Mono','JetBrains Mono',Consolas,'SF Mono',Menlo,monospace";
-const DEFAULT_STYLE = {preset: 'vibe', colors: {}, radius: 20, opacity: 0.95, font: 'Cascadia Mono', frame: true,
+const DEFAULT_STYLE = {preset: 'nothing', colors: {}, radius: 26, opacity: 0.95, font: 'Cascadia Mono', frame: false,
                        transparent: false, glass: false};
 const COLOR_KEYS = [['card', 'Фон'], ['fg', 'Текст'], ['sub', 'Подписи'], ['accent', 'Акцент']];
 
@@ -270,19 +305,26 @@ function mix(a, b, t) {
   return '#' + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, '0')).join('');
 }
 function lum(c) { const [r, g, b] = hex(c).map(x => x / 255); return 0.299 * r + 0.587 * g + 0.114 * b; }
+/** Контраст двух цветов по WCAG: 1 — одинаковые, 21 — чёрный и белый. */
+function contrast(a, b) {
+  const L = c => { const [r, g, b_] = hex(c).map(x => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b_; };
+  const x = L(a), y = L(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const p2 = n => String(n).padStart(2, '0');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const isMono = f => !!f && (MONO_FONTS.includes(f) || /mono|consol|courier/i.test(f));
 
 function resolve(style) {
-  const p = Object.assign({}, PRESETS[style.preset] || PRESETS.vibe, style.colors || {});
+  const p = Object.assign({}, PRESETS[style.preset] || PRESETS.nothing, style.colors || {});
   p.bar = mix(p.card, p.fg, 0.16);
   p.line = mix(p.card, p.fg, 0.11);
   p.dim = mix(p.card, p.fg, 0.30);
   p.art = mix(p.sub, p.note, 0.45);
-  p.red = p.red || '#ee6d75';
-  p.ok = '#4fc48d';
+  // «тревожный» и «всё хорошо» не должны теряться на ярком фоне — тогда вместо них акцент
+  p.red = p.red || (contrast('#ee6d75', p.card) < 2 ? p.accent : '#ee6d75');
+  p.ok = contrast('#4fc48d', p.card) < 1.8 ? p.accent : '#4fc48d';
   return p;
 }
 function weatherKind(code, day) {
@@ -305,7 +347,7 @@ function opt(w, key, skin) {
   skin = skinOf(w, skin);
   const o = w.opt || {};
   if (key in o) return o[key];
-  const sk = (SKINS[skin] || SKINS.ascii).opt;
+  const sk = (SKINS[skin] || SKINS.nothing).opt;
   if ((w.kind + '.' + key) in sk) return sk[w.kind + '.' + key];
   const spec = optionsFor(w.kind, skin).find(s => s[1] === key);
   return spec ? spec[3] : undefined;
@@ -2465,8 +2507,8 @@ function lookOf(cfg, sys) {
           accent: a === 'system' ? sys.accent || null : /^#[0-9a-f]{6}$/i.test(a || '') ? a : null};
 }
 function mount(host, w, ctx = {}) {
-  // cmd рисуется как ascii (плюс свой класс .cmd); «жидкое стекло» — настройка оформления (st.glass)
-  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : ctx.skin === 'glass' ? 'nothing' : 'ascii'), skin = skinKey === 'cmd' ? 'ascii' : skinKey;
+  // 'ascii' — внутреннее имя консольной отрисовки (стиля с таким именем больше нет): cmd рисуется ею (плюс свой класс .cmd); «жидкое стекло» — настройка оформления (st.glass)
+  const skinKey = skinOf(w, SKINS[ctx.skin] ? ctx.skin : 'nothing'), skin = skinKey === 'cmd' ? 'ascii' : skinKey;
   const K = KINDS[w.kind] || KINDS.notes;
   let st = Object.assign({}, DEFAULT_STYLE, w.style || {});
   // общий вид: тема как в Windows (светлая/тёмная пара пресета) и акцентный цвет для всех виджетов
@@ -2476,9 +2518,13 @@ function mount(host, w, ctx = {}) {
     if (alt) st = Object.assign({}, st, {preset: alt});
   }
   const t = resolve(st);
-  if (look.accent && !(st.colors || {}).accent) {
-    t.accent = look.accent;
-    if (skinKey === 'nothing') t.red = look.accent;      // красная точка Nothing — это и есть акцент
+  const own = (st.colors || {}).accent;
+  // общий акцент — если его видно на фоне этой палитры (синий на синей карточке пропал бы)
+  const shared = look.accent && !own && contrast(look.accent, t.card) >= 1.6;
+  if (shared) t.accent = look.accent;
+  // красная точка Nothing — это и есть акцент палитры
+  if (skinKey === 'nothing' && (shared || own || !(PRESETS[st.preset] || {}).red)) t.red = t.accent;
+  if (shared) {
     t.art = mix(t.sub, t.accent, 0.45);
   }
   const set = setOf(w.kind, skinKey);
@@ -2501,7 +2547,7 @@ function mount(host, w, ctx = {}) {
 
   const card = el('div', `dw ${skin}${set ? ' set-' + skinKey : ''}${compact ? ' compact' : ''}${st.frame && !transparent && !glass && !K.round && !K.bare ? ' framed' : ''}${transparent ? ' transp' : ''}${glass ? ' glass' : ''}${skinKey === 'cmd' && !K.bare ? ' cmd' : ''} k-${w.kind}`);   // у фото (bare) углы — только своё скругление
   const css = {'--f': f, '--card': transparent || glass ? 'transparent' : t.card, '--solid': t.solid || t.card, '--fg': t.fg,
-    '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--line': t.line, '--note': t.note,
+    '--sub': t.sub, '--dim': t.dim, '--accent': t.accent, '--red': t.red, '--up': contrast('#30d158', t.card) >= 1.6 ? '#30d158' : t.fg, '--on': contrast('#ffffff', t.red) >= 3 ? '#fff' : '#111', '--line': t.line, '--note': t.note,
     '--art': t.art, '--track': mix(t.solid || t.card, t.fg, 0.14), '--off': mix(t.solid || t.card, t.fg, 0.24), '--font': fontCss, '--mono': mono,
     '--thin': THIN, '--serif': SERIF, '--sans': SANS, '--r': radius + 'px', '--pad': pad + 'px',
     '--op': transparent || glass ? 1 : st.opacity,
@@ -2687,14 +2733,14 @@ DEMO_SYS.media.artSrc = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="
 /** Свежий конфиг нового пользователя. */
 function defaultConfig() {
   const id = () => Math.random().toString(16).slice(2, 10);
-  const st = applySkinStyle('ascii');
-  return {version: 7, unit: UNIT, skin: 'ascii', default_style: st,
+  const st = applySkinStyle('nothing');
+  return {version: 7, unit: UNIT, skin: 'nothing', default_style: st,
     widgets: [{id: id(), kind: 'clock', gx: 1, gy: 1, size: [4, 2], style: Object.assign({}, st), opt: {}},
               {id: id(), kind: 'weather', gx: 1, gy: 3, size: [4, 2], style: Object.assign({}, st), opt: {}},
               {id: id(), kind: 'system', gx: 1, gy: 5, size: [4, 2], style: Object.assign({}, st), opt: {}}]};
 }
 function applySkinStyle(key, opacity) {
-  const sk = SKINS[key] || SKINS.ascii;
+  const sk = SKINS[key] || SKINS.nothing;
   const base = Object.assign({}, DEFAULT_STYLE, sk.style);
   base.font = base.font === 'sans' ? 'Segoe UI' : base.font || 'Cascadia Mono';
   if (opacity != null) base.opacity = opacity;
@@ -2726,20 +2772,33 @@ function setWidgetSkin(w, key, cfg) {
   if (own) w.skin = own; else delete w.skin;
   const base = own ? applySkinStyle(own, (cfg.default_style || {}).opacity) : Object.assign({}, cfg.default_style || {});
   const st = Object.assign({}, base, {opacity: (w.style || {}).opacity != null ? w.style.opacity : base.opacity});
-  st.preset = (SKINS[eff] || SKINS.ascii).kind_preset[w.kind] || base.preset;
+  st.preset = (SKINS[eff] || SKINS.nothing).kind_preset[w.kind] || base.preset;
   w.style = st;
   const skinKeys = new Set(Object.values(SKINS).flatMap(s => Object.keys(s.opt).map(k => k.split('.')[1])));
   for (const k of skinKeys) if (w.opt) delete w.opt[k];
   const sizes = sizesFor(w, eff);
   if (w.size && !sizes.some(z => z[0] === w.size[0] && z[1] === w.size[1])) w.size = nearestSize(sizes, w.size).slice();
 }
+/** Оформление из убранного стиля VIBE → Nothing: меняется только то, что было «из коробки», своё остаётся. */
+function fromVibe(st, vibe) {
+  if (st.preset === 'vibe') st.preset = vibe ? 'nothing' : 'midnight';
+  if (!vibe) return;
+  if (st.radius === 20) st.radius = SKINS.nothing.style.radius;
+  if (st.frame !== false) st.frame = false;
+}
 /** Приведение старых конфигов (программа на Python) к нынешнему виду. */
 function migrate(cfg) {
   cfg = cfg || defaultConfig();
   cfg.widgets = (cfg.widgets || []).filter(w => KINDS[w.kind] || w.kind === 'web');
-  if (cfg.skin === 'glass' || cfg.skin === 'ios') cfg.skin = 'nothing';  // стилей Liquid Glass и iOS больше нет; стекло — настройка виджета
+  // стилей VIBE (ascii), Liquid Glass и iOS больше нет — вместо них базовый Nothing; стекло — настройка виджета
+  const wasVibe = !SKINS[cfg.skin] && cfg.skin !== 'glass' && cfg.skin !== 'ios';
+  if (!SKINS[cfg.skin]) cfg.skin = 'nothing';
+  cfg.default_style = Object.assign({}, DEFAULT_STYLE, cfg.default_style || {});
+  fromVibe(cfg.default_style, wasVibe);
   for (const w of cfg.widgets) {
-    if (w.skin === 'glass' || w.skin === 'ios') w.skin = 'nothing';
+    const vibe = w.skin ? w.skin === 'ascii' : wasVibe;
+    if (w.skin && !SKINS[w.skin]) { if (cfg.skin === 'nothing') delete w.skin; else w.skin = 'nothing'; }
+    if (w.style && w.kind !== 'photo') fromVibe(w.style, vibe);
     if (w.kind === 'photo') delete w.skin;
     if (w.kind === 'web' && w.opt && w.opt.page && w.opt.page !== 'custom' && KINDS[w.opt.page]) { w.kind = w.opt.page; delete w.opt.page; }
     w.opt = w.opt || {};
@@ -2747,10 +2806,11 @@ function migrate(cfg) {
     if (!w.size) w.size = KINDS[w.kind].def.slice();
     if (OLD_MODES[w.opt.digits]) w.opt.digits = OLD_MODES[w.opt.digits];
     const sizes = sizesFor(w, cfg.skin);
-    if (!sizes.some(s => s[0] === w.size[0] && s[1] === w.size[1])) w.size = nearestSize(sizes, w.size).slice();
+    if (!sizes.some(s => s[0] === w.size[0] && s[1] === w.size[1])) {
+      const inside = sizes.filter(s => s[0] <= w.size[0] && s[1] <= w.size[1]);   // не больше прежнего — чтобы не наехал на соседей
+      w.size = nearestSize(inside.length ? inside : sizes, w.size).slice();
+    }
   }
-  cfg.skin = SKINS[cfg.skin] ? cfg.skin : 'ascii';
-  cfg.default_style = Object.assign({}, DEFAULT_STYLE, cfg.default_style || {});
   cfg.version = cfg.version || 6;   // < 6 — координаты ещё в старых квадратных ячейках, см. fixCells
   delete cfg.render;
   return cfg;
@@ -2842,7 +2902,7 @@ function kindCats() {
 }
 return {PRESETS, SKINS, KINDS, kindCats, FONT_CHOICES, COLOR_KEYS, DEFAULT_STYLE, DAYS, MONTHS,
         mount, resolve, mix, lum, opt, esc, setSkin, migrate, nearestSize, layout, fixCells, gapOf, gridOf, UNIT,
-        sizesFor, searchPlaces, alarmNext, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf,
+        sizesFor, searchPlaces, alarmNext, applySkinStyle, MEDIA_ART, SETS, skinOf, setWidgetSkin, optionsFor, setLook, lookOf, contrast,
         // для наборов стилей (sets.js)
         _: {R, el, esc, p2, clamp, alarmNext, alarmDays, fmtIn, fmtTok, winName, loadGames, hoursText, agoText, AI_DEMO, parsePairs, fetchRates, fmtRateNum, fmtRate, fmtGB, series, playerCore, playerName, mediaPos, fmtT, plIc, MEDIA_ART, mix, dotSvg, wxDot, fetchWeather, isoWeek, tzOffsetMin, sky, ART, WEATHER, DAYS,
             DAYS_SHORT, MONTHS, MONTHS_GEN, MONTHS_SHORT, DOT, SYNODIC, NEW_MOON, PHASES}};

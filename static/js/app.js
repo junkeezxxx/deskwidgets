@@ -226,8 +226,10 @@ async function load(waitPc) {
     cfg = DW.migrate(null);
     if (!waitPc) await save(true);    // при подключении ПК конфиг может прийти с него (перенос со старой программы)
   } else {
+    const was = JSON.stringify(r.cfg);
     cfg = DW.migrate(r.cfg);
-    if (desk && DW.fixCells(cfg, grid())) save();
+    const moved = desk && DW.fixCells(cfg, grid());
+    if (moved || JSON.stringify(cfg) !== was) save();     // перевели старый конфиг — программе нужны те же стили и размеры
   }
   if (cfg.app_theme && THEMES[cfg.app_theme] && cfg.app_theme !== document.documentElement.dataset.theme) setTheme(cfg.app_theme);
   else if (shell && !load.themed) setTheme(document.documentElement.dataset.theme);
@@ -279,7 +281,7 @@ const TILE_OPTS = {'clock.digits': 1, 'system.bars': 1, 'progress.bars': 1};
 const isTiles = (kind, o) => o[0] === 'choice' && (o[5] === 'tiles' || TILE_OPTS[kind + '.' + o[1]]);
 const tileOpt = (kind, skin) => DW.optionsFor(kind, skin || cfg.skin).find(o => isTiles(kind, o)) || null;
 function widgetSub(w) {
-  const p = DW.PRESETS[w.style.preset] || DW.PRESETS.vibe;
+  const p = DW.PRESETS[w.style.preset] || DW.PRESETS.nothing;
   let s = p.name + (Object.keys(w.style.colors || {}).length ? ' · свои цвета' : '');
   if (w.kind === 'weather') s = (w.opt.city || 'Киев') + ' · ' + s;
   if (w.kind === 'photo') s = w.style.radius ? 'скругление ' + w.style.radius + ' px' : 'прямые углы';
@@ -602,6 +604,19 @@ function previewTile(w, tw, th, demo) {
     `left:${(tw - W * k) / 2}px;top:${(th - H * k) / 2}px`;
   box.append(host);
   tilePreviews.push(DW.mount(host, w, {skin: cfg.skin, gap: grid().gap, width: W, height: H, demo, glass: glassCtx(w)}));
+  return box;
+}
+/** То же, но виджет рисуется, только когда плитку докрутили до экрана (палитр много, каждый живой виджет — таймеры). */
+function lazyTile(w, tw, th) {
+  const box = document.createElement('div');
+  box.className = 'tp';
+  box.style.cssText = `width:${tw}px;height:${th}px`;
+  const io = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting) || !box.isConnected) return;
+    io.disconnect();
+    box.replaceWith(previewTile(w, tw, th));
+  }, {rootMargin: '200px'});
+  io.observe(box);
   return box;
 }
 /** Перетаскивание фото мышкой по предпросмотру и масштаб колёсиком; сохраняется в w.opt.px/py/zoom. */
@@ -1204,18 +1219,17 @@ function buildEditor(E, w, ed) {
   const c3 = card('// оформление');
   const themes = document.createElement('div');
   themes.className = 'tiles';
-  const pbar = sortBar('presets', [['all', 'все'], ['dark', 'тёмные'], ['light', 'светлые']],
+  const pbar = sortBar('presets', [['all', 'все'], ['dark', 'тёмные'], ['light', 'светлые'], ['bright', 'яркие'], ['neon', 'неоновые']],
     [['def', 'как есть'], ['name', 'по названию'], ['lum', 'по яркости']], () => ed.rerender());
   c3.append(pbar.el);
-  const pl = Object.entries(DW.PRESETS).filter(([, p]) => !p.hidden &&
-    (pbar.f === 'all' || (pbar.f === 'light') === (DW.lum(p.card) > 0.5)));
+  const pl = Object.entries(DW.PRESETS).filter(([, p]) => pbar.f === 'all' || p.g === pbar.f);
   if (pbar.s === 'name') pl.sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru'));
   if (pbar.s === 'lum') pl.sort((a, b) => DW.lum(a[1].card) - DW.lum(b[1].card));
   for (const [k, p] of pl) {
     const t = document.createElement('div');
     t.className = 'tile' + (st.preset === k ? ' on' : '');
     const tw = Object.assign({}, w, {id: w.id + '_p' + k, style: Object.assign({}, st, {preset: k, colors: {}})});
-    t.append(previewTile(tw, 150, 84));
+    t.append(lazyTile(tw, 150, 84));
     t.insertAdjacentHTML('beforeend', `<span>${DW.esc(p.name)}</span>`);
     t.onclick = () => { st.preset = k; st.colors = {}; changed(true); };
     themes.append(t);
@@ -1226,7 +1240,7 @@ function buildEditor(E, w, ed) {
   f3.style.marginTop = '16px';
   const colors = document.createElement('div');
   colors.className = 'colors';
-  const base = DW.PRESETS[st.preset] || DW.PRESETS.vibe;
+  const base = DW.PRESETS[st.preset] || DW.PRESETS.nothing;
   for (const [k, n] of DW.COLOR_KEYS) {
     const l = document.createElement('label');
     const i = document.createElement('input');
@@ -1575,16 +1589,7 @@ function renderGeneral() {
   skinPreviews = [];
   const S = $('#skins');
   S.innerHTML = '';
-  const sb = sortBar('skins', [['all', 'все'], ['set', 'свой набор виджетов'], ['mono', 'консольные'], ['dots', 'точечные'],
-    ['round', 'скруглённые']], [['def', 'как есть'], ['name', 'по названию'], ['cur', 'выбранный первым']],
-    () => renderGeneral());
-  $('#skins-bar').innerHTML = '';
-  $('#skins-bar').append(sb.el);
-  let sl = Object.entries(DW.SKINS).filter(([k, sk]) => sb.f === 'all' || (sb.f === 'set' ? !!DW.SETS[k] : (sk.tags || []).includes(sb.f)));
-  if (sb.s === 'name') sl.sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru'));
-  if (sb.s === 'cur') sl.sort((a, b) => (b[0] === cfg.skin) - (a[0] === cfg.skin));
-  if (!sl.length) S.innerHTML = '<p class="muted">нет стилей с таким признаком</p>';
-  for (const [k, sk] of sl) {
+  for (const [k, sk] of Object.entries(DW.SKINS)) {
     const d = document.createElement('div');
     d.className = 'skin' + (cfg.skin === k ? ' on' : '');
     d.innerHTML = `<div class="sp"><div style="width:200px;height:100px"></div></div><div class="st"><b>${DW.esc(sk.name)}` +
@@ -1901,7 +1906,7 @@ async function renderConfigs() {
     const on = p.id === profiles.active;
     const row = document.createElement('div');
     row.className = 'cfg-r' + (on ? ' on' : '');
-    const skin = (DW.SKINS[p.skin] || {}).name || p.skin || '—';
+    const skin = (DW.SKINS[p.skin] || DW.SKINS.nothing).name;
     row.innerHTML = cfgMap(p.boxes) + `<div class="cfg-i"><b>${on ? '<i>●</i> ' : ''}${DW.esc(p.name)}</b>` +
       `<span class="muted">${p.n} ${ruN(p.n, 'виджет', 'виджета', 'виджетов')} · ${DW.esc(skin)} · ${on ? 'на столе сейчас' : 'изменён ' + fmtWhen(p.updated)}</span></div>`;
     const acts = document.createElement('div');

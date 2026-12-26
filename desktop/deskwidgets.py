@@ -2239,7 +2239,7 @@ class WidgetWindow:
 
     def payload(self):
         a, s = self.app, self.app.scale
-        return {"t": "cfg", "w": self.w, "skin": a.cfg.get("skin", "ascii"), "gap": a.gap() / s,
+        return {"t": "cfg", "w": self.w, "skin": a.cfg.get("skin", "nothing"), "gap": a.gap() / s,
                 "glass": a.glass_ctx(self.geo), "look": look_of(a.cfg, a.look)}
 
     def on_msg(self, m):
@@ -3295,7 +3295,7 @@ class App:
                 self.state.pop(k, None)
             self.state["local"] = True
         self.site = dwserver.serve_local(DATA_DIR, STATIC_DIR)   # сайт внутри программы: http://127.0.0.1:порт
-        self.cfg = self._read(CACHE_PATH) or {"widgets": [], "skin": "ascii"}
+        self.cfg = self._read(CACHE_PATH) or {"widgets": [], "skin": "nothing"}
         self.rev = None
         self.wins = {}
         self.settings = None               # окно программы с настройщиком (SettingsWindow), если открыто
